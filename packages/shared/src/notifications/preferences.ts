@@ -247,3 +247,42 @@ export function deciderRemise(
 export function categoriesReglables(): DefinitionCategorie[] {
   return CATEGORIES.filter((c) => !c.imperative);
 }
+
+const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Lit des préférences venues du réseau, ou rend `undefined`.
+ *
+ * Une heure illisible ferait lever `deciderRemise` à chaque notification : la
+ * personne n'en recevrait plus aucune, SOS compris, pour une faute de frappe
+ * dans un champ. On refuse à l'entrée plutôt que de le découvrir à l'envoi.
+ */
+export function lirePreferences(
+  brut: unknown,
+): PreferencesNotifications | undefined {
+  if (typeof brut !== 'object' || brut === null) return undefined;
+  const p = brut as Partial<PreferencesNotifications>;
+  const { silence, heureRecapitulatif, pauseJusqua } = p;
+
+  if (typeof silence?.actif !== 'boolean') return undefined;
+  if (!HEURE.test(silence.debut) || !HEURE.test(silence.fin)) return undefined;
+  if (!heureRecapitulatif || !HEURE.test(heureRecapitulatif)) return undefined;
+  if (pauseJusqua !== undefined && Number.isNaN(Date.parse(pauseJusqua))) {
+    return undefined;
+  }
+
+  const parCategorie = { ...PREFERENCES_PAR_DEFAUT.parCategorie };
+  for (const { code } of CATEGORIES) {
+    const frequence = p.parCategorie?.[code];
+    if (frequence === undefined) continue;
+    if (!FREQUENCES.some((f) => f.code === frequence)) return undefined;
+    parCategorie[code] = frequence;
+  }
+
+  return {
+    parCategorie,
+    silence: { actif: silence.actif, debut: silence.debut, fin: silence.fin },
+    heureRecapitulatif,
+    ...(pauseJusqua ? { pauseJusqua } : {}),
+  };
+}

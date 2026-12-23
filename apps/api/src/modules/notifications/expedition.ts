@@ -13,11 +13,17 @@
 
 import {
   deciderRemise,
+  definitionCategorie,
   estEnSilence,
+  phrasePoussee,
   type CategorieNotification,
   type PartenaireId,
 } from '@lonlonbenu/shared';
-import type { Depot, NotificationServeur } from '../../domaine/depot.ts';
+import type {
+  CoupleServeur,
+  Depot,
+  NotificationServeur,
+} from '../../domaine/depot.ts';
 import { ErreurPush, type Transport } from './transport.ts';
 
 export interface ANotifier {
@@ -28,20 +34,6 @@ export interface ANotifier {
 
 /** Délai au bout duquel les notifications « groupées » partent ensemble. */
 export const FENETRE_REGROUPEMENT_MS = 60 * 60_000;
-
-/**
- * Titre du message poussé. Volontairement pauvre : le contenu réel n'a rien à
- * faire sur un écran verrouillé, ni sur les serveurs d'Apple et de Google.
- */
-function titrePour(categorie: CategorieNotification): string {
-  return categorie === 'sos' ? 'SOS' : 'LONLONBENU';
-}
-
-function corpsPour(categorie: CategorieNotification, nombre: number): string {
-  if (categorie === 'sos') return 'Votre partenaire a besoin d’aide.';
-  if (nombre > 1) return `${nombre} choses vous attendent.`;
-  return 'Quelque chose vous attend.';
-}
 
 export interface Expediteur {
   publier(
@@ -82,8 +74,9 @@ export function creerExpediteur(
       try {
         await transport.pousser({
           appareil,
-          titre: titrePour(categorie),
-          corps: corpsPour(categorie, nombre),
+          titre: categorie === 'sos' ? 'SOS' : 'LONLONBENU',
+          corps: phrasePoussee(categorie, nombre),
+          categorie,
           regroupees: nombre,
         });
         unAuMoins = true;
@@ -210,4 +203,35 @@ export function creerExpediteur(
       return aExpedier.length;
     },
   };
+}
+
+/**
+ * Prévient l'autre membre du couple — **jamais l'auteur du geste**.
+ *
+ * Le destinataire est résolu ici, une fois pour toutes : aucun module n'a à
+ * choisir à qui il s'adresse, donc aucun ne peut notifier quelqu'un de ce
+ * qu'il vient d'envoyer lui-même.
+ *
+ * N'échoue pas : le geste, lui, est déjà enregistré. Répondre une erreur parce
+ * que Firebase tousse ferait renvoyer le message une seconde fois.
+ */
+export async function prevenirLAutre(
+  expediteur: Expediteur | undefined,
+  couple: CoupleServeur,
+  auteurId: PartenaireId,
+  categorie: CategorieNotification,
+): Promise<void> {
+  const autre = couple.couple.partenaires.find((p) => p.id !== auteurId);
+  if (!expediteur || !autre) return;
+  try {
+    await expediteur.publier([
+      {
+        destinataireId: autre.id,
+        categorie,
+        texte: definitionCategorie(categorie).libelle,
+      },
+    ]);
+  } catch (erreur) {
+    console.warn('[notifications] annonce perdue', (erreur as Error).message);
+  }
 }

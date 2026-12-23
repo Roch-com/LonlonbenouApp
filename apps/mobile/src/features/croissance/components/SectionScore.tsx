@@ -177,8 +177,14 @@ const DESTINATIONS: Partial<Record<TypeGeste, { route: string; libelle: string }
     humeur: { route: '/chat', libelle: 'Dire mon humeur' },
     statut: { route: '/presence', libelle: 'Mettre à jour mon statut' },
     check_in: { route: '/presence', libelle: 'Faire un check-in' },
-    gratitude: { route: '/croissance', libelle: 'Écrire un merci' },
-    lettre: { route: '/croissance', libelle: 'Commencer une lettre' },
+    gratitude: {
+      route: '/croissance?section=confidences',
+      libelle: 'Écrire un merci',
+    },
+    lettre: {
+      route: '/croissance?section=confidences',
+      libelle: 'Commencer une lettre',
+    },
   };
 
 function Suggestion({ geste, texte }: { geste: TypeGeste; texte: string }) {

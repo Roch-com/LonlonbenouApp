@@ -1,9 +1,7 @@
 import { View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
 import type { Souvenir, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useCouleurs } from '@/design/ThemeProvider';
-import { Bouton, Carte, Texte } from '@/components/ui';
+import { Carte, LigneContenu, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { dateLongue } from '@/lib/temps';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
@@ -23,7 +21,6 @@ interface Props {
  * suite de titres presque vides.
  */
 export function ListeSouvenirs({ souvenirs }: Props) {
-  const colors = useCouleurs();
   const coupleId = useSessionServeur((e) => e.coupleId);
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const couple = useSession((e) => e.couple);
@@ -50,8 +47,8 @@ export function ListeSouvenirs({ souvenirs }: Props) {
     return (
       <Carte discrete>
         <Texte variante="corpsDoux">
-          Rien encore. Le premier souvenir est souvent celui qu’on croit trop
-          petit pour être noté — c’est pourtant celui qu’on relit.
+          Rien encore. Le premier souvenir est souvent celui qu’on croit trop petit
+          pour être noté — c’est pourtant celui qu’on relit.
         </Texte>
       </Carte>
     );
@@ -76,48 +73,33 @@ export function ListeSouvenirs({ souvenirs }: Props) {
             ) : null}
 
             <Carte>
-              <View style={styles.entete}>
-                <Feather
-                  name={souvenir.sorte === 'lieu' ? 'map-pin' : 'bookmark'}
-                  size={16}
-                  color={colors.accent}
-                />
-                <Texte variante="corps" style={styles.titre}>
-                  {souvenir.contenu.titre}
-                </Texte>
-              </View>
-
-              <Texte variante="meta" style={styles.date}>
-                {dateLongue(souvenir.jour)}
-                {auteur ? ` · ajouté par ${auteur.prenom}` : ''}
-              </Texte>
-
-              {nomDeLOrigine(souvenir.contenu.origine) ? (
-                <Texte variante="petit" style={styles.origine}>
-                  {souvenir.contenu.origine!.sorte === 'projet'
-                    ? 'Projet'
-                    : 'Sortie'}{' '}
-                  · {nomDeLOrigine(souvenir.contenu.origine)}
-                </Texte>
-              ) : null}
+              <LigneContenu
+                icone={souvenir.sorte === 'lieu' ? 'map-pin' : 'bookmark'}
+                titre={souvenir.contenu.titre}
+                detail={`${dateLongue(souvenir.jour)}${
+                  auteur ? ` · ajouté par ${auteur.prenom}` : ''
+                }`}
+                {...(coupleId && partenaireId
+                  ? {
+                      onRetirer: () =>
+                        void supprimer(coupleId, partenaireId, souvenir.id),
+                    }
+                  : {})}
+              >
+                {nomDeLOrigine(souvenir.contenu.origine) ? (
+                  <Texte variante="petit">
+                    {souvenir.contenu.origine!.sorte === 'projet'
+                      ? 'Projet'
+                      : 'Sortie'}{' '}
+                    · {nomDeLOrigine(souvenir.contenu.origine)}
+                  </Texte>
+                ) : null}
+              </LigneContenu>
 
               {souvenir.contenu.note ? (
                 <Texte variante="corpsDoux" style={styles.note}>
                   {souvenir.contenu.note}
                 </Texte>
-              ) : null}
-
-              {coupleId && partenaireId ? (
-                <View style={styles.actions}>
-                  <Bouton
-                    libelle="Retirer"
-                    ton="discret"
-                    pleineLargeur={false}
-                    onPress={() =>
-                      void supprimer(coupleId, partenaireId, souvenir.id)
-                    }
-                  />
-                </View>
               ) : null}
             </Carte>
           </View>
@@ -127,14 +109,8 @@ export function ListeSouvenirs({ souvenirs }: Props) {
   );
 }
 
-const styles = stylesDynamiques(({ colors }: Theme) => ({
+const styles = stylesDynamiques((_theme: Theme) => ({
   liste: { gap: espacements.md },
   annee: { marginTop: espacements.md, marginBottom: espacements.xs },
-  entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
-  titre: { flex: 1, minWidth: 0 },
-  date: { marginTop: espacements.xxs },
-  origine: { marginTop: espacements.xxs },
   note: { marginTop: espacements.sm },
-  actions: { marginTop: espacements.md, alignItems: 'flex-start' },
-  fond: { backgroundColor: colors.fond },
 }));

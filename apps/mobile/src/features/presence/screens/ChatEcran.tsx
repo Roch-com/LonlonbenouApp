@@ -43,7 +43,11 @@ import {
   useFilLisible,
   type MessageLisible,
 } from '../hooks/useLecturesDechiffrees';
-import { useChat, useNombreDeVerification } from '../stores/chatStore';
+import {
+  useChat,
+  useMessagesNonLus,
+  useNombreDeVerification,
+} from '../stores/chatStore';
 import { useActivite } from '../stores/activiteStore';
 import { useAppels } from '../stores/appelStore';
 import { usePresence } from '../stores/presenceStore';
@@ -114,6 +118,7 @@ export function ChatEcran() {
   const charger = useChat((e) => e.charger);
   const envoyer = useChat((e) => e.envoyer);
   const marquerLus = useChat((e) => e.marquerLus);
+  const nonLus = useMessagesNonLus(partenaireId ?? '');
   const chargerPresence = usePresence((e) => e.charger);
   const activiteAutre = useActivite((e) => e.autre);
   const battre = useActivite((e) => e.battre);
@@ -358,6 +363,19 @@ export function ChatEcran() {
   );
 
   /**
+   * Lu dès que c'est à l'écran, y compris ce qui arrive pendant qu'on y est.
+   *
+   * Dépend du nombre de non lus et pas seulement de l'ouverture : une relecture
+   * partie juste avant pouvait revenir après et réafficher la pastille.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      if (!connecte || !coupleId || nonLus === 0) return;
+      if (AppState.currentState === 'active') void marquerLus(coupleId);
+    }, [connecte, coupleId, nonLus, marquerLus]),
+  );
+
+  /**
    * Battement de présence, tant que la conversation est à l'écran.
    *
    * Vingt secondes pour un seuil « en ligne » d'une minute : deux battements
@@ -530,9 +548,7 @@ export function ChatEcran() {
       <EnTeteApp
         titre={autre.prenom}
         surtitre="Nous deux"
-        sousTitre={
-          <LignePresence activite={activiteAutre} />
-        }
+        sousTitre={<LignePresence activite={activiteAutre} />}
         actions={
           coupleId
             ? [
@@ -601,9 +617,7 @@ export function ChatEcran() {
         contentContainerStyle={[styles.contenu, { paddingTop: espacements.md }]}
         ListHeaderComponent={
           <View style={styles.entete}>
-            <Carte>
-              <SelecteurHumeur />
-            </Carte>
+            <SelecteurHumeur />
 
             {!cles?.echangePret ? (
               <Carte discrete>
@@ -653,23 +667,21 @@ export function ChatEcran() {
                 accessibilityRole="button"
                 onPress={() => setVerificationOuverte((v) => !v)}
               >
-                <Carte discrete>
-                  <Texte variante="meta">
-                    Chiffré de bout en bout · toucher pour vérifier
-                  </Texte>
-                  {verificationOuverte ? (
-                    <>
-                      <Texte variante="sousTitre" style={styles.nombre}>
-                        {nombre}
-                      </Texte>
-                      <Texte variante="meta">
-                        Comparez ce nombre à voix haute avec {autre.prenom}. S’il
-                        diffère, quelqu’un s’est interposé — et le serveur ne
-                        pourrait pas vous le dire lui-même.
-                      </Texte>
-                    </>
-                  ) : null}
-                </Carte>
+                <Texte variante="meta" style={styles.sceau}>
+                  Chiffré de bout en bout · toucher pour vérifier
+                </Texte>
+                {verificationOuverte ? (
+                  <Carte discrete>
+                    <Texte variante="sousTitre" style={styles.nombre}>
+                      {nombre}
+                    </Texte>
+                    <Texte variante="meta">
+                      Comparez ce nombre à voix haute avec {autre.prenom}. S’il
+                      diffère, quelqu’un s’est interposé — et le serveur ne pourrait
+                      pas vous le dire lui-même.
+                    </Texte>
+                  </Carte>
+                ) : null}
               </Pressable>
             ) : null}
           </View>
@@ -924,6 +936,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   centre: { justifyContent: 'center', paddingHorizontal: margeEcran },
   intro: { marginTop: espacements.xs },
   action: { marginTop: espacements.lg },
+  sceau: { textAlign: 'center', paddingVertical: espacements.xs },
   entete: { gap: espacements.md, marginBottom: espacements.md },
   contenu: {
     paddingHorizontal: margeEcran,

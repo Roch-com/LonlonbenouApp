@@ -1853,7 +1853,8 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
     confidences: {
       async parCouple(coupleId) {
         const { rows } = await pool.query(
-          `SELECT id, auteur_id, type, titre, texte, cree_le, envoyee_le, lu_le
+          `SELECT id, auteur_id, type, titre, texte, cree_le, envoyee_le, lu_le,
+                  reaction_scellee, reaction_le
              FROM confidences WHERE couple_id = $1 ORDER BY envoyee_le DESC`,
           [coupleId],
         );
@@ -1862,7 +1863,8 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
 
       async parId(coupleId, id) {
         const { rows } = await pool.query(
-          `SELECT id, auteur_id, type, titre, texte, cree_le, envoyee_le, lu_le
+          `SELECT id, auteur_id, type, titre, texte, cree_le, envoyee_le, lu_le,
+                  reaction_scellee, reaction_le
              FROM confidences WHERE couple_id = $1 AND id = $2`,
           [coupleId, id],
         );
@@ -1874,9 +1876,13 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         // peut littéralement pas être écrit ici.
         await pool.query(
           `INSERT INTO confidences
-             (id, couple_id, auteur_id, type, titre, texte, cree_le, envoyee_le, lu_le)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-           ON CONFLICT (id) DO UPDATE SET lu_le = EXCLUDED.lu_le`,
+             (id, couple_id, auteur_id, type, titre, texte, cree_le, envoyee_le, lu_le,
+              reaction_scellee, reaction_le)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           ON CONFLICT (id) DO UPDATE
+                  SET lu_le = EXCLUDED.lu_le,
+                      reaction_scellee = EXCLUDED.reaction_scellee,
+                      reaction_le = EXCLUDED.reaction_le`,
           [
             confidence.id,
             coupleId,
@@ -1887,6 +1893,8 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             confidence.creeLe,
             confidence.envoyeeLe,
             confidence.luLe ?? null,
+            confidence.reaction ?? null,
+            confidence.reactionLe ?? null,
           ],
         );
       },
@@ -2176,6 +2184,8 @@ function versConfidence(ligne: {
   cree_le: Date;
   envoyee_le: Date;
   lu_le: Date | null;
+  reaction_scellee: string | null;
+  reaction_le: Date | null;
 }): Confidence {
   return {
     id: ligne.id,
@@ -2186,6 +2196,8 @@ function versConfidence(ligne: {
     creeLe: isoRequis(ligne.cree_le),
     envoyeeLe: isoRequis(ligne.envoyee_le),
     luLe: iso(ligne.lu_le),
+    reaction: ligne.reaction_scellee ?? undefined,
+    reactionLe: iso(ligne.reaction_le),
     // Le dépôt ne contient que des confidences envoyées.
     visibilite: 'couple',
   };

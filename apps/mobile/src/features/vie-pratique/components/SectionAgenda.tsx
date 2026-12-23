@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
@@ -15,7 +15,15 @@ import {
   quand,
   type CategorieEvenement,
 } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, ChampDate, Puce, Texte } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  Champ,
+  ChampDate,
+  LigneContenu,
+  Puce,
+  Texte,
+} from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { heure } from '@/lib/temps';
 import { useSession } from '@/features/reglages/stores/sessionStore';
@@ -187,32 +195,28 @@ export function SectionAgenda() {
                   (p) => p.id === evenement.creePar,
                 );
                 return (
-                  <View key={evenement.id} style={styles.evenement}>
-                    <Texte variante="corps">
-                      {definitionCategorieEvenement(evenement.categorie).emoji}{' '}
-                      {evenement.titre}
-                    </Texte>
-                    <Texte variante="meta">
-                      {evenement.journeeEntiere
-                        ? 'toute la journée'
-                        : heure(evenement.debut)}
-                      {evenement.lieu ? ` · ${evenement.lieu}` : ''}
-                      {auteur ? ` · ajouté par ${auteur.prenom}` : ''}
-                      {evenement.rappelHeures !== undefined ? ' · rappel' : ''}
-                    </Texte>
-                    <Bouton
-                      libelle="Retirer"
-                      ton="discret"
-                      pleineLargeur={false}
-                      onPress={() =>
-                        void supprimerEvenement(
-                          coupleId!,
-                          partenaireId!,
-                          evenement.id,
-                        )
-                      }
-                    />
-                  </View>
+                  <LigneContenu
+                    key={evenement.id}
+                    emoji={definitionCategorieEvenement(evenement.categorie).emoji}
+                    titre={evenement.titre}
+                    detail={[
+                      evenement.journeeEntiere
+                        ? 'Toute la journée'
+                        : heure(evenement.debut),
+                      evenement.lieu,
+                      auteur && `ajouté par ${auteur.prenom}`,
+                      evenement.rappelHeures !== undefined && 'rappel',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    onRetirer={() =>
+                      void supprimerEvenement(
+                        coupleId!,
+                        partenaireId!,
+                        evenement.id,
+                      )
+                    }
+                  />
                 );
               })}
             </View>
@@ -238,7 +242,7 @@ export function SectionAgenda() {
   );
 }
 
-const styles = stylesDynamiques(({ colors }: Theme) => ({
+const styles = stylesDynamiques((_theme: Theme) => ({
   section: { gap: espacements.md },
   puces: {
     flexDirection: 'row',
@@ -247,15 +251,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     marginTop: espacements.sm,
   },
   champs: { gap: espacements.sm, marginTop: espacements.md },
-  aide: { color: colors.tendresse },
   ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
   ligneTexte: { flex: 1 },
   journee: { marginTop: espacements.md, gap: espacements.md },
-  evenement: {
-    gap: espacements.xxs,
-    alignItems: 'flex-start',
-    paddingBottom: espacements.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.bordure,
-  },
 }));

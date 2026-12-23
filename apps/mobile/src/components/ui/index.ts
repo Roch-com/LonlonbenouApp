@@ -1,6 +1,7 @@
 export { Avatar } from './Avatar';
 export { Bouton } from './Bouton';
 export { Carte } from './Carte';
+export { CarteLien } from './CarteLien';
 export { Champ } from './Champ';
 export { ChampDate } from './ChampDate';
 export { Ecran } from './Ecran';
@@ -8,6 +9,8 @@ export { EnTete } from './EnTete';
 export { EnTeteApp } from './EnTeteApp';
 export { EnTeteModale } from './EnTeteModale';
 export { FeuilleModale } from './FeuilleModale';
+export { Jeton } from './Jeton';
+export { LigneContenu } from './LigneContenu';
 export { LigneMenu } from './LigneMenu';
 export { Puce } from './Puce';
 export { Segments } from './Segments';

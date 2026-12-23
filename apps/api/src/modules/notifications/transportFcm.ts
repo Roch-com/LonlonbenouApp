@@ -9,9 +9,11 @@
  *
  * ## Ce qui part réellement
  *
- * Un titre et un corps génériques, rien d'autre. Pas de `data`, pas
- * d'identifiant de couple, pas de contenu : FCM voit passer un jeton
- * d'appareil et deux phrases neutres. Pour le chat, le serveur n'a de toute
+ * Un titre, une phrase neutre et la rubrique concernée (« message », « sos »).
+ * Pas d'identifiant de couple, pas de contenu. La rubrique n'apprend rien de
+ * plus que la phrase affichée ; elle est là parce qu'Android ne rend pas le
+ * texte d'une notification au moment où on la touche, et que l'application
+ * ne saurait pas quel écran ouvrir. Pour le chat, le serveur n'a de toute
  * façon que des enveloppes scellées.
  *
  * ## Ce qui n'est pas fait
@@ -22,6 +24,7 @@
  */
 
 import { SignJWT, importPKCS8 } from 'jose';
+import { canalPour } from '@lonlonbenu/shared';
 import { ErreurPush, type MessagePousse, type Transport } from './transport.ts';
 
 const PORTEE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -126,6 +129,13 @@ export function creerTransportFcm(config: ConfigurationFcm): Transport {
   return {
     async pousser(message: MessagePousse) {
       const acces = await jetonValide();
+      const { categorie } = message;
+      // Un message attendu une heure par la mise en veille d'Android n'est plus
+      // une notification. Le reste peut patienter jusqu'au réveil du téléphone.
+      const urgent =
+        message.titre === 'SOS' ||
+        categorie === 'message' ||
+        categorie === 'confidence';
 
       const reponse = await appeler(
         `https://fcm.googleapis.com/v1/projects/${config.projetId}/messages:send`,
@@ -138,13 +148,15 @@ export function creerTransportFcm(config: ConfigurationFcm): Transport {
           body: JSON.stringify({
             message: {
               token: message.appareil.jetonPush,
-              // Ni `data`, ni identifiant : le strict nécessaire pour afficher.
               notification: { title: message.titre, body: message.corps },
+              ...(categorie ? { data: { categorie } } : {}),
               android: {
-                priority: message.titre === 'SOS' ? 'high' : 'normal',
+                priority: urgent ? 'high' : 'normal',
                 notification: {
-                  // Regroupe les rappels d'une même vague sous une seule ligne.
-                  tag: message.regroupees > 1 ? 'lonlonbenu-groupe' : undefined,
+                  channel_id: categorie ? canalPour(categorie) : undefined,
+                  // Une ligne par rubrique : dix messages ne doivent pas
+                  // remplir le volet de dix lignes identiques.
+                  tag: message.regroupees > 1 ? 'lonlonbenu-groupe' : categorie,
                 },
               },
             },

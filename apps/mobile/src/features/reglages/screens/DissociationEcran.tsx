@@ -64,7 +64,6 @@ export function DissociationEcran() {
   return (
     <EcranModale section="Séparation">
       <EnTete
-        surtitre="Dissociation"
         titre="Séparer vos deux comptes"
         sousTitre="Sans détour : voici exactement ce qui se passe."
       />

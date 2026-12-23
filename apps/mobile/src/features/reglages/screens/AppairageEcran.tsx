@@ -63,7 +63,6 @@ export function AppairageEcran() {
   return (
     <EcranModale section="Appairage">
       <EnTete
-        surtitre="Appairage"
         titre="Relier vos deux comptes"
         sousTitre="Une seule fois, avec un code que l’un transmet à l’autre."
       />

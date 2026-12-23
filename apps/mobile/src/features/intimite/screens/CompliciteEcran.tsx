@@ -10,7 +10,14 @@ import {
   type Theme,
 } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Bouton, Carte, EnTete, Segments, Texte } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  EnTete,
+  Segments,
+  Texte,
+  LigneContenu,
+} from '@/components/ui';
 import { EcranModale } from '@/components/chrome';
 import { espacements, rayons } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
@@ -88,11 +95,17 @@ export function CompliciteEcran() {
             </Carte>
           ) : null}
 
-          {vue?.rituels.map((rituel) => (
-            <Carte key={rituel.id}>
-              <CarteRituel rituel={rituel} />
-            </Carte>
-          ))}
+          {/* Sans ceux déjà proposés au-dessus : ils s'affichaient deux fois. */}
+          {vue?.rituels
+            .filter(
+              (r) =>
+                r.id !== vue.rituelDuJour?.id && r.id !== vue.invitation?.rituel.id,
+            )
+            .map((rituel) => (
+              <Carte key={rituel.id}>
+                <CarteRituel rituel={rituel} />
+              </Carte>
+            ))}
         </View>
       ) : (
         <SectionLangages coupleId={coupleId} jour={jour} />
@@ -113,8 +126,12 @@ function CarteRituel({ rituel }: { rituel: Rituel }) {
   return (
     <View style={styles.espace}>
       <View style={styles.enTete}>
-        <Texte variante="titre">{rituel.titre}</Texte>
-        <Texte variante="meta">{rituel.duree}</Texte>
+        <Texte variante="titre" style={styles.titreRituel}>
+          {rituel.titre}
+        </Texte>
+        <Texte variante="meta" style={styles.duree}>
+          {rituel.duree}
+        </Texte>
       </View>
       <Texte variante="corps" style={styles.espace}>
         {rituel.comment}
@@ -251,8 +268,8 @@ function SectionLangages({
       {langages.etat === 'les_deux' ? (
         <Carte>
           <Texte variante="corps">
-            Ces résultats se discutent, ils ne se concluent pas. Personne n’est
-            « un type » : c’est une préférence, pas une nature.
+            Ces résultats se discutent, ils ne se concluent pas. Personne n’est « un
+            type » : c’est une préférence, pas une nature.
           </Texte>
           <View style={styles.espace}>
             <Bouton
@@ -273,18 +290,16 @@ function SectionLangages({
 /** L’ordre, avec le détail de ce que chaque langage veut dire. */
 function Classement({ resultat }: { resultat: ResultatLangages }) {
   return (
-    <View style={styles.espace}>
+    <View style={styles.classement}>
       {resultat.ordre.map((code, rang) => {
         const langage = definitionLangage(code);
         return (
-          <View key={code} style={styles.ligne}>
-            <Texte variante="corps">
-              {langage.emoji} {langage.libelle}
-            </Texte>
-            {rang === 0 ? (
-              <Texte variante="petit">{langage.description}</Texte>
-            ) : null}
-          </View>
+          <LigneContenu
+            key={code}
+            emoji={langage.emoji}
+            titre={langage.libelle}
+            {...(rang === 0 ? { detail: langage.description } : {})}
+          />
         );
       })}
     </View>
@@ -297,7 +312,7 @@ const SEGMENTS = [
 ] as const satisfies readonly { cle: Onglet; libelle: string }[];
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
-  pile: { gap: espacements.md, marginTop: espacements.md },
+  pile: { gap: espacements.md },
   espace: { marginTop: espacements.xs },
   enTete: {
     flexDirection: 'row',
@@ -305,14 +320,21 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     justifyContent: 'space-between',
     gap: espacements.sm,
   },
-  ligne: { paddingVertical: espacements.xs, gap: espacements.xxs },
+  classement: { marginTop: espacements.sm, gap: espacements.sm },
+  duree: { flexShrink: 0 },
+  titreRituel: { flex: 1, minWidth: 0 },
   proposition: {
     marginTop: espacements.xs,
     padding: espacements.md,
     borderRadius: rayons.md,
     backgroundColor: colors.fondNuance,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
-  choisie: { backgroundColor: colors.effleurement },
+  choisie: {
+    backgroundColor: colors.effleurement,
+    borderColor: colors.accent,
+  },
   piste: {
     marginTop: espacements.md,
     padding: espacements.md,

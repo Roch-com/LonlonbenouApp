@@ -24,7 +24,7 @@ import {
   type CodeStatut,
   type PartenaireId,
 } from '@lonlonbenu/shared';
-import type { Expediteur } from '../notifications/expedition.ts';
+import { prevenirLAutre, type Expediteur } from '../notifications/expedition.ts';
 import type {
   AlerteServeur,
   CheckInServeur,
@@ -285,6 +285,13 @@ export function creerServicePresence(
         motScelle,
         faitLe: new Date().toISOString(),
       });
+
+      // Même règle que pour le statut : sans partage actif, l'autre n'a pas
+      // accès aux check-ins, et l'en avertir trahirait ce qu'il ne voit pas.
+      const partage = acces.couple.partages['position'];
+      if (partage && estPartageActif(partage)) {
+        await prevenirLAutre(expediteur, acces.couple, moiId, 'presence');
+      }
       return { ok: true };
     },
 
@@ -301,6 +308,9 @@ export function creerServicePresence(
         emiseLe: new Date().toISOString(),
       };
       await depot.presence.enregistrerAlerte(coupleId, alerte);
+      // Quel que soit l'état des partages ou des réglages : c'est la seule
+      // catégorie que `deciderRemise` ne laisse jamais retenir.
+      await prevenirLAutre(expediteur, acces.couple, moiId, 'sos');
       return { ok: true, alerte };
     },
 

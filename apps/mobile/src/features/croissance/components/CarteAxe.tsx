@@ -10,7 +10,7 @@ import {
   type AxeVisible,
   type Partenaire,
 } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, Texte } from '@/components/ui';
+import { Bouton, Carte, Champ, Texte, Jeton } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
 
@@ -78,24 +78,30 @@ export function CarteAxe({
         onPress={() => setOuverte((o) => !o)}
         style={styles.entete}
       >
-        <Texte variante="titre" style={styles.titre}>
-          {theme.emoji} {axe.titre}
-        </Texte>
+        <View style={styles.rangeeTitre}>
+          <Jeton emoji={theme.emoji} />
+          <Texte variante="titre" style={styles.titre}>
+            {axe.titre}
+          </Texte>
+        </View>
         <Texte variante="meta">
           {theme.libelle} · ouvert {ilYA(axe.ouvertLe)}
           {axe.importance
             ? ` · ${definitionImportance(axe.importance).libelle.toLowerCase()}`
             : ''}
         </Texte>
-        <View style={styles.badge}>
-          <Texte variante="petit" style={styles.badgeTexte}>
-            {LIBELLES_ETAT_AXE[etatAxe(axe)]}
-          </Texte>
-        </View>
-        <View style={styles.badge}>
-          <Texte variante="petit" style={styles.badgeTexte}>
-            {resume(axe, autre.prenom)}
-          </Texte>
+        <View style={styles.badges}>
+          {/* Clos, l'état et le résumé diraient deux fois la même chose. */}
+          {[
+            LIBELLES_ETAT_AXE[etatAxe(axe)],
+            ...(axe.clotureLe ? [] : [resume(axe, autre.prenom)]),
+          ].map((texte) => (
+            <View key={texte} style={styles.badge}>
+              <Texte variante="meta" style={styles.badgeTexte}>
+                {texte}
+              </Texte>
+            </View>
+          ))}
         </View>
       </Pressable>
 
@@ -234,10 +240,15 @@ function resume(axe: AxeVisible, prenomAutre: string): string {
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   entete: { gap: espacements.xxs },
-  titre: { paddingRight: espacements.lg },
-  badge: {
-    alignSelf: 'flex-start',
+  rangeeTitre: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
+  titre: { flex: 1, minWidth: 0 },
+  badges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacements.xs,
     marginTop: espacements.xs,
+  },
+  badge: {
     paddingVertical: espacements.xxs,
     paddingHorizontal: espacements.sm,
     borderRadius: rayons.rond,

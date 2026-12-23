@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, View } from 'react-native';
-import { colors } from '@/design/theme';
+import { useCouleurs } from '@/design/ThemeProvider';
 import { useHydratation } from '@/lib/useHydratation';
 import { EcranVerrou } from './EcranVerrou';
 import { useAppVerrouillee, useVerrou } from '../stores/verrouStore';
@@ -11,6 +11,7 @@ import { useAppVerrouillee, useVerrou } from '../stores/verrouStore';
  * écran en passant à côté.
  */
 export function GardeVerrou({ children }: { children: ReactNode }) {
+  const colors = useCouleurs();
   const verrouillee = useAppVerrouillee();
   const signalerMasquage = useVerrou((e) => e.signalerMasquage);
   const signalerRetour = useVerrou((e) => e.signalerRetour);

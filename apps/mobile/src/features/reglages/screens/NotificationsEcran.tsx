@@ -39,7 +39,6 @@ export function NotificationsEcran() {
   return (
     <EcranModale section="Notifications">
       <EnTete
-        surtitre="Pôle ⑥"
         titre="Notifications"
         sousTitre="Pour que ce qui compte vous parvienne, même l’app fermée."
       />
@@ -47,8 +46,8 @@ export function NotificationsEcran() {
       <Carte>
         <Texte variante="surtitre">Ce qui arrivera sur votre écran</Texte>
         <Texte variante="corps" style={styles.mention}>
-          Une invitation à ouvrir l’app, et rien de plus. Jamais le texte d’un
-          message, jamais un prénom, jamais ce dont il s’agit.
+          « Un message vous attend », et rien de plus. Jamais le texte, jamais un
+          prénom, et jamais le sujet d’un rappel.
         </Texte>
         <Texte variante="meta" style={styles.mention}>
           Une notification passe par les serveurs d’Apple ou de Google et s’affiche

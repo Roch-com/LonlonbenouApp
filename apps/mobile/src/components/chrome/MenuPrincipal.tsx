@@ -4,7 +4,6 @@ import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { FeuilleModale, LigneMenu, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
-import { useMoi } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useConfidencesNonLues } from '@/features/croissance/stores/confidencesStore';
 
@@ -27,11 +26,10 @@ interface Props {
  */
 export function MenuPrincipal({ visible, onFermer }: Props) {
   const router = useRouter();
-  const moi = useMoi();
 
   const etatSession = useSessionServeur((e) => e.etat);
   const coupleId = useSessionServeur((e) => e.coupleId);
-  const confidencesNonLues = useConfidencesNonLues(moi.id);
+  const confidencesNonLues = useConfidencesNonLues();
 
   const connecte = etatSession === 'connecte';
 
@@ -74,7 +72,7 @@ export function MenuPrincipal({ visible, onFermer }: Props) {
           libelle="Confidences"
           detail="Gratitudes et lettres"
           pastille={confidencesNonLues > 0 ? confidencesNonLues : undefined}
-          onPress={() => aller('/croissance')}
+          onPress={() => aller('/croissance?section=confidences')}
         />
       </View>
 

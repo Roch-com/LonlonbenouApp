@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { estimer } from './calcul';
+import { estimer, etatDuCycle } from './calcul';
 import {
   fenetreFertile,
   lectureFertilite,
+  phasesDatees,
+  possibiliteLe,
   RESERVE_FERTILITE,
 } from './fertilite';
 import type { Regles } from '../types/cycle';
@@ -100,5 +102,26 @@ describe('avec de vraies règles saisies', () => {
     // Deux cycles de 30 jours : l'ovulation se décale au jour 16.
     const observees = estimer(regles(['2026-07-01', '2026-07-31', '2026-08-30']));
     expect(fenetreFertile('2026-08-30', observees).ovulation).toBe('2026-09-14');
+  });
+});
+
+describe('possibilité de grossesse par phase', () => {
+  const etat = etatDuCycle(regles(['2026-09-01']), '2026-09-13T08:00:00.000Z', 28)!;
+
+  it('culmine à l’approche de l’ovulation et ne tombe jamais à « nulle »', () => {
+    expect(possibiliteLe('2026-09-02', etat)).toBe('faible');
+    expect(possibiliteLe('2026-09-10', etat)).toBe('moyenne');
+    expect(possibiliteLe('2026-09-13', etat)).toBe('elevee');
+    expect(possibiliteLe('2026-09-14', etat)).toBe('elevee');
+    expect(possibiliteLe('2026-09-15', etat)).toBe('moyenne');
+    expect(possibiliteLe('2026-09-25', etat)).toBe('faible');
+  });
+
+  it('date toutes les phases, sans trou, et n’en marque qu’une en cours', () => {
+    const phases = phasesDatees(etat);
+    expect(phases[0]!.debut).toBe('2026-09-01');
+    expect(phases.at(-1)!.fin).toBe('2026-09-28');
+    expect(phases.filter((p) => p.enCours)).toHaveLength(1);
+    expect(phases.some((p) => p.possibilite === 'elevee')).toBe(true);
   });
 });

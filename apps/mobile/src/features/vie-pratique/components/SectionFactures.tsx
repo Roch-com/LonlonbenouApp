@@ -11,7 +11,15 @@ import {
   type Theme,
 } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Bouton, Carte, Champ, ChampDate, Puce, Texte } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  Champ,
+  ChampDate,
+  LigneContenu,
+  Puce,
+  Texte,
+} from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { dateLongue } from '@/lib/temps';
 import { useFinances, useFacturesLisibles } from '../stores/financesStore';
@@ -77,8 +85,8 @@ export function SectionFactures({ coupleId, partenaireId }: Props) {
 
       {actives.length === 0 && arretees.length === 0 ? (
         <Texte variante="corpsDoux" style={styles.intro}>
-          Le loyer, l’électricité, un abonnement partagé. Vous serez prévenus
-          tous les deux quelques jours avant l’échéance.
+          Le loyer, l’électricité, un abonnement partagé. Vous serez prévenus tous
+          les deux quelques jours avant l’échéance.
         </Texte>
       ) : null}
 
@@ -143,7 +151,7 @@ export function SectionFactures({ coupleId, partenaireId }: Props) {
         <View style={styles.actions}>
           <Bouton
             libelle="Ajouter une facture"
-            ton="discret"
+            ton="secondaire"
             onPress={() => setOuvert(true)}
           />
         </View>
@@ -167,37 +175,25 @@ function LigneFacture({
 
   return (
     <View style={styles.facture}>
-      <View style={styles.ligne}>
-        <View style={styles.ligneTexte}>
-          <Texte variante="corps">{facture.contenu.libelle}</Texte>
-          <Texte variante="meta">
-            {montantLisible(facture.contenu.montant, definitionDevise(devise))} ·{' '}
-            {definitionPeriodicite(facture.periodicite).libelle.toLowerCase()}
-          </Texte>
-          {suivante ? (
-            <Texte variante="petit">
-              Prochaine échéance le {dateLongue(suivante)}
-            </Texte>
-          ) : null}
-        </View>
-        <Bouton libelle="Arrêter" ton="discret" onPress={onArreter} />
-      </View>
+      <LigneContenu
+        icone="repeat"
+        titre={facture.contenu.libelle}
+        valeur={montantLisible(facture.contenu.montant, definitionDevise(devise))}
+        detail={`${definitionPeriodicite(facture.periodicite).libelle}${
+          suivante ? ` · prochaine le ${dateLongue(suivante)}` : ''
+        }`}
+        verbe="Arrêter"
+        onRetirer={onArreter}
+      />
     </View>
   );
 }
 
-const styles = stylesDynamiques(({ colors }: Theme) => ({
+const styles = stylesDynamiques((_theme: Theme) => ({
   intro: { marginTop: espacements.xs },
   actions: { marginTop: espacements.md },
   champs: { gap: espacements.sm, marginTop: espacements.md },
   puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
-  ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
-  ligneTexte: { flex: 1, minWidth: 0, gap: espacements.xxs },
-  facture: {
-    marginTop: espacements.md,
-    paddingBottom: espacements.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.bordure,
-  },
+  facture: { marginTop: espacements.md },
   arretees: { marginTop: espacements.md, gap: espacements.xxs },
 }));

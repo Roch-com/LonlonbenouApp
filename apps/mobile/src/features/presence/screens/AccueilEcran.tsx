@@ -7,6 +7,8 @@ import { espacements } from '@/design/theme';
 import { useAutre, useMoi } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { CarteCycle } from '@/features/intimite/components/CarteCycle';
+import { InvitationNotifications } from '@/features/reglages/components/InvitationNotifications';
+import { useRelectureAccueil } from '../hooks/useRelectureAccueil';
 import { BandeauSos } from '../components/BandeauSos';
 import { CarteDuPartenaire } from '../components/CarteDuPartenaire';
 import { BandeauAccueil } from '../components/BandeauAccueil';
@@ -22,6 +24,7 @@ export function AccueilEcran() {
   const coupleId = useSessionServeur((e) => e.coupleId);
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const nonLus = useMessagesNonLus(partenaireId ?? '');
+  useRelectureAccueil();
 
   return (
     <EcranOnglet section="Accueil">
@@ -34,6 +37,8 @@ export function AccueilEcran() {
       <BandeauSos />
 
       <BandeauAccueil />
+
+      <InvitationNotifications />
 
       <CarteDuPartenaire />
 

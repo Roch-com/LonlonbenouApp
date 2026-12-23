@@ -9,6 +9,7 @@ const CODES: Record<string, number> = {
   pas_le_destinataire: 403,
   couple_dissocie: 410,
   texte_vide: 400,
+  texte_non_scelle: 400,
   type_inconnu: 400,
 };
 
@@ -83,6 +84,28 @@ export function enregistrerRoutesConfidences(
         coupleId,
         requete.identite!.partenaireId,
         id,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { confidence: resultat.confidence };
+    },
+  );
+
+  // Réaction du destinataire. Un corps sans `reactionScellee` la retire.
+  app.put(
+    '/couples/:coupleId/confidences/:id/reaction',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, id } = requete.params as { coupleId: string; id: string };
+      const corps = requete.body as { reactionScellee?: string } | undefined;
+      const resultat = await confidences.reagir(
+        coupleId,
+        requete.identite!.partenaireId,
+        id,
+        corps?.reactionScellee,
       );
       if (!resultat.ok) {
         return reponse

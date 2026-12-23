@@ -4,6 +4,7 @@ import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
 import { Bouton, Carte, EnTete, Segments, Texte } from '@/components/ui';
+import { useSectionDemandee } from '@/lib/useSectionDemandee';
 import { EcranOnglet } from '@/components/chrome/EcranOnglet';
 import { espacements } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
@@ -32,6 +33,7 @@ export function ViePratiqueEcran() {
   const router = useRouter();
   const autre = useAutre();
   const [onglet, setOnglet] = useState<Onglet>('agenda');
+  useSectionDemandee(SEGMENTS, setOnglet);
 
   const etat = useSessionServeur((e) => e.etat);
   const coupleId = useSessionServeur((e) => e.coupleId);

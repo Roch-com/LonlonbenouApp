@@ -26,6 +26,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import * as Notifications from 'expo-notifications';
 import { stockage } from '@/lib/stockage';
+import { preparerLesCanaux } from '../services/affichagePush';
 import { messageLisible } from '@/lib/api/erreurs';
 import { inscrireAppareil } from '../api/appareils.api';
 import {
@@ -44,6 +45,8 @@ export type EtatPermission =
 
 interface EtatPush {
   permission: EtatPermission;
+  /** Faux tant que l'état réel du système n'a pas été lu. */
+  relue: boolean;
   /** Horodatage de la dernière inscription réussie auprès du serveur. */
   inscritLe?: string;
   /** Vrai quand le jeton inscrit est un jeton de développement. */
@@ -93,6 +96,7 @@ export const usePush = create<EtatPush>()(
 
       return {
         permission: 'jamais_demandee',
+        relue: false,
         factice: false,
         enCours: false,
 
@@ -107,6 +111,7 @@ export const usePush = create<EtatPush>()(
               etat.granted,
               etat.status !== 'undetermined',
             ),
+            relue: true,
           });
         },
 
@@ -118,6 +123,9 @@ export const usePush = create<EtatPush>()(
 
           set({ enCours: true, erreur: undefined });
           try {
+            // Avant la demande : Android 13 n'affiche pas la boîte de dialogue
+            // d'une application qui n'a déclaré aucun canal.
+            await preparerLesCanaux();
             const etat = await Notifications.requestPermissionsAsync({
               // Le strict nécessaire. Pas de CarPlay — un bandeau qui
               // s'affiche sur l'écran d'une voiture souvent partagée va contre

@@ -41,3 +41,16 @@ export async function marquerLueServeur(
   );
   return confidence;
 }
+
+/** Sans réaction, retire celle qui était posée. */
+export async function reagirServeur(
+  coupleId: string,
+  id: string,
+  reactionScellee?: string,
+): Promise<Confidence> {
+  const { confidence } = await appeler<{ confidence: Confidence }>(
+    `/couples/${coupleId}/confidences/${id}/reaction`,
+    { methode: 'PUT', corps: { reactionScellee } },
+  );
+  return confidence;
+}

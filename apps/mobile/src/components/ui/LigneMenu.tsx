@@ -89,7 +89,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  jetonGrave: { backgroundColor: 'rgba(192, 57, 43, 0.10)' },
+  jetonGrave: { backgroundColor: colors.tendresseDouce },
   // `minWidth: 0` laisse `numberOfLines` tronquer au lieu de pousser le chevron
   // hors de l'écran.
   textes: { flex: 1, minWidth: 0, gap: 1 },

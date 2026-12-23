@@ -19,6 +19,9 @@ export interface Confidence {
   creeLe: string;
   envoyeeLe?: string;
   luLe?: string;
+  /** Réaction du destinataire, scellée en transit. Une seule, la sienne. */
+  reaction?: string;
+  reactionLe?: string;
   /**
    * `prive` tant que c'est un brouillon, `couple` une fois envoyé.
    * Champ obligatoire : aucune lecture ne se fait sans passer par ce filtre.

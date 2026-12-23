@@ -245,6 +245,26 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
       l'annonçait au partenaire) ; et une clé de rappel ne porte pas de date,
       car elle survit à l'effacement du carnet.
 
+- [x] Notifications poussées de bout en bout — messages, confidences, SOS et
+      check-ins préviennent l'autre. Ce qu'il ne faut pas défaire :
+      `prevenirLAutre` choisit seul le destinataire, donc **jamais l'auteur** ;
+      la phrase poussée nomme la rubrique, jamais le contenu ; les réglages
+      partent au serveur (`useSynchroPreferences`), sans quoi « jamais » et le
+      silence nocturne n'ont aucun effet. `/sante/push` dit quelles plateformes
+      ont réellement leurs clés.
+
+      Restent muets app fermée : un appel entrant, et un message programmé à son
+      échéance.
+
+- [x] Réactions aux confidences reçues (migration 021), phases du cycle datées
+      avec la possibilité de grossesse. Cette possibilité et ces dates sont
+      **réservées à la personne concernée**, et le degré le plus bas se dit
+      « faible », jamais « nulle ».
+
+- [x] Accueil et cloche mènent à ce qu'ils annoncent : `useAttentes` est leur
+      source unique, `?section=…` ouvre le bon onglet (`useSectionDemandee`).
+      L'identité des non-lus est celle **du serveur**, jamais `useMoi().id`.
+
 ### Ce qui reste, et pourquoi
 
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le

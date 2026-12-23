@@ -13,7 +13,7 @@ const CHOIX: {
   libelle: string;
   icone: keyof typeof Feather.glyphMap;
 }[] = [
-  { code: 'systeme', libelle: 'Automatique', icone: 'smartphone' },
+  { code: 'systeme', libelle: 'Auto', icone: 'smartphone' },
   { code: 'clair', libelle: 'Clair', icone: 'sun' },
   { code: 'sombre', libelle: 'Sombre', icone: 'moon' },
 ];

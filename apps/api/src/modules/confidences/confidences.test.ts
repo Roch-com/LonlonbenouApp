@@ -199,8 +199,7 @@ describe('contrôles d’accès', () => {
     const { app } = await monterServeur();
     expect((await lister(app, INTRUS)).statusCode).toBe(403);
     expect(
-      (await envoyer(app, INTRUS, { type: 'gratitude', texte: SCELLE }))
-        .statusCode,
+      (await envoyer(app, INTRUS, { type: 'gratitude', texte: SCELLE })).statusCode,
     ).toBe(403);
   });
 
@@ -226,5 +225,44 @@ describe('contrôles d’accès', () => {
     expect((await lister(app, GAELLE)).statusCode).toBe(410);
     expect((await lister(app, ROCHAMBEAU)).statusCode).toBe(410);
     expect(await depot.confidences.parCouple(COUPLE_ID)).toHaveLength(0);
+  });
+});
+
+describe('réagir à une confidence reçue', () => {
+  const reagir = (app: App, qui: string, id: string, reactionScellee?: string) =>
+    app.inject({
+      method: 'PUT',
+      url: `/couples/${COUPLE_ID}/confidences/${id}/reaction`,
+      headers: entete(qui),
+      payload: { reactionScellee },
+    });
+  const offrir = async (app: App) =>
+    (await envoyer(app, GAELLE, { type: 'gratitude', texte: SCELLE })).json()
+      .confidence.id as string;
+
+  it('rend la réaction aux deux, puis la retire', async () => {
+    const { app } = await monterServeur();
+    const id = await offrir(app);
+
+    expect((await reagir(app, ROCHAMBEAU, id, SCELLE_AUTRE)).statusCode).toBe(200);
+    for (const qui of [GAELLE, ROCHAMBEAU]) {
+      const [vue] = (await lister(app, qui)).json().confidences;
+      expect(vue.reaction).toBe(SCELLE_AUTRE);
+      expect(vue.reactionLe).toBeTruthy();
+      // Réagir vaut lecture.
+      expect(vue.luLe).toBeTruthy();
+    }
+
+    await reagir(app, ROCHAMBEAU, id);
+    const [apres] = (await lister(app, GAELLE)).json().confidences;
+    expect(apres.reaction).toBeFalsy();
+  });
+
+  it('refuse l’auteur, un intrus et un emoji en clair', async () => {
+    const { app } = await monterServeur();
+    const id = await offrir(app);
+    expect((await reagir(app, GAELLE, id, SCELLE)).statusCode).toBe(403);
+    expect((await reagir(app, INTRUS, id, SCELLE)).statusCode).toBe(403);
+    expect((await reagir(app, ROCHAMBEAU, id, '❤️')).statusCode).toBe(400);
   });
 });

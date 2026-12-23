@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { EnTete, Segments } from '@/components/ui';
+import { useSectionDemandee } from '@/lib/useSectionDemandee';
 import { EcranOnglet } from '@/components/chrome/EcranOnglet';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
 import { SectionAxes } from '../components/SectionAxes';
@@ -14,6 +15,7 @@ type Onglet = 'axes' | 'confidences' | 'parcours' | 'elan';
 export function CroissanceEcran() {
   const autre = useAutre();
   const [onglet, setOnglet] = useState<Onglet>('axes');
+  useSectionDemandee(SEGMENTS, setOnglet);
 
   return (
     <EcranOnglet section="Croissance">
@@ -51,7 +53,6 @@ const SEGMENTS = [
 const SOUS_TITRES: Record<Onglet, (prenomAutre: string) => string> = {
   axes: (autre) => `Ce que vous décidez de regarder avec ${autre}.`,
   confidences: (autre) => `Ce que vous choisissez d’offrir à ${autre}.`,
-  parcours: () =>
-    'Des séances de cinq minutes, chacun de son côté puis ensemble.',
+  parcours: () => 'Des séances de cinq minutes, chacun de son côté puis ensemble.',
   elan: () => 'Vos gestes récents, à deux. Jamais une note de l’un ou de l’autre.',
 };

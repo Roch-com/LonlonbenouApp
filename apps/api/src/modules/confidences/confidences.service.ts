@@ -31,6 +31,7 @@ import {
   type TypeConfidence,
 } from '@lonlonbenu/shared';
 import type { CoupleServeur, Depot } from '../../domaine/depot.ts';
+import { prevenirLAutre, type Expediteur } from '../notifications/expedition.ts';
 
 export type RefusConfidence =
   | 'couple_introuvable'
@@ -61,6 +62,13 @@ export interface ServiceConfidences {
     lecteurId: PartenaireId,
     id: string,
   ): Promise<{ ok: boolean; motif?: RefusConfidence; confidence?: Confidence }>;
+  /** Pose, remplace ou retire (`undefined`) la réaction du destinataire. */
+  reagir(
+    coupleId: string,
+    lecteurId: PartenaireId,
+    id: string,
+    reactionScellee?: string,
+  ): Promise<{ ok: boolean; motif?: RefusConfidence; confidence?: Confidence }>;
 }
 
 const TYPES: readonly TypeConfidence[] = ['gratitude', 'lettre'];
@@ -79,7 +87,10 @@ async function autoriser(
   return { couple: enregistrement };
 }
 
-export function creerServiceConfidences(depot: Depot): ServiceConfidences {
+export function creerServiceConfidences(
+  depot: Depot,
+  expediteur?: Expediteur,
+): ServiceConfidences {
   return {
     async lister(coupleId, lecteurId, type) {
       const acces = await autoriser(depot, coupleId, lecteurId);
@@ -132,6 +143,7 @@ export function creerServiceConfidences(depot: Depot): ServiceConfidences {
       );
 
       await depot.confidences.enregistrer(coupleId, confidence);
+      await prevenirLAutre(expediteur, acces.couple, auteurId, 'confidence');
       return { ok: true, confidence };
     },
 
@@ -152,6 +164,37 @@ export function creerServiceConfidences(depot: Depot): ServiceConfidences {
       const lue = { ...confidence, luLe: new Date().toISOString() };
       await depot.confidences.enregistrer(coupleId, lue);
       return { ok: true, confidence: lue };
+    },
+
+    async reagir(coupleId, lecteurId, id, reactionScellee) {
+      const acces = await autoriser(depot, coupleId, lecteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const confidence = await depot.confidences.parId(coupleId, id);
+      if (!confidence) return { ok: false, motif: 'introuvable' };
+      if (confidence.auteurId === lecteurId) {
+        return { ok: false, motif: 'pas_le_destinataire' };
+      }
+      if (reactionScellee !== undefined && !estScelleMessage(reactionScellee)) {
+        return { ok: false, motif: 'texte_non_scelle' };
+      }
+
+      const maintenant = new Date().toISOString();
+      const misAJour: Confidence = {
+        ...confidence,
+        // Réagir, c'est avoir lu : l'accusé ne peut pas arriver après.
+        luLe: confidence.luLe ?? maintenant,
+        reaction: reactionScellee,
+        reactionLe: reactionScellee ? maintenant : undefined,
+      };
+      await depot.confidences.enregistrer(coupleId, misAJour);
+
+      // Une seule annonce, à la première réaction : changer d'emoji ou la
+      // retirer n'a pas à faire sonner le téléphone de l'autre.
+      if (reactionScellee && !confidence.reaction) {
+        await prevenirLAutre(expediteur, acces.couple, lecteurId, 'confidence');
+      }
+      return { ok: true, confidence: misAJour };
     },
   };
 }

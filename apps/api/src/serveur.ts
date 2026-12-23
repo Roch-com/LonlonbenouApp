@@ -3,7 +3,11 @@ import { nommerLaCause } from './db/disponibilite.ts';
 import helmet from '@fastify/helmet';
 import limiteDebit from '@fastify/rate-limit';
 import type { KeyObject } from 'node:crypto';
-import type { CategorieNotification, ThemeAxe } from '@lonlonbenu/shared';
+import {
+  lirePreferences,
+  type CategorieNotification,
+  type ThemeAxe,
+} from '@lonlonbenu/shared';
 import { creerDepotMemoire } from './domaine/depotMemoire.ts';
 import type { Depot } from './domaine/depot.ts';
 import {
@@ -72,6 +76,8 @@ export interface OptionsServeur {
   depot?: Depot;
   depotOAuth?: DepotOAuth;
   transport?: Transport;
+  /** Plateformes réellement gréées, pour `/sante/push`. */
+  plateformesPush?: readonly string[];
   courrier?: Courrier;
   /** Secret du déclencheur de tâches planifiées. Sans lui, la route n'existe pas. */
   secretTaches?: string;
@@ -123,7 +129,7 @@ export async function creerServeur(options: OptionsServeur = {}) {
 
   const autorisation = creerServeurAutorisation(depotOAuth, paire);
   const expediteur = creerExpediteur(depot, transport);
-  const axes = creerServiceAxes(depot);
+  const axes = creerServiceAxes(depot, expediteur);
   const appairage = creerServiceAppairage(depot);
   const dissociation = creerServiceDissociation(depot, expediteur);
   const compte = creerServiceCompte(depot, depotOAuth, dissociation);
@@ -139,8 +145,8 @@ export async function creerServeur(options: OptionsServeur = {}) {
   // Un seul canal pour tout le temps réel : les appels et le chat s'y branchent.
   const canal = creerCanalTempsReel();
   const cycle = creerServiceCycle(depot);
-  const confidences = creerServiceConfidences(depot);
-  const chat = creerServiceChat(depot);
+  const confidences = creerServiceConfidences(depot, expediteur);
+  const chat = creerServiceChat(depot, expediteur);
   const presence = creerServicePresence(depot, expediteur);
   const viePratique = creerServiceViePratique(depot);
   const authentifier = creerAuthentification(autorisation, depot);
@@ -690,6 +696,39 @@ export async function creerServeur(options: OptionsServeur = {}) {
     },
   );
 
+  /**
+   * Réglages de notification de la personne, et d'elle seule.
+   *
+   * Sans ces deux routes, le silence nocturne et les fréquences réglés sur le
+   * téléphone n'y sortaient jamais : `deciderRemise` tranchait ici avec les
+   * valeurs par défaut, et l'écran de réglages ne réglait rien.
+   */
+  app.get(
+    '/notifications/preferences',
+    { preHandler: authentifier },
+    async (requete) => ({
+      preferences: await depot.notifications.preferences(
+        requete.identite!.partenaireId,
+      ),
+    }),
+  );
+
+  app.put(
+    '/notifications/preferences',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const preferences = lirePreferences(requete.body);
+      if (!preferences) {
+        return reponse.code(400).send({ motif: 'donnees_invalides' });
+      }
+      await depot.notifications.definirPreferences(
+        requete.identite!.partenaireId,
+        preferences,
+      );
+      return reponse.code(204).send();
+    },
+  );
+
   app.post(
     '/notifications/vidage',
     { preHandler: authentifier },
@@ -728,6 +767,15 @@ export async function creerServeur(options: OptionsServeur = {}) {
    * panne totale.
    */
   app.get('/sante', async () => ({ etat: 'ok' }));
+
+  /**
+   * Plateformes vers lesquelles ce serveur sait pousser.
+   *
+   * Des identifiants Firebase absents ne se voyaient qu'au journal de
+   * démarrage : de l'extérieur, une notification qui ne part jamais et un
+   * téléphone qui la refuse se ressemblent.
+   */
+  app.get('/sante/push', async () => ({ plateformes: options.plateformesPush ?? [] }));
 
   /**
    * État de la base, séparément.

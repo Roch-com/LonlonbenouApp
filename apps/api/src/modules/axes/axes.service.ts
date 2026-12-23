@@ -25,6 +25,7 @@ import {
   type ThemeAxe,
 } from '@lonlonbenu/shared';
 import type { CoupleServeur, Depot } from '../../domaine/depot.ts';
+import { prevenirLAutre, type Expediteur } from '../notifications/expedition.ts';
 
 export type RefusAcces =
   | 'couple_introuvable'
@@ -92,7 +93,10 @@ async function autoriser(
   return { couple: enregistrement };
 }
 
-export function creerServiceAxes(depot: Depot): ServiceAxes {
+export function creerServiceAxes(
+  depot: Depot,
+  expediteur?: Expediteur,
+): ServiceAxes {
   return {
     async lister(coupleId, lecteurId) {
       const acces = await autoriser(depot, coupleId, lecteurId);
@@ -141,8 +145,12 @@ export function creerServiceAxes(depot: Depot): ServiceAxes {
 
       // `deposerContribution` refuse un troisième contributeur et remplace la
       // contribution existante au lieu de l'empiler.
+      const premiere = !axe.contributions.some((c) => c.partenaireId === auteurId);
       const misAJour = deposerContribution(axe, auteurId, ressenti, besoin);
       await depot.axes.enregistrer(coupleId, misAJour);
+      if (premiere) {
+        await prevenirLAutre(expediteur, acces.couple, auteurId, 'croissance');
+      }
 
       return { ok: true, axe: axeVisiblePar(misAJour, auteurId) };
     },

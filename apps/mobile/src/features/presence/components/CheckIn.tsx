@@ -36,7 +36,7 @@ export function CheckIn() {
     <Carte>
       <Texte variante="surtitre">Check-in</Texte>
       <Texte variante="corpsDoux" style={styles.intro}>
-        Dire où tu es, quand tu en as envie.
+        Dites où vous êtes, quand vous en avez envie.
       </Texte>
 
       <View style={styles.puces}>
@@ -57,7 +57,7 @@ export function CheckIn() {
           onChangeText={setLieu}
         />
         <Champ
-          placeholder="Un mot pour l’accompagner (facultatif)"
+          placeholder="Un mot, si vous voulez"
           value={mot}
           onChangeText={setMot}
         />

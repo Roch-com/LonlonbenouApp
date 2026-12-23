@@ -53,7 +53,9 @@ export function GardeModuleSensible({ module, children }: Props) {
     if (!accessible) void ouvrirParBiometrie(module);
   }, [accessible, module, ouvrirParBiometrie]);
 
-  if (accessible) return <>{children}</>;
+  // L'écran espace ses blocs, mais il ne voit ici qu'un seul enfant : sans cet
+  // écart, toutes les cartes du module se touchaient.
+  if (accessible) return <View style={styles.contenu}>{children}</View>;
 
   const libelle = LIBELLES_VERROU[module];
 
@@ -73,8 +75,8 @@ export function GardeModuleSensible({ module, children }: Props) {
       </View>
 
       <Texte variante="corpsDoux" style={styles.intro}>
-        Vous avez choisi de protéger cette partie par un code. Il est redemandé
-        à chaque fois que l’application repasse au premier plan.
+        Vous avez choisi de protéger cette partie par un code. Il est redemandé à
+        chaque fois que l’application repasse au premier plan.
       </Texte>
 
       {clavierOuvert ? (
@@ -114,6 +116,7 @@ export function GardeModuleSensible({ module, children }: Props) {
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
+  contenu: { gap: espacements.md },
   entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
   titre: { flex: 1, minWidth: 0 },
   intro: { marginTop: espacements.sm },

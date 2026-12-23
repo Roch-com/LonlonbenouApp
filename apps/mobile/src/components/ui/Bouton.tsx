@@ -10,7 +10,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
 import { Texte } from './Texte';
-import { durees, espacements, ombres, rayons } from '@/design/theme';
+import { durees, espacements, ombres, polices, rayons } from '@/design/theme';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useTheme } from '@/design/ThemeProvider';
@@ -57,14 +57,19 @@ export function Bouton({
 
   const tonTexte = couleurDuTon(ton, colors);
   const teinte = tonTexte.color;
+  // Un bouton ajusté à son texte accompagne un contenu, il ne le conclut pas :
+  // à la taille du principal, chaque « Retirer » pesait plus que sa ligne.
+  const compact = !pleineLargeur;
 
   const contenu = enCours ? (
     <ActivityIndicator color={teinte} size="small" />
   ) : (
     <View style={[styles.contenu, pleineLargeur && styles.contenuEtire]}>
-      {icone ? <Feather name={icone} size={18} color={teinte} /> : null}
+      {icone ? (
+        <Feather name={icone} size={compact ? 15 : 18} color={teinte} />
+      ) : null}
       <Texte
-        variante="sousTitre"
+        variante={compact ? 'petit' : 'corps'}
         // Deux lignes, pas une. Sur un téléphone réglé en grande police, un
         // libellé d'une seule ligne se coupait au milieu — « Contin… » pour
         // « Continuer » — ce qui est pire que tout : le bouton ne dit plus ce
@@ -93,7 +98,12 @@ export function Bouton({
         onPressIn={() => animer(0.97)}
         onPressOut={() => animer(1)}
         {...props}
-        style={[styles.base, ton !== 'principal' && fonds[ton]]}
+        hitSlop={compact ? 4 : 0}
+        style={[
+          styles.base,
+          compact && styles.compact,
+          ton !== 'principal' && fonds[ton],
+        ]}
       >
         {ton === 'principal' ? (
           <LinearGradient
@@ -121,6 +131,11 @@ const styles = stylesDynamiques(() => ({
     // agrandir le bouton plutôt que d'être rogné.
     overflow: 'hidden',
   },
+  compact: {
+    minHeight: 40,
+    paddingVertical: espacements.xs,
+    paddingHorizontal: espacements.md,
+  },
   pleineLargeur: { alignSelf: 'stretch' },
   contenu: {
     flexDirection: 'row',
@@ -138,7 +153,7 @@ const styles = stylesDynamiques(() => ({
    * « Retirer » du cycle et de l'agenda en particulier.
    */
   contenuEtire: { flex: 1 },
-  libelle: { flexShrink: 1, textAlign: 'center' },
+  libelle: { flexShrink: 1, textAlign: 'center', fontFamily: polices.corpsFort },
   inactif: { opacity: 0.45 },
 }));
 
@@ -149,7 +164,9 @@ const fonds = stylesDynamiques(({ colors }: Theme) => ({
     borderWidth: 1,
     borderColor: colors.bordureOr,
   },
-  discret: { backgroundColor: colors.fondNuance },
+  // Sans fond : empilé sous un bouton principal, un aplat gris réclamait
+  // autant d'attention que lui.
+  discret: { backgroundColor: 'transparent' },
   urgence: { backgroundColor: colors.urgence },
 }));
 

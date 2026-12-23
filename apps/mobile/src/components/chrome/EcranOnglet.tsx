@@ -2,15 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useRouter } from 'expo-router';
 import { Ecran, EnTeteApp } from '@/components/ui';
 
-import { useMoi } from '@/features/reglages/stores/sessionStore';
 import { useNomEspace } from '@/features/reglages/stores/sessionServeurStore';
-import { useNotifications } from '@/features/reglages/stores/notificationsStore';
+import { useAttentes } from '@/features/reglages/hooks/useAttentes';
 import { Children, isValidElement } from 'react';
 import { Apparition } from './Apparition';
 import { BandeauReveil } from './BandeauReveil';
+import { FeuilleAttentes } from './FeuilleAttentes';
 import { MenuPrincipal } from './MenuPrincipal';
 
 interface Props {
@@ -37,15 +36,12 @@ export function EcranOnglet({
   onRafraichir,
   rafraichissement,
 }: Props) {
-  const router = useRouter();
-  const moi = useMoi();
   const nomEspace = useNomEspace();
   const [menuOuvert, setMenuOuvert] = useState(false);
 
-  const journal = useNotifications((e) => e.journal);
-  const nonLues = journal.filter(
-    (n) => n.destinataireId === moi.id && !n.lueLe,
-  ).length;
+  const [attentesOuvertes, setAttentesOuvertes] = useState(false);
+  const attentes = useAttentes();
+  const nonLues = attentes.reduce((somme, a) => somme + a.nombre, 0);
 
   return (
     <View style={styles.cadre}>
@@ -57,7 +53,7 @@ export function EcranOnglet({
             icone: 'bell',
             libelle: 'Notifications',
             pastille: nonLues > 0 ? nonLues : undefined,
-            onPress: () => router.push('/nous'),
+            onPress: () => setAttentesOuvertes(true),
           },
           {
             icone: 'menu',
@@ -90,6 +86,11 @@ export function EcranOnglet({
         )}
       </Ecran>
 
+      <FeuilleAttentes
+        visible={attentesOuvertes}
+        onFermer={() => setAttentesOuvertes(false)}
+        attentes={attentes}
+      />
       <MenuPrincipal visible={menuOuvert} onFermer={() => setMenuOuvert(false)} />
     </View>
   );

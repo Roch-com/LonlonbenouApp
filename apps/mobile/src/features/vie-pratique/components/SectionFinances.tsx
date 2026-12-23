@@ -14,10 +14,23 @@ import {
 } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
-import { Bouton, Carte, Champ, ChampDate, Puce, Texte } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  Champ,
+  ChampDate,
+  Puce,
+  Texte,
+  LigneContenu,
+} from '@/components/ui';
+import { dateLongue } from '@/lib/temps';
 import { espacements, rayons } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import { useAutre, useMoi, useSession } from '@/features/reglages/stores/sessionStore';
+import {
+  useAutre,
+  useMoi,
+  useSession,
+} from '@/features/reglages/stores/sessionStore';
 import {
   useDepensesLisibles,
   useFinances,
@@ -91,8 +104,8 @@ export function SectionFinances() {
       <Carte>
         <Texte variante="surtitre">Nos comptes</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Suivre les dépenses communes, et savoir sans y penser qui a avancé
-          quoi. Rien n’est allumé tant que vous ne le décidez pas.
+          Suivre les dépenses communes, et savoir sans y penser qui a avancé quoi.
+          Rien n’est allumé tant que vous ne le décidez pas.
         </Texte>
         <Texte variante="meta" style={styles.intro}>
           Les montants sont chiffrés sur vos téléphones : le serveur ne sait ni
@@ -110,7 +123,9 @@ export function SectionFinances() {
   }
 
   const valider = () => {
-    const valeur = Math.round(Number(montant.replace(',', '.')) * 10 ** devise.decimales);
+    const valeur = Math.round(
+      Number(montant.replace(',', '.')) * 10 ** devise.decimales,
+    );
     if (!libelle.trim() || !Number.isFinite(valeur) || valeur <= 0) return;
 
     void ajouterDepense(coupleId, partenaireId, jour, {
@@ -279,28 +294,18 @@ export function SectionFinances() {
             {duMois.map((depense) => {
               const paye = couple.partenaires.find((p) => p.id === depense.payePar);
               return (
-                <View key={depense.id} style={styles.depense}>
-                  <View style={styles.ligne}>
-                    <Texte variante="corps" style={styles.ligneTexte}>
-                      {depense.libelle}
-                    </Texte>
-                    <Texte variante="corps">
-                      {montantLisible(depense.montant, devise)}
-                    </Texte>
-                  </View>
-                  <Texte variante="meta">
-                    {depense.jour}
-                    {paye ? ` · avancé par ${paye.prenom}` : ''}
-                  </Texte>
-                  <Bouton
-                    libelle="Retirer"
-                    ton="discret"
-                    pleineLargeur={false}
-                    onPress={() =>
-                      void supprimerDepense(coupleId, partenaireId, depense.id)
-                    }
-                  />
-                </View>
+                <LigneContenu
+                  key={depense.id}
+                  emoji={definitionCategorieDepense(depense.categorie).emoji}
+                  titre={depense.libelle}
+                  valeur={montantLisible(depense.montant, devise)}
+                  detail={`${dateLongue(depense.jour)}${
+                    paye ? ` · avancé par ${paye.prenom}` : ''
+                  }`}
+                  onRetirer={() =>
+                    void supprimerDepense(coupleId, partenaireId, depense.id)
+                  }
+                />
               );
             })}
           </View>
@@ -324,13 +329,6 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
   ligneTexte: { flex: 1, minWidth: 0 },
   totaux: { marginTop: espacements.md, gap: espacements.md },
-  depense: {
-    gap: espacements.xxs,
-    alignItems: 'flex-start',
-    paddingBottom: espacements.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.bordure,
-  },
   budget: {
     marginTop: espacements.md,
     padding: espacements.md,

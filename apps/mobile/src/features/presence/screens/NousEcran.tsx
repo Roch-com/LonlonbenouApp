@@ -41,7 +41,7 @@ export function NousEcran() {
 
   return (
     <EcranModale section="Notre espace">
-      <EnTete surtitre="Nous" titre={nomEspace} />
+      <EnTete titre={nomEspace} />
 
       <Carte>
         <View style={styles.duo}>
@@ -168,6 +168,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   separateur: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.bordure,
+    marginBottom: espacements.lg,
   },
   mention: { marginTop: espacements.md },
   vide: { marginTop: espacements.sm },

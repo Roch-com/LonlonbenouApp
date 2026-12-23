@@ -27,7 +27,13 @@
  */
 
 import { ajouterJours, joursEntre } from '../temps/jours';
-import { jourOvulation, type Estimations } from './calcul';
+import type { CodePhase } from '../types/cycle';
+import {
+  frisePhases,
+  jourOvulation,
+  type EtatCycle,
+  type Estimations,
+} from './calcul';
 
 /**
  * Jours fertiles avant l'ovulation.
@@ -161,4 +167,75 @@ export function lectureFertilite(
     lecture: 'Vous êtes dans la fenêtre estimée de ce cycle.',
     reserve: RESERVE_FERTILITE,
   };
+}
+
+/**
+ * Possibilité de grossesse, en trois degrés.
+ *
+ * Le plus bas s'appelle « faible » et jamais « nulle » : une estimation qui
+ * laisserait croire à un jour sans risque servirait de contraception, ce
+ * qu'elle ne peut pas être.
+ */
+export type Possibilite = 'faible' | 'moyenne' | 'elevee';
+
+export const LIBELLES_POSSIBILITE: Record<Possibilite, string> = {
+  faible: 'Faible',
+  moyenne: 'Moyenne',
+  elevee: 'Élevée',
+};
+
+/** Les deux jours d'avant l'ovulation et le jour même : le sommet. */
+const JOURS_SOMMET = 2;
+
+const RANGS: Record<Possibilite, number> = { faible: 0, moyenne: 1, elevee: 2 };
+
+/** Possibilité estimée un jour donné du cycle en cours. */
+export function possibiliteLe(jour: string, etat: EtatCycle): Possibilite {
+  const fenetre = fenetreFertile(
+    etat.debutDernieresRegles,
+    etat.estimations,
+    etat.ovulationParTest ? etat.ovulationLe : undefined,
+  );
+  const avantOvulation = joursEntre(jour, fenetre.ovulation);
+  if (avantOvulation >= 0 && avantOvulation <= JOURS_SOMMET) return 'elevee';
+  const dedans =
+    joursEntre(fenetre.debut, jour) >= 0 && joursEntre(jour, fenetre.fin) >= 0;
+  return dedans ? 'moyenne' : 'faible';
+}
+
+export interface PhaseDatee {
+  phase: CodePhase;
+  /** `YYYY-MM-DD`, bornes comprises. */
+  debut: string;
+  fin: string;
+  enCours: boolean;
+  /** La plus haute atteinte pendant la phase. */
+  possibilite: Possibilite;
+}
+
+/**
+ * Le cycle en cours, phase par phase, avec ses dates.
+ *
+ * **Réservé à la personne concernée.** Ces dates et cette possibilité ne
+ * figurent dans aucune vue du partenaire, quel que soit le niveau de partage.
+ */
+export function phasesDatees(etat: EtatCycle): PhaseDatee[] {
+  const { debutDernieresRegles, estimations } = etat;
+  const jourActuel = Math.min(etat.jourDuCycle, estimations.dureeCycle);
+
+  return frisePhases(estimations).map(({ phase, debut, fin }) => {
+    let possibilite: Possibilite = 'faible';
+    for (let jour = debut; jour <= fin; jour++) {
+      const date = ajouterJours(debutDernieresRegles, jour - 1);
+      const duJour = possibiliteLe(date, etat);
+      if (RANGS[duJour] > RANGS[possibilite]) possibilite = duJour;
+    }
+    return {
+      phase,
+      debut: ajouterJours(debutDernieresRegles, debut - 1),
+      fin: ajouterJours(debutDernieresRegles, fin - 1),
+      enCours: jourActuel >= debut && jourActuel <= fin,
+      possibilite,
+    };
+  });
 }

@@ -144,13 +144,27 @@ describe('ce qui part chez Google', () => {
       title: 'LONLONBENU',
       body: 'Quelque chose vous attend.',
     });
-    // Pas de `data` : rien qui puisse porter un identifiant de couple ou un
-    // fragment de contenu jusque chez Google.
     expect(charge.message.data).toBeUndefined();
     expect(charge.message.token).toBe(ANDROID.jetonPush);
   });
 
-  it('ne réveille en priorité haute que le SOS', async () => {
+  it('n’ajoute que la rubrique, jamais un identifiant ni un contenu', async () => {
+    const double = fauxFetch();
+    await creer(double).pousser(message({ categorie: 'message' }));
+
+    const { message: envoi } = JSON.parse(double.envois()[0]!.corps) as {
+      message: {
+        data?: unknown;
+        android: { priority: string; notification: { channel_id: string } };
+      };
+    };
+    expect(envoi.data).toEqual({ categorie: 'message' });
+    expect(envoi.android.notification.channel_id).toBe('messages');
+    // Un message retenu par la mise en veille arriverait trop tard.
+    expect(envoi.android.priority).toBe('high');
+  });
+
+  it('laisse les rubriques sans urgence en priorité normale', async () => {
     const double = fauxFetch();
     const transport = creer(double);
 

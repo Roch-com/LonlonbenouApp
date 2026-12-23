@@ -106,6 +106,7 @@ const { app, depot, expediteur } = await creerServeur({
   depotOAuth: creerDepotOAuthPostgres(pool),
   oauth: { emetteur, audience, clientsAutorises: clients, clePrivee, clePublique },
   transport,
+  plateformesPush: plateformes,
   courrier,
   ...(secretTaches ? { secretTaches } : {}),
 });

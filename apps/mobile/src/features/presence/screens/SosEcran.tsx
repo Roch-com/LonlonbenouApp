@@ -36,20 +36,19 @@ export function SosEcran() {
   return (
     <EcranModale section="SOS">
       <EnTete
-        surtitre="SOS"
         titre="Besoin d’aide ?"
         sousTitre={`${autre.prenom} recevra une alerte immédiate.`}
       />
 
       <Carte>
         <Texte variante="corpsDoux">
-          Tu peux envoyer l’alerte telle quelle. Les précisions ci-dessous sont
-          facultatives — ne perds pas de temps si tu n’en as pas.
+          Vous pouvez envoyer l’alerte telle quelle. Les précisions ci-dessous sont
+          facultatives : ne perdez pas de temps si vous n’en avez pas.
         </Texte>
 
         <View style={styles.champs}>
           <Champ
-            etiquette="Où es-tu ?"
+            etiquette="Où êtes-vous ?"
             placeholder="Facultatif"
             value={lieu}
             onChangeText={setLieu}

@@ -38,7 +38,6 @@ export function ConnexionEcran() {
   return (
     <EcranModale section="Compte">
       <EnTete
-        surtitre="Votre compte"
         titre={mode === 'connexion' ? 'Se connecter' : 'Créer un compte'}
         sousTitre="Un compte par personne : c’est ce qui permet à deux appareils de se parler."
       />
@@ -105,9 +104,12 @@ export function ConnexionEcran() {
         </View>
       </Carte>
 
-      <Carte discrete>
-        <Texte variante="meta">Serveur : {CONFIGURATION_API.base}</Texte>
-      </Carte>
+      {/* L'adresse du serveur n'aide que celui qui développe. */}
+      {__DEV__ ? (
+        <Carte discrete>
+          <Texte variante="meta">Serveur : {CONFIGURATION_API.base}</Texte>
+        </Carte>
+      ) : null}
     </EcranModale>
   );
 }

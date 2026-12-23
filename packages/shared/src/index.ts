@@ -36,6 +36,7 @@ export * from './rappels/rappels';
 export * from './onboarding/invitation';
 export * from './onboarding/espace';
 export * from './notifications/preferences';
+export * from './notifications/pousse';
 export * from './temps/jours';
 export * from './temps/heures';
 export * from './compteur/compteur';

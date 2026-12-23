@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import {
@@ -13,7 +13,15 @@ import {
   resumeJournal,
   type CategorieSortie,
 } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, ChampDate, Puce, Texte } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  Champ,
+  ChampDate,
+  LigneContenu,
+  Puce,
+  Texte,
+} from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { useSession } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
@@ -94,15 +102,13 @@ export function SectionSorties() {
           <View style={styles.liste}>
             {aVenir.map((initiative) => (
               <View key={initiative.id} style={styles.entree}>
-                <Texte variante="corps">
-                  {definitionCategorieSortie(initiative.categorie).emoji}{' '}
-                  {initiative.titre}
-                </Texte>
-                <Texte variante="meta">
-                  {initiative.prevuePour
-                    ? quand(initiative.prevuePour, maintenant)
-                    : ''}
-                </Texte>
+                <LigneContenu
+                  emoji={definitionCategorieSortie(initiative.categorie).emoji}
+                  titre={initiative.titre}
+                  {...(initiative.prevuePour
+                    ? { detail: quand(initiative.prevuePour, maintenant) }
+                    : {})}
+                />
                 <Champ
                   placeholder="Un mot pour le journal (facultatif)"
                   value={souvenirs[initiative.id] ?? ''}
@@ -138,13 +144,14 @@ export function SectionSorties() {
               );
               return (
                 <View key={initiative.id} style={styles.entree}>
-                  <Texte variante="corps">
-                    {definitionCategorieSortie(initiative.categorie).emoji}{' '}
-                    {initiative.titre}
-                  </Texte>
-                  <Texte variante="meta">
-                    proposée par {auteur?.prenom ?? '—'}
-                  </Texte>
+                  <LigneContenu
+                    emoji={definitionCategorieSortie(initiative.categorie).emoji}
+                    titre={initiative.titre}
+                    detail={`Proposée par ${auteur?.prenom ?? '—'}`}
+                    onRetirer={() =>
+                      void supprimer(coupleId!, partenaireId!, initiative.id)
+                    }
+                  />
                   <ChampDate
                     placeholder="Une date ?"
                     valeur={dates[initiative.id] ?? ''}
@@ -169,13 +176,6 @@ export function SectionSorties() {
                       }}
                       disabled={
                         !/^\d{4}-\d{2}-\d{2}$/.test(dates[initiative.id] ?? '')
-                      }
-                    />
-                    <Bouton
-                      libelle="Retirer"
-                      ton="discret"
-                      onPress={() =>
-                        void supprimer(coupleId!, partenaireId!, initiative.id)
                       }
                     />
                   </View>
@@ -207,20 +207,24 @@ export function SectionSorties() {
             <View style={styles.liste}>
               {vecues.slice(0, 12).map((initiative) => (
                 <View key={initiative.id} style={styles.entree}>
-                  <Texte variante="corps">
-                    {definitionCategorieSortie(initiative.categorie).emoji}{' '}
-                    {initiative.titre}
-                  </Texte>
-                  <Texte variante="meta">
-                    {initiative.vecueLe
-                      ? quand(initiative.vecueLe.slice(0, 10), maintenant)
-                      : ''}
-                  </Texte>
-                  {initiative.souvenir ? (
-                    <Texte variante="corpsDoux" style={styles.souvenir}>
-                      « {initiative.souvenir} »
-                    </Texte>
-                  ) : null}
+                  <LigneContenu
+                    emoji={definitionCategorieSortie(initiative.categorie).emoji}
+                    titre={initiative.titre}
+                    {...(initiative.vecueLe
+                      ? {
+                          detail: quand(
+                            initiative.vecueLe.slice(0, 10),
+                            maintenant,
+                          ),
+                        }
+                      : {})}
+                  >
+                    {initiative.souvenir ? (
+                      <Texte variante="corpsDoux" style={styles.souvenir}>
+                        « {initiative.souvenir} »
+                      </Texte>
+                    ) : null}
+                  </LigneContenu>
                 </View>
               ))}
             </View>
@@ -231,7 +235,7 @@ export function SectionSorties() {
   );
 }
 
-const styles = stylesDynamiques(({ colors }: Theme) => ({
+const styles = stylesDynamiques((_theme: Theme) => ({
   section: { gap: espacements.md },
   puces: {
     flexDirection: 'row',
@@ -242,12 +246,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   champs: { gap: espacements.sm, marginTop: espacements.md },
   mention: { marginTop: espacements.sm },
   liste: { marginTop: espacements.md, gap: espacements.lg },
-  entree: {
-    gap: espacements.xs,
-    paddingBottom: espacements.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.bordure,
-  },
+  entree: { gap: espacements.xs },
   actions: { gap: espacements.xs },
   souvenir: { fontStyle: 'italic' },
 }));

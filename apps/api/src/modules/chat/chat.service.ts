@@ -27,6 +27,7 @@ import type {
   EpingleServeur,
   MessageScelle,
 } from '../../domaine/depot.ts';
+import { prevenirLAutre, type Expediteur } from '../notifications/expedition.ts';
 
 export type RefusChat =
   | 'couple_introuvable'
@@ -133,7 +134,10 @@ async function autoriser(
   return { couple: enregistrement };
 }
 
-export function creerServiceChat(depot: Depot): ServiceChat {
+export function creerServiceChat(
+  depot: Depot,
+  expediteur?: Expediteur,
+): ServiceChat {
   async function clesDuCouple(
     couple: CoupleServeur,
     lecteurId: PartenaireId,
@@ -271,6 +275,10 @@ export function creerServiceChat(depot: Depot): ServiceChat {
           : {}),
       };
       await depot.chat.ajouter(coupleId, message);
+      // Un message programmé n'existe pas encore pour l'autre.
+      if (!message.remettreLe) {
+        await prevenirLAutre(expediteur, acces.couple, auteurId, 'message');
+      }
       return { ok: true, message };
     },
 
@@ -278,7 +286,20 @@ export function creerServiceChat(depot: Depot): ServiceChat {
       const acces = await autoriser(depot, coupleId, lecteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
-      await depot.chat.marquerLus(coupleId, lecteurId, new Date().toISOString());
+      const maintenant = new Date().toISOString();
+      await depot.chat.marquerLus(coupleId, lecteurId, maintenant);
+
+      // Ce qui attendait la fin du « ne pas déranger » n'a plus lieu d'être :
+      // annoncer au réveil un message déjà lu la veille serait un faux signal.
+      const perimees = (await depot.notifications.enAttente(lecteurId)).filter(
+        (n) => n.categorie === 'message',
+      );
+      if (perimees.length > 0) {
+        await depot.notifications.marquerExpediees(
+          perimees.map((n) => n.id),
+          maintenant,
+        );
+      }
       return { ok: true };
     },
 

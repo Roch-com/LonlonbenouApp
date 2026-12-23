@@ -149,6 +149,20 @@ function DispositionRacine() {
                   }}
                 />
                 <Stack.Screen
+                  name="complicite"
+                  options={{
+                    presentation: 'modal',
+                    animation: 'slide_from_bottom',
+                  }}
+                />
+                <Stack.Screen
+                  name="mot-de-passe"
+                  options={{
+                    presentation: 'modal',
+                    animation: 'slide_from_bottom',
+                  }}
+                />
+                <Stack.Screen
                   name="dissociation"
                   options={{
                     presentation: 'modal',

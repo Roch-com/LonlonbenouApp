@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { HUMEURS } from '@lonlonbenu/shared';
 import { Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
@@ -18,7 +18,13 @@ export function SelecteurHumeur() {
   return (
     <View style={styles.bloc}>
       <Texte variante="surtitre">Mon humeur</Texte>
-      <View style={styles.puces}>
+      {/* Une rangée qui défile : repliées, les humeurs prenaient le premier
+          tiers de la conversation. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.puces}
+      >
         {HUMEURS.map((h) => (
           <Puce
             key={h.code}
@@ -30,12 +36,12 @@ export function SelecteurHumeur() {
             }
           />
         ))}
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bloc: { gap: espacements.sm },
-  puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
+  bloc: { gap: espacements.xs },
+  puces: { gap: espacements.xs, paddingRight: espacements.md },
 });

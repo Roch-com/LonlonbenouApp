@@ -23,6 +23,7 @@ import {
   type Confidence,
   type TypeConfidence,
 } from '@lonlonbenu/shared';
+import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { identifiant, stockage } from '@/lib/stockage';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
@@ -34,6 +35,7 @@ import {
   envoyerConfidence,
   listerConfidences,
   marquerLueServeur,
+  reagirServeur,
 } from '../api/confidences.api';
 
 /** Brouillon local. Il n'a volontairement aucun équivalent côté serveur. */
@@ -80,6 +82,13 @@ interface EtatConfidences {
   envoyerLettre: (coupleId: string, moiId: string, id: string) => Promise<boolean>;
 
   marquerLue: (coupleId: string, moiId: string, id: string) => Promise<void>;
+  /** Réagit à une confidence reçue. Sans emoji, retire sa réaction. */
+  reagir: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    emoji?: string,
+  ) => Promise<boolean>;
   vider: () => void;
 }
 
@@ -102,6 +111,10 @@ export const useConfidences = create<EtatConfidences>()(
           ...c,
           texte: ouvrirOuLaisser(cle, c.texte),
           titre: c.titre === undefined ? undefined : ouvrirOuLaisser(cle, c.titre),
+          reaction:
+            c.reaction === undefined
+              ? undefined
+              : ouvrirOuLaisser(cle, c.reaction) || undefined,
         }));
 
         set({
@@ -265,12 +278,38 @@ export const useConfidences = create<EtatConfidences>()(
         },
 
         async marquerLue(coupleId, moiId, id) {
+          // À l'écran d'abord : la pastille ne doit pas survivre à la lecture.
+          set((e) => ({
+            confidences: e.confidences.map((c) =>
+              c.id === id && !c.luLe ? { ...c, luLe: new Date().toISOString() } : c,
+            ),
+          }));
           try {
             await marquerLueServeur(coupleId, id);
             await relire(coupleId, moiId);
           } catch {
             // Un accusé de lecture qui n'arrive pas n'est pas une erreur à
             // afficher : il repartira à la prochaine ouverture.
+          }
+        },
+
+        async reagir(coupleId, moiId, id, emoji) {
+          set({ erreur: undefined });
+          try {
+            const cle = await cleDuCouple();
+            if (!cle) {
+              set({ erreur: MESSAGE_SANS_CLE });
+              return false;
+            }
+            await reagirServeur(coupleId, id, emoji && sceller(cle, emoji));
+            await relire(coupleId, moiId);
+            return true;
+          } catch (erreur) {
+            signaler(
+              erreur,
+              'Sans connexion, votre réaction ne peut pas partir pour l’instant.',
+            );
+            return false;
           }
         },
 
@@ -304,6 +343,14 @@ export function useConfidencesParType(type: TypeConfidence): Confidence[] {
   return useConfidences((e) => e.confidences.filter((c) => c.type === type));
 }
 
-export function useConfidencesNonLues(lecteurId: string): number {
-  return useConfidences((e) => nonLues(e.confidences, lecteurId).length);
+/**
+ * Confidences reçues et pas encore ouvertes.
+ *
+ * L'identité est lue ici, et c'est celle **du serveur**. Les écrans passaient
+ * la leur, celle de la session locale : les deux ne se ressemblent pas, si bien
+ * que chaque confidence envoyée revenait à son auteur comme « à lire ».
+ */
+export function useConfidencesNonLues(): number {
+  const moiId = useSessionServeur((e) => e.partenaireId);
+  return useConfidences((e) => (moiId ? nonLues(e.confidences, moiId).length : 0));
 }

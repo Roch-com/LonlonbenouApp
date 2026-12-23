@@ -4,7 +4,6 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { chrome, espacements, ombres, polices, rayons } from '@/design/theme';
-import { useMoi } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useMessagesNonLus } from '@/features/presence/stores/chatStore';
 import { useConfidencesNonLues } from '@/features/croissance/stores/confidencesStore';
@@ -20,10 +19,9 @@ import { useConfidencesNonLues } from '@/features/croissance/stores/confidencesS
 export default function DispositionOnglets() {
   const colors = useCouleurs();
   const marges = useSafeAreaInsets();
-  const moi = useMoi();
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const nonLus = useMessagesNonLus(partenaireId ?? '');
-  const confidencesNonLues = useConfidencesNonLues(moi.id);
+  const confidencesNonLues = useConfidencesNonLues();
 
   return (
     <Tabs

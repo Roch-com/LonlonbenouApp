@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import type { Souvenir, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Carte, Texte } from '@/components/ui';
+import { Carte, LigneContenu, Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
 import { dateLongue } from '@/lib/temps';
 
@@ -97,16 +97,19 @@ export function LoveMap({ lieux }: Props) {
         <Texte variante="petit">
           {lieux.length} lieu{lieux.length > 1 ? 'x' : ''} marqué
           {lieux.length > 1 ? 's' : ''}. Ils viennent de ce que vous avez choisi
-          d’enregistrer — l’application ne trace pas vos déplacements pour
-          remplir cette carte.
+          d’enregistrer — l’application ne trace pas vos déplacements pour remplir
+          cette carte.
         </Texte>
       </Carte>
 
       <View style={styles.liste}>
         {lieux.map((lieu) => (
           <Carte key={lieu.id}>
-            <Texte variante="corps">{lieu.contenu.titre}</Texte>
-            <Texte variante="meta">{dateLongue(lieu.jour)}</Texte>
+            <LigneContenu
+              icone="map-pin"
+              titre={lieu.contenu.titre}
+              detail={dateLongue(lieu.jour)}
+            />
             {lieu.contenu.note ? (
               <Texte variante="corpsDoux" style={styles.note}>
                 {lieu.contenu.note}
@@ -138,5 +141,5 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     borderColor: colors.fondEleve,
   },
   liste: { gap: espacements.md },
-  note: { marginTop: espacements.xs },
+  note: { marginTop: espacements.sm },
 }));

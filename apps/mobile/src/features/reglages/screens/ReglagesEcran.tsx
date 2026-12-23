@@ -57,7 +57,6 @@ export function ReglagesEcran() {
   return (
     <EcranModale section="Sécurité">
       <EnTete
-        surtitre="Pôle ⑥"
         titre="Sécurité & réglages"
         sousTitre="Ce qui protège votre espace, ce qui vous prévient, et ce qui y met fin."
       />
@@ -165,8 +164,7 @@ export function ReglagesEcran() {
                 : ', mais pas encore relié.'}
             </Texte>
             <Texte variante="meta">
-              Ce qui passe par le serveur — pour l’instant les axes de croissance —
-              se synchronise entre vos deux appareils.
+              Ce que vous partagez se synchronise entre vos deux téléphones.
             </Texte>
             <View style={styles.actions}>
               {!coupleId ? (
@@ -205,8 +203,8 @@ export function ReglagesEcran() {
       <Carte>
         <Texte variante="surtitre">Confidentialité</Texte>
         <Texte variante="corps" style={styles.mention}>
-          Le récapitulatif de ce que vous partagez, et de ce qui est visible en
-          ce moment — des deux côtés.
+          Le récapitulatif de ce que vous partagez, et de ce qui est visible en ce
+          moment — des deux côtés.
         </Texte>
         <View style={styles.actions}>
           <Bouton

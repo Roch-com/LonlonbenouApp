@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import {
   LIBELLES_BANDE,
@@ -8,15 +9,14 @@ import {
   quand,
   scoreDuCouple,
 } from '@lonlonbenu/shared';
-import { Carte, Texte } from '@/components/ui';
+import { Carte, CarteLien, Texte } from '@/components/ui';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { espacements } from '@/design/theme';
 import { useGestes } from '@/features/croissance/hooks/useGestes';
-import { useConfidencesNonLues } from '@/features/croissance/stores/confidencesStore';
+import { useAttentes } from '@/features/reglages/hooks/useAttentes';
 import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore';
 import { useAutre, useMoi } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import { useMessagesNonLus } from '../stores/chatStore';
 import { useFilLisible } from '../hooks/useLecturesDechiffrees';
 import { CompteurCarte } from './CompteurCarte';
 import { Carrousel, type Diapositive } from './Carrousel';
@@ -42,8 +42,8 @@ export function BandeauAccueil() {
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const partenaires = useSessionServeur((e) => e.partenaires);
 
-  const nonLus = useMessagesNonLus(partenaireId ?? '');
-  const confidencesNonLues = useConfidencesNonLues(moi.id);
+  const router = useRouter();
+  const attentes = useAttentes();
   const evenements = useViePratique((e) => e.evenements);
   const projets = useViePratique((e) => e.projets);
   const fil = useFilLisible();
@@ -58,10 +58,7 @@ export function BandeauAccueil() {
 
   // §8.1 demande « la prochaine échéance de projet » sur l'accueil : l'agenda
   // seul ne la portait pas, un jalon n'étant pas un événement de calendrier.
-  const echeance = useMemo(
-    () => prochaineEcheanceProjet(projets),
-    [projets],
-  );
+  const echeance = useMemo(() => prochaineEcheanceProjet(projets), [projets]);
 
   // §8.1 demande aussi « la dernière note douce reçue ». On ne montre que
   // celles de l'autre : relire les siennes n'a jamais fait plaisir à personne.
@@ -93,8 +90,11 @@ export function BandeauAccueil() {
     diapositives.push({
       cle: 'agenda',
       contenu: (
-        <Carte>
-          <Texte variante="surtitre">Ce qui arrive</Texte>
+        <CarteLien
+          surtitre="Ce qui arrive"
+          etiquette="Ouvrir l’agenda"
+          onPress={() => router.navigate('/pratique?section=agenda' as never)}
+        >
           <View style={styles.liste}>
             {aVenir.map((e) => (
               <View key={e.id} style={styles.ligne}>
@@ -105,7 +105,7 @@ export function BandeauAccueil() {
               </View>
             ))}
           </View>
-        </Carte>
+        </CarteLien>
       ),
     });
   }
@@ -114,13 +114,16 @@ export function BandeauAccueil() {
     diapositives.push({
       cle: 'note',
       contenu: (
-        <Carte>
-          <Texte variante="surtitre">Un mot de {autre.prenom}</Texte>
+        <CarteLien
+          surtitre={`Un mot de ${autre.prenom}`}
+          etiquette="Ouvrir la conversation"
+          onPress={() => router.navigate('/chat' as never)}
+        >
           <Texte variante="titre" style={styles.titre}>
             « {noteRecue.texte} »
           </Texte>
           <Texte variante="meta">{quand(noteRecue.envoyeLe, maintenant)}</Texte>
-        </Carte>
+        </CarteLien>
       ),
     });
   }
@@ -129,42 +132,40 @@ export function BandeauAccueil() {
     diapositives.push({
       cle: 'echeance',
       contenu: (
-        <Carte>
-          <Texte variante="surtitre">Prochaine échéance</Texte>
+        <CarteLien
+          surtitre="Prochaine échéance"
+          etiquette="Ouvrir les projets"
+          onPress={() => router.navigate('/pratique?section=projets' as never)}
+        >
           <Texte variante="titre" style={styles.titre}>
             {echeance.jalon.titre}
           </Texte>
           <Texte variante="corpsDoux">
             {echeance.projetTitre} · {quand(echeance.jalon.echeance!, maintenant)}
           </Texte>
-        </Carte>
+        </CarteLien>
       ),
     });
   }
 
-  const enAttente = nonLus + confidencesNonLues;
-  if (enAttente > 0) {
+  const premiere = attentes[0];
+  if (premiere) {
+    const total = attentes.reduce((somme, a) => somme + a.nombre, 0);
     diapositives.push({
       cle: 'attente',
       contenu: (
-        <Carte>
-          <Texte variante="surtitre">Ce qui vous attend</Texte>
+        <CarteLien
+          surtitre="Ce qui vous attend"
+          etiquette="Ouvrir ce qui vous attend"
+          onPress={premiere.ouvrir}
+        >
           <Texte variante="titre" style={styles.titre}>
-            {enAttente} chose{enAttente > 1 ? 's' : ''} à lire
+            {total} chose{total > 1 ? 's' : ''} à lire
           </Texte>
           <Texte variante="corpsDoux">
-            {[
-              nonLus > 0
-                ? `${nonLus} message${nonLus > 1 ? 's' : ''} de ${autre.prenom}`
-                : undefined,
-              confidencesNonLues > 0
-                ? `${confidencesNonLues} confidence${confidencesNonLues > 1 ? 's' : ''}`
-                : undefined,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            {attentes.map((a) => a.titre).join(' · ')}
           </Texte>
-        </Carte>
+        </CarteLien>
       ),
     });
   }
@@ -173,8 +174,11 @@ export function BandeauAccueil() {
     diapositives.push({
       cle: 'elan',
       contenu: (
-        <Carte>
-          <Texte variante="surtitre">Votre élan</Texte>
+        <CarteLien
+          surtitre="Votre élan"
+          etiquette="Ouvrir votre élan"
+          onPress={() => router.navigate('/croissance?section=elan' as never)}
+        >
           <Texte variante="titre" style={styles.titre}>
             {LIBELLES_BANDE[score.bande]}
           </Texte>
@@ -183,7 +187,7 @@ export function BandeauAccueil() {
             les {score.fenetreJours} derniers. C’est une mesure de l’activité, pas
             une note de l’un ou de l’autre.
           </Texte>
-        </Carte>
+        </CarteLien>
       ),
     });
   }

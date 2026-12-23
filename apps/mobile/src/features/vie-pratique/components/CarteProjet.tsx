@@ -13,7 +13,15 @@ import {
   type Partenaire,
   type Projet,
 } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, ChampDate, Puce, Texte } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  Champ,
+  ChampDate,
+  Jeton,
+  Puce,
+  Texte,
+} from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
 import { EnveloppeProjet } from './EnveloppeProjet';
 
@@ -65,12 +73,19 @@ export function CarteProjet({
         accessibilityState={{ expanded: deplie }}
         onPress={() => setDeplie((d) => !d)}
       >
-        <Texte variante="titre">
-          {projet.categorie
-            ? `${definitionCategorieProjet(projet.categorie).emoji} `
-            : ''}
-          {projet.titre}
-        </Texte>
+        <View style={styles.rangeeTitre}>
+          {projet.categorie ? (
+            <Jeton emoji={definitionCategorieProjet(projet.categorie).emoji} />
+          ) : null}
+          <Texte variante="titre" style={styles.titre}>
+            {projet.titre}
+          </Texte>
+          <Feather
+            name={deplie ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={colors.texteVoile}
+          />
+        </View>
         {projet.intention ? (
           <Texte variante="corpsDoux" style={styles.intention}>
             {projet.intention}
@@ -219,6 +234,8 @@ export function CarteProjet({
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
+  rangeeTitre: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
+  titre: { flex: 1, minWidth: 0 },
   intention: { marginTop: espacements.xxs },
   puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
   jauge: { marginTop: espacements.md, gap: espacements.xs },

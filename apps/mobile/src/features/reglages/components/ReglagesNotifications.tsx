@@ -9,7 +9,7 @@ import {
   FREQUENCES,
   type Frequence,
 } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, Puce, Texte } from '@/components/ui';
+import { Bouton, Carte, ChampDate, Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { useMoi } from '../stores/sessionStore';
 import { usePreferencesDe, useNotifications } from '../stores/notificationsStore';
@@ -40,7 +40,6 @@ export function ReglagesNotifications() {
 
   const definirFrequence = useNotifications((e) => e.definirFrequence);
   const definirSilence = useNotifications((e) => e.definirSilence);
-  const definirRecapitulatif = useNotifications((e) => e.definirRecapitulatif);
   const definirHeure = useNotifications((e) => e.definirHeureRecapitulatif);
   const pauser = useNotifications((e) => e.pauser);
   const reprendre = useNotifications((e) => e.reprendre);
@@ -102,39 +101,24 @@ export function ReglagesNotifications() {
 
         {preferences.silence.actif ? (
           <View style={styles.heures}>
-            <Champ
+            <ChampDate
               etiquette="Début"
-              value={preferences.silence.debut}
-              onChangeText={(debut) =>
+              valeur={preferences.silence.debut}
+              onChanger={(debut) =>
                 definirSilence(moi.id, { ...preferences.silence, debut })
               }
-              placeholder="22:30"
-              keyboardType="numbers-and-punctuation"
+              mode="heure"
             />
-            <Champ
+            <ChampDate
               etiquette="Fin"
-              value={preferences.silence.fin}
-              onChangeText={(fin) =>
+              valeur={preferences.silence.fin}
+              onChanger={(fin) =>
                 definirSilence(moi.id, { ...preferences.silence, fin })
               }
-              placeholder="07:30"
-              keyboardType="numbers-and-punctuation"
+              mode="heure"
             />
           </View>
         ) : null}
-
-        {/* L’heure du récapitulatif : c’est le moment où arrive tout ce qui a
-            été groupé dans la journée. Sans ce réglage, le modèle portait la
-            valeur mais personne ne pouvait la changer. */}
-        <View style={styles.heures}>
-          <Champ
-            etiquette="Récapitulatif du jour"
-            value={preferences.heureRecapitulatif}
-            onChangeText={(heure) => definirRecapitulatif(moi.id, heure)}
-            placeholder="19:00"
-            keyboardType="numbers-and-punctuation"
-          />
-        </View>
 
         <Texte variante="meta" style={styles.mention}>
           Un SOS traverse toujours le silence, la pause et tous les réglages de
@@ -203,12 +187,11 @@ export function ReglagesNotifications() {
         </View>
 
         <View style={styles.heures}>
-          <Champ
+          <ChampDate
             etiquette="Heure du récapitulatif quotidien"
-            value={preferences.heureRecapitulatif}
-            onChangeText={(heure) => definirHeure(moi.id, heure)}
-            placeholder="19:00"
-            keyboardType="numbers-and-punctuation"
+            valeur={preferences.heureRecapitulatif}
+            onChanger={(heure) => definirHeure(moi.id, heure)}
+            mode="heure"
           />
         </View>
 

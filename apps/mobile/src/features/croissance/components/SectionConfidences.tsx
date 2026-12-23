@@ -49,6 +49,7 @@ export function SectionConfidences() {
   const supprimerBrouillon = useConfidences((e) => e.supprimerBrouillon);
   const differerLettre = useConfidences((e) => e.differerLettre);
   const marquerLue = useConfidences((e) => e.marquerLue);
+  const reagir = useConfidences((e) => e.reagir);
 
   const [merci, setMerci] = useState('');
 
@@ -167,6 +168,12 @@ export function SectionConfidences() {
               moiId={partenaireId!}
               prenomAutre={autre.prenom}
               onLue={() => void marquerLue(coupleId!, partenaireId!, c.id)}
+              {...(horsLigne
+                ? {}
+                : {
+                    onReagir: (emoji?: string) =>
+                      reagir(coupleId!, partenaireId!, c.id, emoji),
+                  })}
             />
           ))}
         </View>
@@ -200,6 +207,12 @@ export function SectionConfidences() {
               moiId={partenaireId!}
               prenomAutre={autre.prenom}
               onLue={() => void marquerLue(coupleId!, partenaireId!, c.id)}
+              {...(horsLigne
+                ? {}
+                : {
+                    onReagir: (emoji?: string) =>
+                      reagir(coupleId!, partenaireId!, c.id, emoji),
+                  })}
             />
           ))}
         </View>

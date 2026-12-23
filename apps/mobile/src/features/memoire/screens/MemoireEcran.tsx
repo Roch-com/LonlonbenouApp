@@ -9,6 +9,7 @@ import {
 } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { Bouton, Carte, EnTete, Segments, Texte } from '@/components/ui';
+import { useSectionDemandee } from '@/lib/useSectionDemandee';
 import { EcranModale } from '@/components/chrome';
 import { espacements } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
@@ -41,6 +42,7 @@ export function MemoireEcran() {
   const router = useRouter();
   const autre = useAutre();
   const [onglet, setOnglet] = useState<Onglet>('album');
+  useSectionDemandee(SEGMENTS, setOnglet);
 
   const etat = useSessionServeur((e) => e.etat);
   const coupleId = useSessionServeur((e) => e.coupleId);
@@ -78,8 +80,8 @@ export function MemoireEcran() {
         <EnTete titre="Ce qui reste" />
         <Carte>
           <Texte variante="corpsDoux">
-            Un album se construit à deux : il faut vos deux comptes reliés pour
-            que ce que l’un ajoute parvienne à {autre.prenom}.
+            Un album se construit à deux : il faut vos deux comptes reliés pour que
+            ce que l’un ajoute parvienne à {autre.prenom}.
           </Texte>
           <View style={styles.action}>
             <Bouton
@@ -133,8 +135,8 @@ export function MemoireEcran() {
         <Carte discrete>
           <Texte variante="petit">
             Sans connexion. Vous voyez l’album tel qu’il était
-            {synchroniseeLe ? ` d’${ilYA(synchroniseeLe)}` : ''} ; rien ne peut
-            être ajouté pour l’instant.
+            {synchroniseeLe ? ` d’${ilYA(synchroniseeLe)}` : ''} ; rien ne peut être
+            ajouté pour l’instant.
           </Texte>
         </Carte>
       ) : null}

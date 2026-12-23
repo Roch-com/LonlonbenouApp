@@ -248,6 +248,18 @@ export const useChat = create<EtatChat>()(
         },
 
         async marquerLus(coupleId) {
+          // Tout de suite à l'écran, puis au serveur. L'inverse laissait la
+          // pastille affichée jusqu'à la relecture suivante — trente secondes
+          // pendant lesquelles un message sous les yeux restait « à lire ».
+          const moiId = get().cachePour;
+          const maintenant = new Date().toISOString();
+          if (moiId) {
+            set((e) => ({
+              messages: e.messages.map((m) =>
+                m.auteurId !== moiId && !m.luLe ? { ...m, luLe: maintenant } : m,
+              ),
+            }));
+          }
           try {
             await marquerLusServeur(coupleId);
           } catch {
@@ -326,11 +338,10 @@ export const useChat = create<EtatChat>()(
             // pour tout ce qui ne sait pas lire une note vocale.
             const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
             const charge = JSON.stringify({ type: 'vocal', texte: '' });
-            await envoyerEnveloppe(
-              coupleId,
-              scellerMessage(cle, nonce, charge),
-              { audioScelle, dureeS: Math.round(dureeS) },
-            );
+            await envoyerEnveloppe(coupleId, scellerMessage(cle, nonce, charge), {
+              audioScelle,
+              dureeS: Math.round(dureeS),
+            });
             await relire(coupleId, moiId);
             return true;
           } catch (erreur) {
@@ -407,7 +418,12 @@ export function useNombreDeVerification(): string | undefined {
 }
 
 export function useMessagesNonLus(moiId: string): number {
-  return useChat(
-    (e) => e.messages.filter((m) => m.auteurId !== moiId && !m.luLe).length,
+  return useChat((e) =>
+    // Tant qu'on ne sait pas qui l'on est, on ne compte rien : comparer à une
+    // identité vide faisait passer ses propres envois pour des non lus.
+    moiId
+      ? e.messages.filter((m) => m.auteurId !== moiId && !m.luLe && !m.retireLe)
+          .length
+      : 0,
   );
 }

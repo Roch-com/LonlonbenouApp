@@ -2,7 +2,7 @@ import { Pressable } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { Texte } from './Texte';
-import { espacements, ombres, rayons } from '@/design/theme';
+import { espacements, polices, rayons } from '@/design/theme';
 
 interface Props {
   libelle: string;
@@ -57,12 +57,13 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     minHeight: 36,
     justifyContent: 'center',
   },
+  // Remplie et non seulement cerclée : un liseré d'un point se perdait au
+  // milieu des autres, et l'on cherchait ce qui était choisi.
   active: {
-    backgroundColor: colors.fondEleve,
+    backgroundColor: colors.accent,
     borderColor: colors.accent,
-    ...ombres.effleuree,
   },
   pressee: { backgroundColor: colors.effleurement },
   texte: { color: colors.texteDoux, flexShrink: 1 },
-  texteActif: { color: colors.accentFonce },
+  texteActif: { color: colors.texteInverse, fontFamily: polices.corpsMoyen },
 }));

@@ -2,7 +2,13 @@ import { Pressable, ScrollView, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { Texte } from './Texte';
-import { espacements, estPetitEcran, ombres, rayons } from '@/design/theme';
+import {
+  espacements,
+  estPetitEcran,
+  ombres,
+  polices,
+  rayons,
+} from '@/design/theme';
 
 export interface Segment<T extends string> {
   cle: T;
@@ -112,13 +118,20 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     justifyContent: 'center',
     minHeight: 40,
   },
-  /** Sur écran confortable, les trois se partagent la largeur à parts égales. */
-  segmentLarge: { flex: 1, paddingHorizontal: espacements.xs },
+  /**
+   * L'espace libre se répartit, la largeur vient du mot. À parts égales,
+   * « Confidences » se coupait à côté d'un « Axes » perdu dans du vide.
+   */
+  segmentLarge: { flexGrow: 1, paddingHorizontal: espacements.xs },
   segmentActif: {
     backgroundColor: colors.fondEleve,
     ...ombres.effleuree,
   },
   segmentPresse: { backgroundColor: colors.effleurement },
-  texte: { color: colors.texteDoux },
-  texteActif: { color: colors.accentFonce },
+  texte: { color: colors.texteDoux, fontSize: 13.5 },
+  texteActif: {
+    color: colors.accentFonce,
+    fontSize: 13.5,
+    fontFamily: polices.corpsFort,
+  },
 }));

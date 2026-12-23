@@ -18,6 +18,7 @@ import type { VuePorteuse as VuePorteuseServeur } from '../api/cycle.api';
 import { CalendrierCycle } from './CalendrierCycle';
 import { CarnetDuJour } from './CarnetDuJour';
 import { HistoriqueCycle } from './HistoriqueCycle';
+import { PhasesDuCycle } from './PhasesDuCycle';
 import { ReglagesCycle } from './ReglagesCycle';
 import { RoueCycle } from './RoueCycle';
 
@@ -58,6 +59,7 @@ export function VuePorteuse(props: Props) {
         <>
           {vue.etat ? <EtatDuJour etat={vue.etat} /> : null}
           <SaisieRegles {...props} />
+          {vue.etat ? <PhasesDuCycle etat={vue.etat} /> : null}
           {vue.etat && vue.desirEnfant ? <Fertilite etat={vue.etat} /> : null}
           <CarnetDuJour {...props} />
         </>

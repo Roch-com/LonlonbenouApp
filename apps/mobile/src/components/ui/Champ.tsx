@@ -1,9 +1,9 @@
 import { TextInput, View, type TextInputProps } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
+import { useCouleurs } from '@/design/ThemeProvider';
 import { Texte } from './Texte';
 import {
-  colors,
   echelleTexteMax,
   espacements,
   polices,
@@ -18,6 +18,7 @@ interface Props extends TextInputProps {
 }
 
 export function Champ({ etiquette, erreur, style, ...props }: Props) {
+  const couleurs = useCouleurs();
   return (
     <View style={styles.bloc}>
       {etiquette ? (
@@ -26,7 +27,7 @@ export function Champ({ etiquette, erreur, style, ...props }: Props) {
         </Texte>
       ) : null}
       <TextInput
-        placeholderTextColor={colors.texteVoile}
+        placeholderTextColor={couleurs.texteVoile}
         maxFontSizeMultiplier={echelleTexteMax}
         {...props}
         style={[styles.champ, !!erreur && styles.enErreur, style]}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Bouton, Carte, Champ, Puce, Texte } from '@/components/ui';
+import { Bouton, Carte, Champ, LigneContenu, Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { usePosition } from '../stores/positionStore';
@@ -51,29 +51,24 @@ export function LieuxFavoris() {
     <Carte>
       <Texte variante="surtitre">Mes lieux</Texte>
       <Texte variante="petit" style={styles.mention}>
-        Ils restent sur ce téléphone. Votre partenaire voit « à la maison »,
-        jamais l’adresse de la maison.
+        Ils restent sur ce téléphone. Votre partenaire voit « à la maison », jamais
+        l’adresse de la maison.
       </Texte>
 
       {lieux.length > 0 ? (
         <View style={styles.liste}>
           {lieux.map((lieu) => (
-            <View key={lieu.id} style={styles.ligne}>
-              <View style={styles.ligneTexte}>
-                <Texte variante="corps">{lieu.nom}</Texte>
-                <Texte variante="meta">
-                  {lieu.statut
-                    ? `pose « ${lieu.statut} » · ${lieu.rayonM} m`
-                    : `${lieu.rayonM} m autour`}
-                </Texte>
-              </View>
-              <Bouton
-                libelle="Retirer"
-                ton="discret"
-                pleineLargeur={false}
-                onPress={() => supprimer(lieu.id)}
-              />
-            </View>
+            <LigneContenu
+              key={lieu.id}
+              icone="map-pin"
+              titre={lieu.nom}
+              detail={
+                lieu.statut
+                  ? `Propose « ${lieu.statut} » · ${lieu.rayonM} m`
+                  : `${lieu.rayonM} m autour`
+              }
+              onRetirer={() => supprimer(lieu.id)}
+            />
           ))}
         </View>
       ) : null}
@@ -120,8 +115,8 @@ export function LieuxFavoris() {
       {coupleId && partenaireId && lieux.some((l) => l.statut) ? (
         <View style={styles.champs}>
           <Texte variante="meta">
-            Un lieu qui porte un statut le proposera à votre arrivée. Vous
-            pouvez toujours en poser un autre à la main juste au-dessus.
+            Un lieu qui porte un statut le proposera à votre arrivée. Vous pouvez
+            toujours en poser un autre à la main juste au-dessus.
           </Texte>
         </View>
       ) : null}
@@ -129,12 +124,9 @@ export function LieuxFavoris() {
   );
 }
 
-const styles = stylesDynamiques(({ colors }: Theme) => ({
+const styles = stylesDynamiques((_theme: Theme) => ({
   mention: { marginTop: espacements.xs },
   liste: { marginTop: espacements.lg, gap: espacements.md },
-  ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
-  ligneTexte: { flex: 1, minWidth: 0, gap: 1 },
   champs: { marginTop: espacements.lg, gap: espacements.sm },
   puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
-  fond: { backgroundColor: colors.fond },
 }));

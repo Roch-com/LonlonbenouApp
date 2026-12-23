@@ -4,6 +4,8 @@ import { useChat } from '../stores/chatStore';
 import { ecouterLeCanal } from '../services/signalisation';
 import type { EpingleServeur, MessageScelle } from '../api/chat.api';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
+import { useOuvertureNotifications } from '@/features/reglages/hooks/useOuvertureNotifications';
+import { useSynchroPreferences } from '@/features/reglages/hooks/useSynchroPreferences';
 import { AppelEcran } from '../screens/AppelEcran';
 
 /**
@@ -35,6 +37,11 @@ export function CoucheAppel() {
   const preparerLesCles = useChat((e) => e.preparerLesCles);
   const integrer = useChat((e) => e.integrer);
   const integrerEpingle = useChat((e) => e.integrerEpingle);
+
+  // Ici et non à la racine : cette couche vit sous le verrou, et toucher une
+  // notification ne doit pas permettre de passer à côté.
+  useOuvertureNotifications();
+  useSynchroPreferences();
 
   const appel = useAppels((e) => e.appel);
   const brancher = useAppels((e) => e.brancher);
@@ -73,7 +80,9 @@ export function CoucheAppel() {
         if (message.sorte === 'message') {
           integrer(message.message as MessageScelle);
         } else if (message.sorte === 'epingle') {
-          integrerEpingle((message.epingle ?? undefined) as EpingleServeur | undefined);
+          integrerEpingle(
+            (message.epingle ?? undefined) as EpingleServeur | undefined,
+          );
         }
       }),
     [integrer, integrerEpingle],
