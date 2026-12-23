@@ -1,9 +1,12 @@
 /** Exigence 4 — transport branché sur `deciderRemise`. */
 import { describe, expect, it } from 'vitest';
-import { PREFERENCES_PAR_DEFAUT } from '@lonlonbenu/shared';
+import {
+  FENETRE_REGROUPEMENT_MS,
+  PREFERENCES_PAR_DEFAUT,
+} from '@lonlonbenu/shared';
 import { creerDepotDeTest } from '../../tests/depotDeTest.ts';
 import type { Depot } from '../../domaine/depot.ts';
-import { creerExpediteur, FENETRE_REGROUPEMENT_MS } from './expedition.ts';
+import { creerExpediteur } from './expedition.ts';
 import { creerTransportFactice, ErreurPush, type Transport } from './transport.ts';
 
 const GAELLE = 'gaelle';

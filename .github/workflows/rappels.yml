@@ -2,8 +2,8 @@
 #
 # Deux raisons d'exister, et la seconde est la plus importante :
 #
-#  1. Le planificateur interne de l'API balaie les couples toutes les cinq
-#     minutes — mais seulement tant que le processus tourne.
+#  1. Le réveil interne de l'API passe à l'heure exacte de chaque échéance —
+#     mais seulement tant que le processus tourne. Ceci est le filet.
 #  2. Sur le palier gratuit de Render, le serveur s'endort après un quart
 #     d'heure sans trafic. Endormi, il n'émet plus rien : un rappel du matin
 #     n'arriverait jamais. Cet appel régulier le tient éveillé *et* déclenche

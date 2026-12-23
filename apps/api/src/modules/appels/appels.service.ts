@@ -53,9 +53,11 @@ export type RefusAppel =
  * cette application ne fait nulle part ailleurs. Un redémarrage du serveur
  * coupe les appels en cours, et c'est acceptable — ils se rappellent.
  */
-interface AppelEnCours {
+export interface AppelEnCours {
   appel: Appel;
   coupleId: string;
+  /** Celui qu'on appelle. */
+  destinataireId: PartenaireId;
 }
 
 export interface ServiceAppels {
@@ -103,10 +105,15 @@ export interface ServiceAppels {
     coupleId: string,
     moiId: PartenaireId,
   ): Promise<PartenaireId | undefined>;
+  /**
+   * L'appel qui sonne en ce moment pour cette personne.
+   *
+   * Elle ouvre l'application parce qu'une notification l'y invite : la sonnerie
+   * est partie avant que son téléphone n'écoute, il faut la lui redonner.
+   */
+  quiSonnePour(partenaireId: PartenaireId): AppelEnCours | undefined;
   /** Termine les appels dont la sonnerie a assez duré. Rend l'appel et le couple. */
-  balayerLesSonneries(
-    maintenant?: string,
-  ): { appel: Appel; coupleId: string }[];
+  balayerLesSonneries(maintenant?: string): { appel: Appel; coupleId: string }[];
 }
 
 async function autoriser(
@@ -174,7 +181,10 @@ export function creerServiceAppels(depot: Depot): ServiceAppels {
         etat: 'sonne',
         proposeeLe: new Date().toISOString(),
       };
-      parCouple.set(coupleId, { appel, coupleId });
+      const destinataireId = acces.couple.couple.partenaires.find(
+        (p) => p.id !== appelantId,
+      )!.id;
+      parCouple.set(coupleId, { appel, coupleId, destinataireId });
       return { ok: true, appel };
     },
 
@@ -248,6 +258,14 @@ export function creerServiceAppels(depot: Depot): ServiceAppels {
       const enregistrement = await depot.couples.parId(coupleId);
       if (!enregistrement || enregistrement.dissocieLe) return undefined;
       return enregistrement.couple.partenaires.find((p) => p.id !== moiId)?.id;
+    },
+
+    quiSonnePour(partenaireId) {
+      for (const { coupleId, destinataireId, appel } of parCouple.values()) {
+        if (destinataireId !== partenaireId || appel.etat !== 'sonne') continue;
+        return vivant(coupleId);
+      }
+      return undefined;
     },
 
     balayerLesSonneries(maintenant = new Date().toISOString()) {

@@ -43,7 +43,7 @@ export const CATEGORIES: readonly DefinitionCategorie[] = [
   {
     code: 'message',
     libelle: 'Messages et notes douces',
-    detail: 'La conversation du couple.',
+    detail: 'La conversation du couple, et les appels.',
   },
   {
     code: 'presence',
@@ -120,6 +120,14 @@ export interface PreferencesNotifications {
   pauseJusqua?: string;
   /** Heure du récapitulatif quotidien, « HH:MM ». */
   heureRecapitulatif: string;
+  /**
+   * Fuseau de la personne, nom IANA (« Africa/Porto-Novo »).
+   *
+   * Le serveur vit en temps universel : sans lui, un silence réglé jusqu'à
+   * 7 h 30 se levait à 7 h 30 de Londres, pas de chez soi. Absent, on retombe
+   * sur l'horloge de la machine qui calcule.
+   */
+  fuseau?: string;
 }
 
 export const PREFERENCES_PAR_DEFAUT: PreferencesNotifications = {
@@ -144,11 +152,28 @@ function minutesDepuisMinuit(heure: string): number {
   return h * 60 + m;
 }
 
+/** L'heure qu'affiche la montre de la personne, en minutes depuis minuit. */
+function minuteDuJour(maintenant: Date, fuseau?: string): number {
+  if (!fuseau) return maintenant.getHours() * 60 + maintenant.getMinutes();
+  return minutesDepuisMinuit(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: fuseau,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(maintenant),
+  );
+}
+
 /** Gère les plages qui passent minuit, cas normal pour une nuit. */
-export function dansLaPlage(plage: PlageSilence, maintenant: Date): boolean {
+export function dansLaPlage(
+  plage: PlageSilence,
+  maintenant: Date,
+  fuseau?: string,
+): boolean {
   if (!plage.actif) return false;
 
-  const instant = maintenant.getHours() * 60 + maintenant.getMinutes();
+  const instant = minuteDuJour(maintenant, fuseau);
   const debut = minutesDepuisMinuit(plage.debut);
   const fin = minutesDepuisMinuit(plage.fin);
 
@@ -173,7 +198,63 @@ export function estEnSilence(
     preferences.pauseJusqua !== undefined &&
     maintenant.getTime() < Date.parse(preferences.pauseJusqua);
 
-  return enPause || dansLaPlage(preferences.silence, maintenant);
+  return (
+    enPause || dansLaPlage(preferences.silence, maintenant, preferences.fuseau)
+  );
+}
+
+/** Le prochain instant où la montre affichera cette heure. */
+function prochaineFois(heure: string, depuis: Date, fuseau?: string): Date {
+  const ecart =
+    (minutesDepuisMinuit(heure) - minuteDuJour(depuis, fuseau) + 1440) % 1440;
+  // Calé au début de la minute : sinon on arriverait jusqu'à 59 s après.
+  const minute = Math.floor(depuis.getTime() / 60_000) * 60_000;
+  return new Date(minute + (ecart || 1440) * 60_000);
+}
+
+/** Quand le silence se lèvera. Rend l'instant donné s'il n'y en a pas. */
+export function finDuSilence(
+  preferences: PreferencesNotifications,
+  maintenant: Date = new Date(),
+): Date {
+  let instant = maintenant;
+  // Une pause peut finir en pleine nuit, et la nuit la prolonge alors.
+  for (let i = 0; i < 3 && estEnSilence(preferences, instant); i += 1) {
+    const pause = Date.parse(preferences.pauseJusqua ?? '');
+    instant =
+      pause > instant.getTime()
+        ? new Date(pause)
+        : prochaineFois(preferences.silence.fin, instant, preferences.fuseau);
+  }
+  return instant;
+}
+
+/** Délai au bout duquel les notifications « groupées » partent ensemble. */
+export const FENETRE_REGROUPEMENT_MS = 60 * 60_000;
+
+/**
+ * Quand une notification mise de côté doit partir, réglages compris.
+ *
+ * Une seule réponse, pour le serveur qui attend cette heure comme pour celui
+ * qui vérifie qu'elle est passée : deux calculs finiraient par diverger, et la
+ * notification attendrait un réveil qui ne vient pas.
+ */
+export function heureDeRemise(
+  notification: {
+    categorie: CategorieNotification;
+    remise: Remise;
+    emiseLe: string;
+  },
+  preferences: PreferencesNotifications,
+): Date {
+  const emise = new Date(notification.emiseLe);
+  if (notification.remise !== 'groupee') return finDuSilence(preferences, emise);
+
+  const prevue =
+    preferences.parCategorie[notification.categorie] === 'quotidienne'
+      ? prochaineFois(preferences.heureRecapitulatif, emise, preferences.fuseau)
+      : new Date(emise.getTime() + FENETRE_REGROUPEMENT_MS);
+  return finDuSilence(preferences, prevue);
 }
 
 export type Remise =
@@ -248,6 +329,16 @@ export function categoriesReglables(): DefinitionCategorie[] {
   return CATEGORIES.filter((c) => !c.imperative);
 }
 
+function estUnFuseau(valeur: unknown): valeur is string {
+  if (typeof valeur !== 'string' || !valeur) return false;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: valeur });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
@@ -284,5 +375,7 @@ export function lirePreferences(
     silence: { actif: silence.actif, debut: silence.debut, fin: silence.fin },
     heureRecapitulatif,
     ...(pauseJusqua ? { pauseJusqua } : {}),
+    // Un fuseau inconnu ne coûte pas ses réglages à la personne : on l'ignore.
+    ...(estUnFuseau(p.fuseau) ? { fuseau: p.fuseau } : {}),
   };
 }

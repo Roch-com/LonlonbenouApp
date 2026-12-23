@@ -1,4 +1,8 @@
-import type { SorteSouvenir, SouvenirScelle } from '@lonlonbenu/shared';
+import type {
+  SorteSouvenir,
+  SouvenirScelle,
+  TaillePhoto,
+} from '@lonlonbenu/shared';
 import { appeler } from '@/lib/api/client';
 
 /**
@@ -10,11 +14,8 @@ import { appeler } from '@/lib/api/client';
  */
 export async function listerSouvenirs(
   coupleId: string,
-): Promise<SouvenirScelle[]> {
-  const { souvenirs } = await appeler<{ souvenirs: SouvenirScelle[] }>(
-    `/couples/${coupleId}/souvenirs`,
-  );
-  return souvenirs;
+): Promise<{ souvenirs: SouvenirScelle[]; photosPossibles?: boolean }> {
+  return appeler(`/couples/${coupleId}/souvenirs`);
 }
 
 export async function ajouterSouvenirServeur(
@@ -22,10 +23,11 @@ export async function ajouterSouvenirServeur(
   sorte: SorteSouvenir,
   jour: string,
   contenuScelle: string,
+  photos: readonly string[],
 ): Promise<SouvenirScelle> {
   const { souvenir } = await appeler<{ souvenir: SouvenirScelle }>(
     `/couples/${coupleId}/souvenirs`,
-    { methode: 'POST', corps: { sorte, jour, contenuScelle } },
+    { methode: 'POST', corps: { sorte, jour, contenuScelle, photos } },
   );
   return souvenir;
 }
@@ -37,4 +39,24 @@ export function supprimerSouvenirServeur(
   return appeler<void>(`/couples/${coupleId}/souvenirs/${id}`, {
     methode: 'DELETE',
   });
+}
+
+/** Annonce une photo. Rend où déposer ses deux tailles, déjà scellées. */
+export function annoncerPhoto(
+  coupleId: string,
+  poids: Record<TaillePhoto, number>,
+): Promise<{ id: string; envoi: Record<TaillePhoto, string> }> {
+  return appeler(`/couples/${coupleId}/photos`, { methode: 'POST', corps: poids });
+}
+
+/** Adresses de lecture, valables quelques minutes. */
+export async function liensPhotos(
+  coupleId: string,
+  ids: readonly string[],
+  taille: TaillePhoto,
+): Promise<Record<string, string>> {
+  const { liens } = await appeler<{ liens: Record<string, string> }>(
+    `/couples/${coupleId}/photos?taille=${taille}&ids=${ids.join(',')}`,
+  );
+  return liens;
 }

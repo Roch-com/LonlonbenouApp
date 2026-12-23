@@ -28,6 +28,11 @@ import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import { cleDeMessages } from '@/features/presence/services/clesMessages';
 import { useChat } from '@/features/presence/stores/chatStore';
 import {
+  deposerPhoto,
+  oublierLesDepots,
+  oublierLesPhotos,
+} from '../services/photos';
+import {
   ajouterSouvenirServeur,
   listerSouvenirs,
   supprimerSouvenirServeur,
@@ -36,7 +41,7 @@ import {
 const MESSAGE_SANS_CLE =
   'Ouvrez la conversation une fois sur chacun de vos téléphones : vos clés de chiffrement s’y échangent, et elles protègent aussi vos souvenirs.';
 
-async function cleDuCouple(): Promise<Uint8Array | undefined> {
+export async function cleDuCouple(): Promise<Uint8Array | undefined> {
   const clePubliqueAutre = useChat.getState().cles?.autre;
   if (!clePubliqueAutre) return undefined;
   return cleDeMessages(clePubliqueAutre);
@@ -47,6 +52,11 @@ interface EtatSouvenirs {
   scelles: SouvenirScelle[];
   cachePour?: string;
   synchroniseeLe?: string;
+
+  /** Le serveur a-t-il où ranger des photos ? */
+  photosPossibles: boolean;
+  /** « Photo 2 sur 3 », pendant l'envoi. */
+  progres?: string;
 
   chargement: boolean;
   horsLigne: boolean;
@@ -59,6 +69,8 @@ interface EtatSouvenirs {
     sorte: SorteSouvenir,
     jour: string,
     contenu: ContenuSouvenir,
+    /** Fichiers choisis sur ce téléphone, dans l'ordre. */
+    fichiers?: readonly string[],
   ) => Promise<boolean>;
   supprimer: (coupleId: string, moiId: string, id: string) => Promise<boolean>;
   vider: () => void;
@@ -68,8 +80,10 @@ export const useSouvenirs = create<EtatSouvenirs>()(
   persist(
     (set, get) => {
       const relire = async (coupleId: string, moiId: string) => {
+        const { souvenirs, photosPossibles } = await listerSouvenirs(coupleId);
         set({
-          scelles: await listerSouvenirs(coupleId),
+          scelles: souvenirs,
+          photosPossibles: photosPossibles ?? false,
           cachePour: moiId,
           synchroniseeLe: new Date().toISOString(),
           horsLigne: false,
@@ -79,6 +93,7 @@ export const useSouvenirs = create<EtatSouvenirs>()(
 
       return {
         scelles: [],
+        photosPossibles: false,
         chargement: false,
         horsLigne: false,
 
@@ -101,7 +116,7 @@ export const useSouvenirs = create<EtatSouvenirs>()(
           }
         },
 
-        async ajouter(coupleId, moiId, sorte, jour, contenu) {
+        async ajouter(coupleId, moiId, sorte, jour, contenu, fichiers = []) {
           set({ erreur: undefined });
           const cle = await cleDuCouple();
           if (!cle) {
@@ -110,13 +125,21 @@ export const useSouvenirs = create<EtatSouvenirs>()(
           }
 
           try {
+            const photos: string[] = [];
+            for (const [i, fichier] of fichiers.entries()) {
+              set({ progres: `Photo ${i + 1} sur ${fichiers.length}` });
+              photos.push(await deposerPhoto(cle, coupleId, fichier));
+            }
+
             const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
             await ajouterSouvenirServeur(
               coupleId,
               sorte,
               jour,
               scellerMessage(cle, nonce, JSON.stringify(contenu)),
+              photos,
             );
+            oublierLesDepots();
             await relire(coupleId, moiId);
             return true;
           } catch (erreur) {
@@ -127,6 +150,8 @@ export const useSouvenirs = create<EtatSouvenirs>()(
                   : messageLisible(erreur),
             });
             return false;
+          } finally {
+            set({ progres: undefined });
           }
         },
 
@@ -142,14 +167,16 @@ export const useSouvenirs = create<EtatSouvenirs>()(
           }
         },
 
-        vider: () =>
+        vider: () => {
+          oublierLesPhotos();
           set({
             scelles: [],
             cachePour: undefined,
             synchroniseeLe: undefined,
             horsLigne: false,
             erreur: undefined,
-          }),
+          });
+        },
       };
     },
     {
@@ -157,6 +184,7 @@ export const useSouvenirs = create<EtatSouvenirs>()(
       storage: stockage,
       partialize: (e) => ({
         scelles: e.scelles,
+        photosPossibles: e.photosPossibles,
         cachePour: e.cachePour,
         synchroniseeLe: e.synchroniseeLe,
       }),
@@ -198,7 +226,7 @@ export function useSouvenirsLisibles(): Souvenir[] {
 }
 
 /** Dérive la clé du couple une fois, puis la garde en mémoire. */
-function useCleDuCouple(): Uint8Array | undefined {
+export function useCleDuCouple(): Uint8Array | undefined {
   const clePubliqueAutre = useChat((e) => e.cles?.autre);
   const [cle, setCle] = useState<Uint8Array>();
 

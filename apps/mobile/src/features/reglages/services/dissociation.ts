@@ -22,6 +22,9 @@ import { usePresence } from '@/features/presence/stores/presenceStore';
 import { useAxes } from '@/features/croissance/stores/axesStore';
 import { useConfidences } from '@/features/croissance/stores/confidencesStore';
 import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore';
+import { useFinances } from '@/features/vie-pratique/stores/financesStore';
+import { useLieux } from '@/features/presence/stores/lieuxStore';
+import { useSouvenirs } from '@/features/memoire/stores/souvenirsStore';
 import { useCycle } from '@/features/intimite/stores/cycleStore';
 import { useSession } from '../stores/sessionStore';
 import { useNotifications } from '../stores/notificationsStore';
@@ -38,6 +41,7 @@ export const ACCES_REVOQUES = [
   'les confidences, gratitudes et lettres',
   'les axes de croissance et le score d’implication',
   'l’agenda, les projets et le journal des sorties',
+  'l’album, ses photos et vos lieux',
 ] as const;
 
 const ESPACES_PERSISTES = [
@@ -51,6 +55,9 @@ const ESPACES_PERSISTES = [
   'lonlonbenu.vie-pratique',
   'lonlonbenu.cycle',
   'lonlonbenu.push',
+  'lonlonbenu.souvenirs',
+  'lonlonbenu.finances',
+  'lonlonbenu.lieux',
 ] as const;
 
 export interface RapportDissociation {
@@ -93,6 +100,9 @@ export async function dissocierLeCouple(): Promise<RapportDissociation> {
   useViePratique.persist.clearStorage();
   useCycle.persist.clearStorage();
   usePush.persist.clearStorage();
+  useSouvenirs.persist.clearStorage();
+  useFinances.persist.clearStorage();
+  useLieux.persist.clearStorage();
 
   useChat.getState().vider();
   // Les enveloppes audio partent avec le reste, mais les clairs déchiffrés
@@ -103,6 +113,9 @@ export async function dissocierLeCouple(): Promise<RapportDissociation> {
   useConfidences.getState().vider();
   useViePratique.getState().vider();
   useCycle.getState().vider();
+  useSouvenirs.getState().vider();
+  useFinances.getState().vider();
+  useLieux.getState().vider();
   useVerrou.setState({
     actif: false,
     deverrouille: true,

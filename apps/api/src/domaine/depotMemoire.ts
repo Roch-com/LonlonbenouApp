@@ -41,6 +41,7 @@ import type {
   ReponseCompliciteServeur,
   NotificationServeur,
   ReglagesFinancesServeur,
+  PhotoServeur,
   PositionServeur,
   StatutServeur,
 } from './depot.ts';
@@ -65,6 +66,17 @@ export function creerDepotMemoire(): Depot {
   const messages = new Map<string, MessageScelle[]>();
   const activite = new Map<string, ActiviteBrute[]>();
   const souvenirs = new Map<string, SouvenirScelle[]>();
+  const photos = new Map<string, PhotoServeur & { effaceLe?: string }>();
+  /** Messages programmés déjà annoncés. */
+  const annonces = new Set<string>();
+
+  /** Les photos vivent à part, comme en base : le souvenir ne fait que les citer. */
+  const avecPhotos = (souvenir: SouvenirScelle): SouvenirScelle => {
+    const ids = [...photos.values()]
+      .filter((p) => p.souvenirId === souvenir.id && !p.effaceLe)
+      .map((p) => p.id);
+    return { ...copie(souvenir), ...(ids.length > 0 ? { photos: ids } : {}) };
+  };
   const depenses = new Map<string, DepenseScellee[]>();
   const complicite = new Map<string, ReponseCompliciteServeur[]>();
   const parcours = new Map<string, ParcoursEngage[]>();
@@ -160,6 +172,15 @@ export function creerDepotMemoire(): Depot {
           if (aMarquer.has(notification.id)) notification.expedieeLe = quand;
         }
       },
+      async destinatairesEnAttente() {
+        return [
+          ...new Set(
+            notifications
+              .filter((n) => !n.expedieeLe && n.remise !== 'ignoree')
+              .map((n) => n.destinataireId),
+          ),
+        ];
+      },
       async journal(partenaireId) {
         return copie(
           notifications
@@ -253,6 +274,34 @@ export function creerDepotMemoire(): Depot {
         liste.push(copie(message));
         messages.set(coupleId, liste);
       },
+      async programmesAAnnoncer(maintenant) {
+        return [...messages].flatMap(([coupleId, liste]) =>
+          liste
+            .filter(
+              (m) =>
+                m.remettreLe &&
+                Date.parse(m.remettreLe) <= Date.parse(maintenant) &&
+                !m.retireLe &&
+                !annonces.has(m.id),
+            )
+            .map((m) => ({
+              id: m.id,
+              coupleId,
+              auteurId: m.auteurId,
+              dejaLu: !!m.luLe,
+            })),
+        );
+      },
+      async marquerAnnonce(id) {
+        annonces.add(id);
+      },
+      async prochainProgramme(apres) {
+        return [...messages.values()]
+          .flat()
+          .flatMap((m) => (m.remettreLe ? [m.remettreLe] : []))
+          .filter((r) => Date.parse(r) > Date.parse(apres))
+          .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+      },
       async supprimer(coupleId, id) {
         messages.set(
           coupleId,
@@ -343,7 +392,8 @@ export function creerDepotMemoire(): Depot {
         // Une seule réponse par personne et par jour : répondre à nouveau
         // remplace, plutôt que d'empiler des versions successives.
         const liste = (complicite.get(coupleId) ?? []).filter(
-          (r) => !(r.jour === reponse.jour && r.partenaireId === reponse.partenaireId),
+          (r) =>
+            !(r.jour === reponse.jour && r.partenaireId === reponse.partenaireId),
         );
         liste.push(copie(reponse));
         complicite.set(coupleId, liste);
@@ -457,13 +507,57 @@ export function creerDepotMemoire(): Depot {
       },
     },
 
+    photos: {
+      async ajouter(photo) {
+        photos.set(photo.id, copie(photo));
+      },
+      async parIds(coupleId, ids) {
+        return ids.flatMap((id) => {
+          const p = photos.get(id);
+          return p && p.coupleId === coupleId && !p.effaceLe ? [copie(p)] : [];
+        });
+      },
+      async poids(coupleId) {
+        return [...photos.values()]
+          .filter((p) => p.coupleId === coupleId && !p.effaceLe)
+          .reduce((total, p) => total + p.octets, 0);
+      },
+      async rattacher(souvenirId, ids) {
+        for (const id of ids) {
+          const p = photos.get(id);
+          if (!p) continue;
+          // Retirée puis remise : l'ordre d'insertion est celui de l'affichage.
+          photos.delete(id);
+          photos.set(id, { ...p, souvenirId });
+        }
+      },
+      async effacerPourSouvenir(souvenirId, quand) {
+        for (const p of photos.values()) {
+          if (p.souvenirId === souvenirId) p.effaceLe = quand;
+        }
+      },
+      async effacerPourCouple(coupleId, quand) {
+        for (const p of photos.values()) {
+          if (p.coupleId === coupleId) p.effaceLe = quand;
+        }
+      },
+      async aDetruire(abandon) {
+        return [...photos.values()]
+          .filter((p) => p.effaceLe || (!p.souvenirId && p.creeLe < abandon))
+          .map(({ id }) => ({ id }));
+      },
+      async oublier(ids) {
+        for (const id of ids) photos.delete(id);
+      },
+    },
+
     souvenirs: {
       async parCouple(coupleId) {
-        return copie(souvenirs.get(coupleId) ?? []);
+        return (souvenirs.get(coupleId) ?? []).map(avecPhotos);
       },
       async parId(coupleId, id) {
         const trouve = (souvenirs.get(coupleId) ?? []).find((s) => s.id === id);
-        return trouve ? copie(trouve) : undefined;
+        return trouve ? avecPhotos(trouve) : undefined;
       },
       async enregistrer(coupleId, souvenir) {
         const liste = (souvenirs.get(coupleId) ?? []).filter(

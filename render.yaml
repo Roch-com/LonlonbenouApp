@@ -58,6 +58,18 @@ services:
         sync: false
       - key: LONLONBENU_FCM_CLE_PRIVEE_PEM
         sync: false
+      # Photos de l'album, chez Cloudflare R2. Laisser vide tant que le
+      # compartiment n'existe pas : l'album fonctionne sans image, et
+      # /sante/photos dit ce qui manque. LONLONBENU_R2_ADRESSE ne sert qu'à un
+      # compartiment créé dans une juridiction (Europe, par exemple).
+      - key: LONLONBENU_R2_COMPTE
+        sync: false
+      - key: LONLONBENU_R2_COMPARTIMENT
+        sync: false
+      - key: LONLONBENU_R2_CLE_ACCES
+        sync: false
+      - key: LONLONBENU_R2_CLE_SECRETE
+        sync: false
       # Suivi des erreurs. Laisser vide tant que le compte Sentry n'existe
       # pas : le serveur démarre et l'annonce au journal.
       - key: SENTRY_DSN

@@ -33,6 +33,11 @@ export interface SouvenirScelle {
   contenuScelle: string;
   creePar: PartenaireId;
   creeLe: string;
+  /**
+   * Identifiants de ses photos, dans l'ordre choisi. Absent s'il n'y en a pas.
+   * Le serveur sait donc combien il y en a, jamais ce qu'elles montrent.
+   */
+  photos?: string[];
 }
 
 /** Le clair, tel qu'il n'existe que sur les téléphones. */
@@ -100,7 +105,11 @@ export function souvenirsDuJour<T extends { jour: string }>(
       if (jourMois === jourCourant) return true;
       // Un souvenir du 29 février revient le 1er mars quand l'année n'est pas
       // bissextile ; sinon il ne reviendrait qu'une fois tous les quatre ans.
-      return jourMois === '02-29' && jourCourant === '03-01' && !estBissextile(anneeCourante);
+      return (
+        jourMois === '02-29' &&
+        jourCourant === '03-01' &&
+        !estBissextile(anneeCourante)
+      );
     })
     .map(({ ans, souvenir }) => ({ ans, souvenir }));
 }

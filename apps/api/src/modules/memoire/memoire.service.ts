@@ -32,6 +32,7 @@ import {
   type SouvenirScelle,
 } from '@lonlonbenu/shared';
 import type { CoupleServeur, Depot } from '../../domaine/depot.ts';
+import type { ServicePhotos } from './photos.service.ts';
 
 export type RefusMemoire =
   | 'couple_introuvable'
@@ -39,6 +40,7 @@ export type RefusMemoire =
   | 'couple_dissocie'
   | 'donnees_invalides'
   | 'contenu_non_scelle'
+  | 'photos_invalides'
   | 'introuvable';
 
 export interface ServiceMemoire {
@@ -52,6 +54,8 @@ export interface ServiceMemoire {
     sorte: SorteSouvenir,
     jour: string,
     contenuScelle: string,
+    /** Photos déjà déposées, dans l'ordre d'affichage. */
+    photos?: readonly string[],
   ): Promise<{ ok: boolean; motif?: RefusMemoire; souvenir?: SouvenirScelle }>;
   supprimer(
     coupleId: string,
@@ -76,7 +80,10 @@ async function autoriser(
 
 const SORTES: readonly SorteSouvenir[] = ['moment', 'lieu'];
 
-export function creerServiceMemoire(depot: Depot): ServiceMemoire {
+export function creerServiceMemoire(
+  depot: Depot,
+  photos: ServicePhotos,
+): ServiceMemoire {
   return {
     async lister(coupleId, lecteurId) {
       const acces = await autoriser(depot, coupleId, lecteurId);
@@ -88,7 +95,7 @@ export function creerServiceMemoire(depot: Depot): ServiceMemoire {
       };
     },
 
-    async ajouter(coupleId, auteurId, sorte, jour, contenuScelle) {
+    async ajouter(coupleId, auteurId, sorte, jour, contenuScelle, idsPhotos = []) {
       const acces = await autoriser(depot, coupleId, auteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
@@ -102,6 +109,10 @@ export function creerServiceMemoire(depot: Depot): ServiceMemoire {
         return { ok: false, motif: 'contenu_non_scelle' };
       }
 
+      if (!(await photos.rattachables(coupleId, auteurId, idsPhotos))) {
+        return { ok: false, motif: 'photos_invalides' };
+      }
+
       const souvenir: SouvenirScelle = {
         id: randomUUID(),
         sorte,
@@ -109,9 +120,12 @@ export function creerServiceMemoire(depot: Depot): ServiceMemoire {
         contenuScelle,
         creePar: auteurId,
         creeLe: new Date().toISOString(),
+        ...(idsPhotos.length > 0 ? { photos: [...idsPhotos] } : {}),
       };
 
       await depot.souvenirs.enregistrer(coupleId, souvenir);
+      if (idsPhotos.length > 0)
+        await depot.photos.rattacher(souvenir.id, idsPhotos);
       return { ok: true, souvenir };
     },
 
@@ -126,6 +140,11 @@ export function creerServiceMemoire(depot: Depot): ServiceMemoire {
       // celui qui a posé le souvenir ferait de l'un le propriétaire de leur
       // histoire, et de l'autre un invité.
       await depot.souvenirs.supprimer(coupleId, id);
+      if (existant.photos) {
+        await depot.photos.effacerPourSouvenir(id, new Date().toISOString());
+        // Sans faire attendre : si Cloudflare tarde, le réveil repassera.
+        void photos.purger().catch(() => undefined);
+      }
       return { ok: true };
     },
   };

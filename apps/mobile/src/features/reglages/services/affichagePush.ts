@@ -5,6 +5,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type { CanalPush } from '@lonlonbenu/shared';
+import { useAppels } from '@/features/presence/stores/appelStore';
 
 let configure = false;
 
@@ -37,24 +38,33 @@ export function configurerAffichagePush(): void {
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const sos = estUnSos(notification);
+      // L'écran d'appel est là, et il sonne mieux qu'un bandeau. S'il n'y est
+      // pas — canal coupé, verrou — le bandeau est tout ce qui préviendra.
+      const appel =
+        rubriqueDe(notification) === 'appel' && !!useAppels.getState().appel;
       // Un bandeau « un message vous attend » par-dessus la conversation où il
       // vient d'apparaître n'annonce rien, il gêne.
       const dejaSousLesYeux =
         cheminCourant === '/chat' && rubriqueDe(notification) === 'message';
       return {
-        shouldShowBanner: sos || !dejaSousLesYeux,
+        shouldShowBanner: sos || !(appel || dejaSousLesYeux),
         // L'app est ouverte : seul un SOS mérite de rester dans le volet. Le
         // reste s'y accumulait sans que rien ne vienne l'en retirer.
         shouldShowList: sos,
-        shouldPlaySound: sos,
+        shouldPlaySound: sos || (!appel && rubriqueDe(notification) === 'appel'),
         shouldSetBadge: false,
       };
     },
   });
 }
 
-const CANAUX: Record<CanalPush, { nom: string; fort: boolean }> = {
+const CANAUX: Record<
+  CanalPush,
+  { nom: string; fort: boolean; vibration?: number[] }
+> = {
   sos: { nom: 'SOS', fort: true },
+  // Une seule notification pour toute une sonnerie : elle vibre longuement.
+  appels: { nom: 'Appels', fort: true, vibration: [0, 900, 500, 900, 500, 900] },
   messages: { nom: 'Messages et confidences', fort: true },
   douces: { nom: 'Rappels et nouvelles', fort: false },
 };
@@ -73,6 +83,9 @@ export async function preparerLesCanaux(): Promise<void> {
         importance: CANAUX[id].fort
           ? Notifications.AndroidImportance.HIGH
           : Notifications.AndroidImportance.DEFAULT,
+        ...(CANAUX[id].vibration
+          ? { enableVibrate: true, vibrationPattern: CANAUX[id].vibration }
+          : {}),
       }),
     ),
   );

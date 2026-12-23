@@ -9,6 +9,7 @@ export * from './types/couple';
 export * from './types/presence';
 export * from './presence/geo';
 export * from './memoire/souvenirs';
+export * from './memoire/photos';
 export * from './finances/finances';
 export * from './cycle/fertilite';
 export * from './initiatives/catalogue';

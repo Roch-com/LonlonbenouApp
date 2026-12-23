@@ -19,6 +19,12 @@ describe('phrases poussées', () => {
     }
   });
 
+  it('annonce un appel sans dire qui appelle, sur un canal à lui', () => {
+    expect(phrasePoussee('appel', 1)).toBe('Votre partenaire vous appelle.');
+    expect(canalPour('appel')).toBe('appels');
+    expect(cheminPour('appel')).toBe('/chat');
+  });
+
   it('ouvre l’accueil quand la catégorie est inconnue', () => {
     expect(cheminPour(undefined)).toBe('/');
     expect(cheminPour('toString')).toBe('/');
@@ -33,6 +39,13 @@ describe('préférences venues du réseau', () => {
       pauseJusqua: '2026-01-01T00:00:00.000Z',
     };
     expect(lirePreferences(JSON.parse(JSON.stringify(reglees)))).toEqual(reglees);
+  });
+
+  it('garde le fuseau s’il existe, l’ignore sinon', () => {
+    const avec = (fuseau: string) =>
+      lirePreferences({ ...PREFERENCES_PAR_DEFAUT, fuseau })?.fuseau;
+    expect(avec('Africa/Porto-Novo')).toBe('Africa/Porto-Novo');
+    expect(avec('Lune/Tranquillité')).toBeUndefined();
   });
 
   it('refuse ce qui ferait échouer chaque envoi', () => {

@@ -14,7 +14,7 @@
  * scellées.
  */
 
-import type { CategorieNotification } from '@lonlonbenu/shared';
+import type { RubriquePush } from '@lonlonbenu/shared';
 import type { Appareil } from '../../domaine/depot.ts';
 
 export interface MessagePousse {
@@ -22,7 +22,7 @@ export interface MessagePousse {
   titre: string;
   corps: string;
   /** Rubrique à ouvrir au toucher. Jamais un contenu ni un identifiant. */
-  categorie?: CategorieNotification;
+  categorie?: RubriquePush;
   /** Nombre de notifications regroupées dans ce message. */
   regroupees: number;
 }

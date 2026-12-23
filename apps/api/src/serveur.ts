@@ -33,6 +33,8 @@ import { creerServiceJournal } from './modules/journal/journal.service.ts';
 import { enregistrerRoutesJournal } from './modules/journal/journal.routes.ts';
 import { creerServiceFinances } from './modules/finances/finances.service.ts';
 import { enregistrerRoutesFinances } from './modules/finances/finances.routes.ts';
+import { creerServicePhotos } from './modules/memoire/photos.service.ts';
+import type { StockagePhotos } from './modules/memoire/stockagePhotos.ts';
 import { creerServiceMemoire } from './modules/memoire/memoire.service.ts';
 import { enregistrerRoutesMemoire } from './modules/memoire/memoire.routes.ts';
 import { creerServiceCompte } from './modules/compte/compte.service.ts';
@@ -52,7 +54,11 @@ import {
 } from './modules/chat/chat.routes.ts';
 import { creerServiceViePratique } from './modules/vie-pratique/viePratique.service.ts';
 import { enregistrerRoutesViePratique } from './modules/vie-pratique/viePratique.routes.ts';
-import { executerLesRappels } from './modules/rappels/planificateur.ts';
+import {
+  executerLesRappels,
+  type RapportRappels,
+} from './modules/rappels/planificateur.ts';
+import { creerReveil, remettreCeQuiEstEchu } from './modules/rappels/reveil.ts';
 import { creerExpediteur } from './modules/notifications/expedition.ts';
 import {
   creerTransportFactice,
@@ -79,6 +85,8 @@ export interface OptionsServeur {
   /** Plateformes réellement gréées, pour `/sante/push`. */
   plateformesPush?: readonly string[];
   courrier?: Courrier;
+  /** Où vivent les photos. Absent, l'album fonctionne sans image. */
+  stockagePhotos?: StockagePhotos;
   /** Secret du déclencheur de tâches planifiées. Sans lui, la route n'existe pas. */
   secretTaches?: string;
   /**
@@ -128,14 +136,38 @@ export async function creerServeur(options: OptionsServeur = {}) {
   };
 
   const autorisation = creerServeurAutorisation(depotOAuth, paire);
-  const expediteur = creerExpediteur(depot, transport);
+  const photos = creerServicePhotos(depot, options.stockagePhotos);
+  // `demarrer` revient à index.ts, une fois la base prête : en test, rien ne
+  // doit partir de lui-même.
+  const reveil = creerReveil(async () => (await balayer()).prochaine);
+  const expediteur = creerExpediteur(depot, transport, console, reveil.armer);
+
+  /**
+   * Un passage complet. Un seul à la fois : la tâche externe et le réveil
+   * peuvent tomber ensemble, et annonceraient chacun la même chose.
+   */
+  let passage: Promise<{ rapport: RapportRappels; prochaine?: Date }> | undefined;
+  function balayer() {
+    passage ??= (async () => {
+      const rapport = await executerLesRappels(depot, expediteur);
+      const prochaine = await remettreCeQuiEstEchu(depot, expediteur);
+      await photos.purger();
+      return { rapport, ...(prochaine ? { prochaine } : {}) };
+    })().finally(() => {
+      passage = undefined;
+    });
+    return passage;
+  }
+
   const axes = creerServiceAxes(depot, expediteur);
   const appairage = creerServiceAppairage(depot);
-  const dissociation = creerServiceDissociation(depot, expediteur);
+  const dissociation = creerServiceDissociation(depot, expediteur, () =>
+    photos.purger(),
+  );
   const compte = creerServiceCompte(depot, depotOAuth, dissociation);
   const partages = creerServicePartages(depot, expediteur);
   const activite = creerServiceActivite(depot);
-  const memoire = creerServiceMemoire(depot);
+  const memoire = creerServiceMemoire(depot, photos);
   const finances = creerServiceFinances(depot);
   const complicite = creerServiceComplicite(depot);
   const parcours = creerServiceParcours(depot);
@@ -146,7 +178,7 @@ export async function creerServeur(options: OptionsServeur = {}) {
   const canal = creerCanalTempsReel();
   const cycle = creerServiceCycle(depot);
   const confidences = creerServiceConfidences(depot, expediteur);
-  const chat = creerServiceChat(depot, expediteur);
+  const chat = creerServiceChat(depot, expediteur, reveil.armer);
   const presence = creerServicePresence(depot, expediteur);
   const viePratique = creerServiceViePratique(depot);
   const authentifier = creerAuthentification(autorisation, depot);
@@ -271,23 +303,24 @@ export async function creerServeur(options: OptionsServeur = {}) {
   enregistrerRoutesOAuth(app, autorisation, depot);
   enregistrerRoutesMotDePasse(app, autorisation, depotOAuth, courrier);
   enregistrerRoutesCompte(app, compte, authentifier);
-  enregistrerRoutesMemoire(app, memoire, authentifier);
+  enregistrerRoutesMemoire(app, memoire, photos, authentifier);
   enregistrerRoutesFinances(app, finances, authentifier);
   enregistrerRoutesComplicite(app, complicite, authentifier);
   enregistrerRoutesParcours(app, parcours, authentifier);
   enregistrerRoutesConnexion(app, connexion, authentifier);
   enregistrerRoutesJournal(app, journal, authentifier);
-  enregistrerRoutesAppels(app, appels, autorisation, authentifier, canal);
+  enregistrerRoutesAppels(
+    app,
+    appels,
+    autorisation,
+    authentifier,
+    canal,
+    (partenaireId) => expediteur.signalerAppel(partenaireId),
+  );
   enregistrerRoutesActivite(app, activite, authentifier);
   enregistrerRoutesCycle(app, cycle, authentifier);
   enregistrerRoutesConfidences(app, confidences, authentifier);
-  enregistrerRoutesChat(
-    app,
-    chat,
-    authentifier,
-    canal,
-    appels.partenaireOppose,
-  );
+  enregistrerRoutesChat(app, chat, authentifier, canal, appels.partenaireOppose);
   enregistrerRoutesPresence(app, presence, authentifier);
   enregistrerRoutesViePratique(app, viePratique, authentifier);
 
@@ -539,12 +572,10 @@ export async function creerServeur(options: OptionsServeur = {}) {
       const corps = requete.body as { depuis?: string };
 
       if (!corps?.depuis || !/^\d{4}-\d{2}-\d{2}$/.test(corps.depuis)) {
-        return reponse
-          .code(400)
-          .send({
-            motif: 'date_invalide',
-            message: 'Format attendu : AAAA-MM-JJ.',
-          });
+        return reponse.code(400).send({
+          motif: 'date_invalide',
+          message: 'Format attendu : AAAA-MM-JJ.',
+        });
       }
 
       const jour = new Date(`${corps.depuis}T00:00:00.000Z`);
@@ -756,7 +787,7 @@ export async function creerServeur(options: OptionsServeur = {}) {
       if (fourni !== options.secretTaches) {
         return reponse.code(401).send({ motif: 'non_authentifie' });
       }
-      return executerLesRappels(depot, expediteur);
+      return (await balayer()).rapport;
     });
   }
 
@@ -775,7 +806,26 @@ export async function creerServeur(options: OptionsServeur = {}) {
    * démarrage : de l'extérieur, une notification qui ne part jamais et un
    * téléphone qui la refuse se ressemblent.
    */
-  app.get('/sante/push', async () => ({ plateformes: options.plateformesPush ?? [] }));
+  app.get('/sante/push', async () => ({
+    plateformes: options.plateformesPush ?? [],
+  }));
+
+  /**
+   * L'album peut-il recevoir des photos ?
+   *
+   * Vérifié pour de vrai auprès de Cloudflare : une clé mal recopiée et un
+   * compartiment mal nommé donnent le même « envoi impossible » sur le
+   * téléphone. La réponse est gardée une minute, la route étant publique.
+   */
+  let verification: { faite: number; etat: Promise<string> } | undefined;
+  app.get('/sante/photos', async () => {
+    const { stockagePhotos } = options;
+    if (!stockagePhotos) return { photos: 'non_configurees' };
+    if (!verification || Date.now() - verification.faite > 60_000) {
+      verification = { faite: Date.now(), etat: stockagePhotos.verifier() };
+    }
+    return { photos: await verification.etat };
+  });
 
   /**
    * État de la base, séparément.
@@ -811,7 +861,9 @@ export async function creerServeur(options: OptionsServeur = {}) {
     transport,
     courrier,
     autorisation,
+    reveil,
     services: {
+      photos,
       axes,
       appairage,
       dissociation,

@@ -136,6 +136,17 @@ LONLONBENU_APNS_PRODUCTION    "true" pour l'App Store ; sinon bac à sable
 Les clés PEM supportent les `\n` littéraux autant que les vrais sauts de ligne,
 parce qu'un `.env` ne transporte pas les seconds.
 
+Photos de l'album — les quatre premières ensemble, ou aucune. `/sante/photos`
+dit ce qui ne va pas :
+
+```
+LONLONBENU_R2_COMPTE          identifiant de compte Cloudflare
+LONLONBENU_R2_COMPARTIMENT    nom du compartiment
+LONLONBENU_R2_CLE_ACCES       Access Key ID du jeton R2
+LONLONBENU_R2_CLE_SECRETE     Secret Access Key du même jeton
+LONLONBENU_R2_ADRESSE         facultatif : adresse d'un compartiment européen
+```
+
 ### Le fichier `.env`
 
 `npm run dev` et `npm run start` chargent `apps/api/.env` via `--env-file`.
@@ -248,9 +259,12 @@ fréquences choisies : le planificateur ne s'accorde aucun privilège. Vérifié
 bout en bout, base à l'appui : sous silence total, les rappels sont `differee`
 et rien n'est poussé.
 
-Deux façons de le déclencher, et elles coexistent :
+Trois façons de le déclencher, et elles coexistent :
 
-- un balayage interne toutes les cinq minutes, suffisant pour une instance ;
+- le **réveil** (`reveil.ts`) : une minuterie posée sur la prochaine échéance
+  connue — fin du silence, message programmé, récapitulatif — et un passage
+  toutes les deux heures à défaut. Il ne lit la base qu'à ces moments-là ;
+- un balayage interne à cadence fixe, éteint en production ;
 - `POST /taches/rappels`, pour une tâche planifiée externe. **Protégé par
   `LONLONBENU_SECRET_TACHES`** — ce n'est pas une route d'utilisateur, et
   l'exposer permettrait de faire sonner les téléphones à volonté. Sans secret
@@ -480,10 +494,8 @@ Un vrai build (esbuild ou `tsc`) reste la bonne cible avant la mise en ligne.
   `DELETE FROM appareils WHERE jeton_push LIKE 'dev-%'` que le serveur ne fait
   pas de lui-même.
 - **Politique de reprise des envois ratés.** Un échec passager laisse la
-  notification en attente et `viderLaFile` la retente au passage suivant du
-  planificateur — mais sans temporisation croissante ni abandon après N essais.
-  Une panne longue chez un fournisseur ferait donc réessayer toutes les cinq
-  minutes, indéfiniment. Conséquence à connaître : après une dissociation,
+  notification en attente et le réveil la retente toutes les heures — mais sans
+  abandon après N essais. Conséquence à connaître : après une dissociation,
   `nettoyerAppareilsSiTermine` attend que plus rien ne soit en attente pour
   délier les appareils — si l'annonce ne part jamais, les lignes `appareils`
   survivent. Elles ne donnent accès à rien (la dissociation a déjà tout révoqué),

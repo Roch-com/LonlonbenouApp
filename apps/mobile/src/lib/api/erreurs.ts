@@ -73,6 +73,14 @@ const PAR_MOTIF: Record<string, string> = {
     'Ces dates recouvrent une période déjà notée. Vous pouvez la corriger depuis l’historique.',
   regles_trop_longues:
     'La période notée dépasse quinze jours. Vérifiez les deux dates — et si c’est bien le cas, un·e professionnel·le de santé pourra vous renseigner.',
+  photo_trop_lourde:
+    'Cette photo est trop lourde pour l’album. Essayez avec une autre.',
+  album_plein:
+    'Votre album photo est plein. Retirer d’anciens souvenirs avec photos libère de la place.',
+  photos_indisponibles:
+    'Les photos ne sont pas encore ouvertes. Le souvenir peut être gardé sans image.',
+  photos_invalides:
+    'Une photo n’est pas arrivée entière. Retirez-la, puis ajoutez-la de nouveau.',
   module_inactif:
     'Ce module n’est pas activé. Vous pouvez l’allumer tous les deux quand vous le souhaitez.',
 };

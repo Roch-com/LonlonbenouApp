@@ -137,6 +137,8 @@ async function autoriser(
 export function creerServiceChat(
   depot: Depot,
   expediteur?: Expediteur,
+  /** Prévenu de l'heure d'un message programmé, pour l'annoncer à temps. */
+  surProgramme: (quand: Date) => void = () => undefined,
 ): ServiceChat {
   async function clesDuCouple(
     couple: CoupleServeur,
@@ -263,7 +265,9 @@ export function creerServiceChat(
         // immédiat, et refuser ferait échouer une programmation à la minute
         // près pour rien.
         remettreLe:
-          remettreLe && Date.parse(remettreLe) > Date.now() ? remettreLe : undefined,
+          remettreLe && Date.parse(remettreLe) > Date.now()
+            ? remettreLe
+            : undefined,
         envoyeLe: new Date().toISOString(),
         ...(vocal
           ? {
@@ -276,7 +280,9 @@ export function creerServiceChat(
       };
       await depot.chat.ajouter(coupleId, message);
       // Un message programmé n'existe pas encore pour l'autre.
-      if (!message.remettreLe) {
+      if (message.remettreLe) {
+        surProgramme(new Date(message.remettreLe));
+      } else {
         await prevenirLAutre(expediteur, acces.couple, auteurId, 'message');
       }
       return { ok: true, message };

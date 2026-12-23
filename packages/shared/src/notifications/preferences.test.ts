@@ -4,6 +4,9 @@ import {
   categoriesReglables,
   dansLaPlage,
   deciderRemise,
+  estEnSilence,
+  finDuSilence,
+  heureDeRemise,
   PREFERENCES_PAR_DEFAUT,
   type CategorieNotification,
   type PreferencesNotifications,
@@ -142,5 +145,52 @@ describe('cohérence du catalogue', () => {
     for (const categorie of CATEGORIES) {
       expect(PREFERENCES_PAR_DEFAUT.parCategorie[categorie.code]).toBeDefined();
     }
+  });
+});
+
+describe('l’heure exacte de remise', () => {
+  const benin = prefs({ fuseau: 'Africa/Porto-Novo' });
+  const groupee = (categorie: CategorieNotification, emiseLe: string) =>
+    heureDeRemise({ categorie, remise: 'groupee', emiseLe }, benin).toISOString();
+
+  it('lève le silence à l’heure de la personne, pas à celle du serveur', () => {
+    // 7 h 30 au Bénin (UTC+1).
+    const nuit = new Date('2026-03-15T23:10:20Z');
+    expect(finDuSilence(benin, nuit).toISOString()).toBe(
+      '2026-03-16T06:30:00.000Z',
+    );
+    expect(estEnSilence(benin, new Date('2026-03-16T06:29:00Z'))).toBe(true);
+    expect(estEnSilence(benin, new Date('2026-03-16T06:30:00Z'))).toBe(false);
+  });
+
+  it('prolonge jusqu’au matin une pause qui finit en pleine nuit', () => {
+    const p = { ...benin, pauseJusqua: '2026-03-16T01:00:00.000Z' };
+    expect(finDuSilence(p, new Date('2026-03-15T15:00:00Z')).toISOString()).toBe(
+      '2026-03-16T06:30:00.000Z',
+    );
+  });
+
+  it('ne retarde rien hors du silence', () => {
+    const midi = new Date('2026-03-15T12:00:00Z');
+    expect(finDuSilence(benin, midi)).toEqual(midi);
+  });
+
+  it('tient l’heure du récapitulatif choisi', () => {
+    expect(groupee('rappel', '2026-03-15T09:00:00Z')).toBe(
+      '2026-03-15T18:00:00.000Z',
+    );
+    // Passé 19 h, c'est pour demain.
+    expect(groupee('rappel', '2026-03-15T18:30:00Z')).toBe(
+      '2026-03-16T18:00:00.000Z',
+    );
+  });
+
+  it('rassemble les autres au bout d’une heure, jamais en pleine nuit', () => {
+    expect(groupee('presence', '2026-03-15T09:00:00Z')).toBe(
+      '2026-03-15T10:00:00.000Z',
+    );
+    expect(groupee('presence', '2026-03-15T21:00:00Z')).toBe(
+      '2026-03-16T06:30:00.000Z',
+    );
   });
 });

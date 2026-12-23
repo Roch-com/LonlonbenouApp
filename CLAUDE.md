@@ -253,8 +253,26 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
       silence nocturne n'ont aucun effet. `/sante/push` dit quelles plateformes
       ont réellement leurs clés.
 
-      Restent muets app fermée : un appel entrant, et un message programmé à son
-      échéance.
+- [x] Photos de l'album (§8.15) sur **Cloudflare R2**, appels qui sonnent
+      application fermée, remise à l'heure exacte. **Version montée à 0.5.0** :
+      `expo-image-picker` et `expo-image-manipulator` sont des modules natifs.
+      Ce qu'il ne faut pas défaire :
+
+      - L'image est **scellée sur le téléphone** ; le serveur ne fait que signer
+        des adresses à usage court (`stockagePhotos.ts`). Le cache du téléphone
+        garde des fichiers scellés, jamais d'image en clair.
+      - Une photo effacée garde sa ligne (`photos.efface_le`) **jusqu'à ce que
+        l'image soit détruite** chez Cloudflare. D'où l'absence de clé étrangère.
+      - `rappels/reveil.ts` arme une minuterie sur la prochaine échéance connue
+        au lieu de sonder la base. Tout ce qui doit partir plus tard passe par
+        `reveil.armer` ; `heureDeRemise` est le seul calcul de l'heure.
+      - Les préférences portent le **fuseau** de la personne : le serveur vit en
+        temps universel, et 7 h 30 n'y tombe pas au même moment.
+      - Un appel suit le réglage des messages et le silence nocturne. Il n'est
+        jamais mis en file. À la connexion du canal, le serveur redonne la
+        sonnerie en cours (`quiSonnePour`).
+      - `/sante/photos` nomme la cause : `non_configurees`, `acces_refuse`,
+        `compartiment_introuvable`, `injoignable`.
 
 - [x] Réactions aux confidences reçues (migration 021), phases du cycle datées
       avec la possibilité de grossesse. Cette possibilité et ces dates sont
@@ -270,9 +288,11 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le
 préalable :
 
-- [ ] **Photos, vidéos et images de couverture (§8.15, §8.10)** — aucun stockage
-      d'objets n'est provisionné, et la base actuelle n'a pas la capacité.
-      Demande un compartiment (R2, S3 ou équivalent) avant toute ligne de code.
+- [ ] **Ouvrir le compartiment R2** — le code est prêt, il attend les quatre
+      variables `LONLONBENU_R2_*` dans Render. Sans elles, l'album reste sans
+      image et le bouton d'ajout n'apparaît pas.
+- [ ] **Vidéos (§8.15) et images de couverture (§8.10)** — le stockage existe ;
+      restent la compression vidéo et l'écran.
 - [ ] **Widgets écran verrouillé (§8.4, P1)** — cibles natives WidgetKit (iOS) et
       App Widgets (Android) : `expo prebuild`, du Swift et du Kotlin, et rien de
       vérifiable sans build sur appareil.

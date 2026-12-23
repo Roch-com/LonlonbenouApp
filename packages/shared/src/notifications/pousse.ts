@@ -1,6 +1,13 @@
 import type { CategorieNotification } from './preferences';
 
 /**
+ * Ce qui peut sonner. Un appel n'est pas une catégorie réglable : « groupé » ou
+ * « une fois par jour » n'aurait aucun sens pour lui. Il suit donc le réglage
+ * des messages, et ne laisse rien en file s'il ne peut pas sonner.
+ */
+export type RubriquePush = CategorieNotification | 'appel';
+
+/**
  * Ce qui s'affiche sur l'écran verrouillé.
  *
  * Ces phrases transitent par Apple et Google et se lisent sans déverrouiller
@@ -8,7 +15,8 @@ import type { CategorieNotification } from './preferences';
  * rappel reste volontairement muet sur son sujet — il peut concerner le cycle,
  * qui n'appartient qu'à la personne concernée.
  */
-const PHRASES: Record<CategorieNotification, string> = {
+const PHRASES: Record<RubriquePush, string> = {
+  appel: 'Votre partenaire vous appelle.',
   sos: 'Votre partenaire a besoin d’aide.',
   message: 'Un message vous attend.',
   presence: 'Des nouvelles de votre partenaire.',
@@ -18,11 +26,8 @@ const PHRASES: Record<CategorieNotification, string> = {
   rappel: 'Quelque chose vous attend.',
 };
 
-export function phrasePoussee(
-  categorie: CategorieNotification,
-  nombre: number,
-): string {
-  if (categorie === 'sos') return PHRASES.sos;
+export function phrasePoussee(categorie: RubriquePush, nombre: number): string {
+  if (categorie === 'sos' || categorie === 'appel') return PHRASES[categorie];
   return nombre > 1 ? `${nombre} choses vous attendent.` : PHRASES[categorie];
 }
 
@@ -31,16 +36,20 @@ export function phrasePoussee(
  * pour que les deux ne puissent pas diverger — un canal inconnu du téléphone
  * retombe sur le canal par défaut, sans son ni bandeau.
  */
-export type CanalPush = 'sos' | 'messages' | 'douces';
+export type CanalPush = 'sos' | 'appels' | 'messages' | 'douces';
 
-export function canalPour(categorie: CategorieNotification): CanalPush {
+export function canalPour(categorie: RubriquePush): CanalPush {
   if (categorie === 'sos') return 'sos';
+  if (categorie === 'appel') return 'appels';
   if (categorie === 'message' || categorie === 'confidence') return 'messages';
   return 'douces';
 }
 
-const CHEMINS: Record<CategorieNotification, string> = {
+const CHEMINS: Record<RubriquePush, string> = {
   sos: '/',
+  // L'écran d'appel se pose de lui-même s'il sonne encore ; sinon, c'est dans
+  // la conversation que l'appel manqué a laissé sa trace.
+  appel: '/chat',
   message: '/chat',
   presence: '/presence',
   confidence: '/croissance?section=confidences',
@@ -52,6 +61,6 @@ const CHEMINS: Record<CategorieNotification, string> = {
 /** Écran à ouvrir quand on touche la notification. L'accueil à défaut. */
 export function cheminPour(categorie: unknown): string {
   return typeof categorie === 'string' && Object.hasOwn(CHEMINS, categorie)
-    ? CHEMINS[categorie as CategorieNotification]
+    ? CHEMINS[categorie as RubriquePush]
     : '/';
 }

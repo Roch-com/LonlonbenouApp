@@ -13,6 +13,7 @@ import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStor
 import { usePosition } from '@/features/presence/stores/positionStore';
 import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore';
 import { useSouvenirs } from '../stores/souvenirsStore';
+import { ChoixPhotos } from './ChoixPhotos';
 
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
@@ -50,6 +51,8 @@ export function AjoutSouvenir({ pourUnLieu }: Props) {
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const position = usePosition((e) => e.mienne);
   const ajouter = useSouvenirs((e) => e.ajouter);
+  const photosPossibles = useSouvenirs((e) => e.photosPossibles);
+  const progres = useSouvenirs((e) => e.progres);
   const projets = useViePratique((e) => e.projets);
   const initiatives = useViePratique((e) => e.initiatives);
 
@@ -58,6 +61,7 @@ export function AjoutSouvenir({ pourUnLieu }: Props) {
   const [note, setNote] = useState('');
   const [jour, setJour] = useState(aujourdhui());
   const [origine, setOrigine] = useState<ContenuSouvenir['origine']>();
+  const [photos, setPhotos] = useState<string[]>([]);
   const [enCours, setEnCours] = useState(false);
 
   if (!coupleId || !partenaireId) return null;
@@ -81,12 +85,14 @@ export function AjoutSouvenir({ pourUnLieu }: Props) {
         pourUnLieu ? 'lieu' : 'moment',
         jour,
         contenu,
+        photos,
       );
       if (ok) {
         setTitre('');
         setNote('');
         setJour(aujourdhui());
         setOrigine(undefined);
+        setPhotos([]);
         setOuvert(false);
       }
     } finally {
@@ -133,6 +139,10 @@ export function AjoutSouvenir({ pourUnLieu }: Props) {
           multiline
         />
 
+        {photosPossibles ? (
+          <ChoixPhotos choisies={photos} onChanger={setPhotos} fige={enCours} />
+        ) : null}
+
         <Rattachement
           projets={projets}
           initiatives={initiatives}
@@ -154,6 +164,7 @@ export function AjoutSouvenir({ pourUnLieu }: Props) {
           disabled={!titre.trim()}
           onPress={() => void valider()}
         />
+        {progres ? <Texte variante="meta">{progres}…</Texte> : null}
         <Bouton libelle="Annuler" ton="discret" onPress={() => setOuvert(false)} />
       </View>
     </Carte>
@@ -205,9 +216,7 @@ function Rattachement({
           <Puce
             key={initiative.id}
             libelle={initiative.titre}
-            active={
-              choisi?.sorte === 'initiative' && choisi.id === initiative.id
-            }
+            active={choisi?.sorte === 'initiative' && choisi.id === initiative.id}
             onPress={() => basculer('initiative', initiative.id)}
           />
         ))}

@@ -4,7 +4,7 @@
     "slug": "lonlonbenu",
     "owner": "rochambeau",
     "scheme": "lonlonbenu",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -65,6 +65,12 @@
         "expo-audio",
         {
           "microphonePermission": "LONLONBENU utilise le micro pour enregistrer les notes vocales que vous envoyez à votre partenaire."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "LONLONBENU ouvre vos photos pour que vous choisissiez celles à garder dans votre album à deux."
         }
       ]
     ],

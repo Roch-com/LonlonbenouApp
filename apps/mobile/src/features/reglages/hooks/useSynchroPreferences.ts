@@ -43,9 +43,14 @@ export function useSynchroPreferences(): void {
     if (!valides) return;
 
     const minuterie = setTimeout(() => {
-      void envoyerPreferences(valides).catch(() => {
-        // Repartira à la prochaine ouverture : la version locale est gardée.
-      });
+      // Le fuseau du moment, et non celui du réglage : en voyage, « 7 h 30 »
+      // veut dire 7 h 30 là où l'on dort.
+      const { timeZone: fuseau } = Intl.DateTimeFormat().resolvedOptions();
+      void envoyerPreferences({ ...valides, ...(fuseau ? { fuseau } : {}) }).catch(
+        () => {
+          // Repartira à la prochaine ouverture : la version locale est gardée.
+        },
+      );
     }, REPOS_MS);
     return () => clearTimeout(minuterie);
   }, [connecte, moi.id, preferences]);

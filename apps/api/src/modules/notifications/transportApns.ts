@@ -94,7 +94,7 @@ export function creerTransportApns(config: ConfigurationApns): Transport {
   return {
     async pousser(message: MessagePousse) {
       const autorisation = await jetonValide();
-      const urgent = message.titre === 'SOS';
+      const urgent = message.titre === 'SOS' || message.categorie === 'appel';
 
       const charge = JSON.stringify({
         aps: {

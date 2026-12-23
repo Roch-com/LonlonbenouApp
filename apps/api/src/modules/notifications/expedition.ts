@@ -15,9 +15,12 @@ import {
   deciderRemise,
   definitionCategorie,
   estEnSilence,
+  finDuSilence,
+  heureDeRemise,
   phrasePoussee,
   type CategorieNotification,
   type PartenaireId,
+  type RubriquePush,
 } from '@lonlonbenu/shared';
 import type {
   CoupleServeur,
@@ -32,8 +35,8 @@ export interface ANotifier {
   texte: string;
 }
 
-/** Délai au bout duquel les notifications « groupées » partent ensemble. */
-export const FENETRE_REGROUPEMENT_MS = 60 * 60_000;
+/** Un envoi refusé par Google se retente à ce rythme, sans insister. */
+const NOUVEL_ESSAI_MS = 60 * 60_000;
 
 export interface Expediteur {
   publier(
@@ -41,6 +44,18 @@ export interface Expediteur {
     maintenant?: Date,
   ): Promise<NotificationServeur[]>;
   viderLaFile(partenaireId: PartenaireId, maintenant?: Date): Promise<number>;
+  /** Quand repasser pour cette personne, ou rien si sa file est vide. */
+  prochaineRemise(
+    partenaireId: PartenaireId,
+    maintenant?: Date,
+  ): Promise<Date | undefined>;
+  /**
+   * Fait sonner un appel sur un téléphone où l'application est fermée.
+   *
+   * Rien n'est mis en file : un appel annoncé au réveil n'est plus un appel.
+   * Celui qu'on n'a pas pu signaler laisse sa trace dans la conversation.
+   */
+  signalerAppel(partenaireId: PartenaireId, maintenant?: Date): Promise<void>;
 }
 
 let compteur = 0;
@@ -53,6 +68,8 @@ export function creerExpediteur(
   depot: Depot,
   transport: Transport,
   journal: { warn(objet: unknown, message: string): void } = console,
+  /** Appelé quand quelque chose devra partir plus tard. */
+  surEcheance: (quand: Date) => void = () => undefined,
 ): Expediteur {
   /**
    * Rend `false` seulement si le partenaire a des appareils inscrits et
@@ -62,7 +79,7 @@ export function creerExpediteur(
    */
   async function pousser(
     partenaireId: PartenaireId,
-    categorie: CategorieNotification,
+    categorie: RubriquePush,
     nombre: number,
   ): Promise<boolean> {
     const appareils = await depot.appareils.parPartenaire(partenaireId);
@@ -156,6 +173,13 @@ export function creerExpediteur(
 
         await depot.notifications.ajouter(notification);
         enregistrees.push(notification);
+        if (!notification.expedieeLe && notification.remise !== 'ignoree') {
+          surEcheance(
+            decision.remise === 'envoyee'
+              ? new Date(maintenant.getTime() + NOUVEL_ESSAI_MS)
+              : heureDeRemise(notification, preferences),
+          );
+        }
         await nettoyerAppareilsSiTermine(entree.destinataireId);
       }
 
@@ -175,24 +199,18 @@ export function creerExpediteur(
       const enAttente = await depot.notifications.enAttente(partenaireId);
       if (enAttente.length === 0) return 0;
 
-      const aExpedier = enAttente.filter((notification) => {
-        // Une notification retenue par le silence part dès qu'il est levé.
-        if (notification.remise === 'differee') return true;
-        // Un envoi immédiat que le fournisseur a refusé se retente sans
-        // attendre : il devait partir tout de suite.
-        if (notification.remise === 'envoyee') return true;
-        // Une notification groupée attend sa fenêtre.
-        return (
-          maintenant.getTime() - Date.parse(notification.emiseLe) >=
-          FENETRE_REGROUPEMENT_MS
-        );
-      });
+      const aExpedier = enAttente.filter(
+        (notification) => heureDeRemise(notification, preferences) <= maintenant,
+      );
 
       if (aExpedier.length === 0) return 0;
 
       // Même règle qu'à la publication : on ne solde pas la file si rien
       // n'est parti, sinon la vague entière disparaît sur une panne réseau.
-      if (!(await pousser(partenaireId, 'rappel', aExpedier.length))) return 0;
+      // Tout du même genre ? On le dit, et toucher ouvre le bon écran.
+      const genres = new Set(aExpedier.map((n) => n.categorie));
+      const categorie = genres.size === 1 ? aExpedier[0]!.categorie : 'rappel';
+      if (!(await pousser(partenaireId, categorie, aExpedier.length))) return 0;
 
       await depot.notifications.marquerExpediees(
         aExpedier.map((n) => n.id),
@@ -201,6 +219,33 @@ export function creerExpediteur(
       await nettoyerAppareilsSiTermine(partenaireId);
 
       return aExpedier.length;
+    },
+
+    async prochaineRemise(partenaireId, maintenant = new Date()) {
+      const enAttente = await depot.notifications.enAttente(partenaireId);
+      if (enAttente.length === 0) return undefined;
+
+      const preferences = await depot.notifications.preferences(partenaireId);
+      const levee = finDuSilence(preferences, maintenant).getTime();
+      const heures = enAttente.map((n) => {
+        const prevue = Math.max(heureDeRemise(n, preferences).getTime(), levee);
+        // Déjà due et toujours là : l'envoi a échoué, on laisse passer du temps.
+        return prevue <= maintenant.getTime()
+          ? maintenant.getTime() + NOUVEL_ESSAI_MS
+          : prevue;
+      });
+      return new Date(Math.min(...heures));
+    },
+
+    async signalerAppel(partenaireId, maintenant = new Date()) {
+      const preferences = await depot.notifications.preferences(partenaireId);
+      if (
+        preferences.parCategorie.message === 'jamais' ||
+        estEnSilence(preferences, maintenant)
+      ) {
+        return;
+      }
+      await pousser(partenaireId, 'appel', 1);
     },
   };
 }

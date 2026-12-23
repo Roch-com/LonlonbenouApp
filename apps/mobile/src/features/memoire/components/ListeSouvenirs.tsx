@@ -7,7 +7,8 @@ import { dateLongue } from '@/lib/temps';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useSession } from '@/features/reglages/stores/sessionStore';
 import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore';
-import { useSouvenirs } from '../stores/souvenirsStore';
+import { useCleDuCouple, useSouvenirs } from '../stores/souvenirsStore';
+import { PhotosSouvenir } from './PhotosSouvenir';
 
 interface Props {
   souvenirs: readonly Souvenir[];
@@ -24,6 +25,7 @@ export function ListeSouvenirs({ souvenirs }: Props) {
   const coupleId = useSessionServeur((e) => e.coupleId);
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const couple = useSession((e) => e.couple);
+  const cle = useCleDuCouple();
   const supprimer = useSouvenirs((e) => e.supprimer);
   const projets = useViePratique((e) => e.projets);
   const initiatives = useViePratique((e) => e.initiatives);
@@ -95,6 +97,15 @@ export function ListeSouvenirs({ souvenirs }: Props) {
                   </Texte>
                 ) : null}
               </LigneContenu>
+
+              {souvenir.photos && coupleId ? (
+                <PhotosSouvenir
+                  cle={cle}
+                  coupleId={coupleId}
+                  ids={souvenir.photos}
+                  titre={souvenir.contenu.titre}
+                />
+              ) : null}
 
               {souvenir.contenu.note ? (
                 <Texte variante="corpsDoux" style={styles.note}>

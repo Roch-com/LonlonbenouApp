@@ -17,6 +17,7 @@ import {
   intervalleDepuisEnv,
 } from './modules/rappels/planificateur.ts';
 import { creerTransportDepuisEnv } from './modules/notifications/transportDepuisEnv.ts';
+import { creerStockageDepuisEnv } from './modules/memoire/stockagePhotos.ts';
 import { creerCourrierDepuisEnv } from './modules/courrier/courrier.ts';
 
 function requis(nom: string): string {
@@ -58,7 +59,7 @@ const pool: Pool = creerPool({ connectionString: urlBase, ssl: modeSsl });
  * qu'elle revienne. Attendre ici faisait qu'une base absente emportait
  * l'application entière — et avec elle tout moyen de savoir pourquoi.
  */
-const { etat: etatBase } = preparerLaBase(pool);
+const { etat: etatBase, premierEssai } = preparerLaBase(pool);
 
 const { clePrivee, clePublique } = chargerPaire(normaliserPem(clePriveePem));
 
@@ -88,7 +89,14 @@ if (plateformes.length === 0) {
   console.log(`Transport push gréé pour : ${plateformes.join(', ')}`);
 }
 
-const { app, depot, expediteur } = await creerServeur({
+const stockagePhotos = creerStockageDepuisEnv();
+console.log(
+  stockagePhotos
+    ? 'Stockage des photos configuré.'
+    : 'Stockage des photos absent : l’album n’accepte que du texte.',
+);
+
+const { app, depot, expediteur, reveil } = await creerServeur({
   // `SELECT 1` emprunte le même pool que le reste : si la connexion est
   // refusée, la route de santé le dit avec la même erreur que les vraies
   // requêtes, et non une erreur de son cru.
@@ -108,6 +116,7 @@ const { app, depot, expediteur } = await creerServeur({
   transport,
   plateformesPush: plateformes,
   courrier,
+  ...(stockagePhotos ? { stockagePhotos } : {}),
   ...(secretTaches ? { secretTaches } : {}),
 });
 
@@ -131,9 +140,14 @@ const arreterLePlanificateur = demarrerLePlanificateur(
   expediteur,
   intervalleRappels,
 );
+// Une fois le schéma en place : rattrape ce qui a échu pendant l'arrêt, puis
+// passe à l'heure exacte de chaque échéance.
+void premierEssai.then(() => reveil.demarrer());
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     arreterLePlanificateur();
+    reveil.arreter();
     void app.close().then(() => process.exit(0));
   });
 }

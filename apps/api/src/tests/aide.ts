@@ -2,6 +2,7 @@ import { creerPartage, type Couple } from '@lonlonbenu/shared';
 import { creerDepotDeTest } from './depotDeTest.ts';
 import { MODULES_SENSIBLES } from '../domaine/depot.ts';
 import { creerServeur } from '../serveur.ts';
+import type { StockagePhotos } from '../modules/memoire/stockagePhotos.ts';
 import { creerTransportFactice } from '../modules/notifications/transport.ts';
 import {
   AUDIENCE,
@@ -69,6 +70,7 @@ export async function monterServeur(
     sansSecretTaches?: boolean;
     /** Passée telle quelle au serveur, pour les tests de la route de santé. */
     verifierLaBase?: () => Promise<void>;
+    stockagePhotos?: StockagePhotos;
   } = {},
 ) {
   const depot = await creerDepotDeTest();
@@ -114,6 +116,7 @@ export async function monterServeur(
     oauth: CONFIG_OAUTH,
     ...(options.sansSecretTaches ? {} : { secretTaches: SECRET_TACHES }),
     ...(options.verifierLaBase ? { verifierLaBase: options.verifierLaBase } : {}),
+    ...(options.stockagePhotos ? { stockagePhotos: options.stockagePhotos } : {}),
   });
   return { ...serveur, depot, transport };
 }

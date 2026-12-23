@@ -126,6 +126,7 @@ interface LigneSouvenir {
   contenu_scelle: string;
   cree_par: string;
   cree_le: Date;
+  photos: string[];
 }
 
 /**
@@ -158,6 +159,12 @@ function versDepense(ligne: LigneDepense): DepenseScellee {
   };
 }
 
+/** Le souvenir et les identifiants de ses photos, dans l'ordre choisi. */
+const COLONNES_SOUVENIR = `id, sorte, jour, contenu_scelle, cree_par, cree_le,
+  ARRAY(SELECT p.id FROM photos p
+         WHERE p.souvenir_id = souvenirs.id AND p.efface_le IS NULL
+         ORDER BY p.rang) AS photos`;
+
 function versSouvenir(ligne: LigneSouvenir): SouvenirScelle {
   return {
     id: ligne.id,
@@ -166,6 +173,7 @@ function versSouvenir(ligne: LigneSouvenir): SouvenirScelle {
     contenuScelle: ligne.contenu_scelle,
     creePar: ligne.cree_par,
     creeLe: isoRequis(ligne.cree_le),
+    ...(ligne.photos.length > 0 ? { photos: ligne.photos } : {}),
   };
 }
 
@@ -352,9 +360,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       // Absente plutôt que par défaut : un axe ouvert avant que l'importance
       // existe n'a pas eu à choisir, et lui en prêter une ferait dire à son
       // auteur quelque chose qu'il n'a pas dit.
-      ...(l.importance
-        ? { importance: l.importance as NiveauImportance }
-        : {}),
+      ...(l.importance ? { importance: l.importance as NiveauImportance } : {}),
       reconnaissances: reconnuesParAxe.get(l.id) ?? [],
       clotureLe: iso(l.cloture_le),
     }));
@@ -752,6 +758,14 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           'UPDATE notifications SET expediee_le = $2 WHERE id = ANY($1::text[])',
           [[...ids], quand],
         );
+      },
+
+      async destinatairesEnAttente() {
+        const { rows } = await pool.query<{ destinataire: string }>(
+          `SELECT DISTINCT destinataire FROM notifications
+            WHERE expediee_le IS NULL AND remise <> 'ignoree'`,
+        );
+        return rows.map((r) => r.destinataire);
       },
 
       async journal(partenaireId) {
@@ -1170,10 +1184,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       },
 
       async desepingler(coupleId) {
-        await pool.query(
-          'DELETE FROM epingle_conversation WHERE couple_id = $1',
-          [coupleId],
-        );
+        await pool.query('DELETE FROM epingle_conversation WHERE couple_id = $1', [
+          coupleId,
+        ]);
       },
 
       async ajouter(coupleId, message) {
@@ -1202,6 +1215,43 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             [message.id, message.vocal.audioScelle, message.vocal.dureeS],
           );
         }
+      },
+
+      async programmesAAnnoncer(maintenant) {
+        const { rows } = await pool.query<{
+          id: string;
+          couple_id: string;
+          auteur_id: string;
+          deja_lu: boolean;
+        }>(
+          `SELECT id, couple_id, auteur_id, lu_le IS NOT NULL AS deja_lu
+             FROM messages
+            WHERE remettre_le <= $1 AND annonce_le IS NULL AND retire_le IS NULL
+            ORDER BY remettre_le`,
+          [maintenant],
+        );
+        return rows.map((r) => ({
+          id: r.id,
+          coupleId: r.couple_id,
+          auteurId: r.auteur_id,
+          dejaLu: r.deja_lu,
+        }));
+      },
+
+      async marquerAnnonce(id, quand) {
+        await pool.query('UPDATE messages SET annonce_le = $2 WHERE id = $1', [
+          id,
+          quand,
+        ]);
+      },
+
+      async prochainProgramme(apres) {
+        const { rows } = await pool.query<{ prochain: Date | null }>(
+          `SELECT min(remettre_le) AS prochain FROM messages
+            WHERE remettre_le > $1 AND annonce_le IS NULL`,
+          [apres],
+        );
+        return iso(rows[0]?.prochain ?? null);
       },
 
       async supprimer(coupleId, id) {
@@ -1340,10 +1390,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       },
 
       async effacerPourCouple(coupleId) {
-        await pool.query(
-          'DELETE FROM reponses_langages WHERE couple_id = $1',
-          [coupleId],
-        );
+        await pool.query('DELETE FROM reponses_langages WHERE couple_id = $1', [
+          coupleId,
+        ]);
       },
     },
 
@@ -1429,10 +1478,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
 
       async effacerPourCouple(coupleId) {
         // La cascade emporte avancées et réponses.
-        await pool.query(
-          'DELETE FROM parcours_engages WHERE couple_id = $1',
-          [coupleId],
-        );
+        await pool.query('DELETE FROM parcours_engages WHERE couple_id = $1', [
+          coupleId,
+        ]);
       },
     },
 
@@ -1616,10 +1664,99 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       },
     },
 
+    photos: {
+      async ajouter(photo) {
+        await pool.query(
+          `INSERT INTO photos (id, couple_id, souvenir_id, octets, cree_par, cree_le)
+                VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            photo.id,
+            photo.coupleId,
+            photo.souvenirId ?? null,
+            photo.octets,
+            photo.creePar,
+            photo.creeLe,
+          ],
+        );
+      },
+
+      async parIds(coupleId, ids) {
+        const { rows } = await pool.query<{
+          id: string;
+          couple_id: string;
+          souvenir_id: string | null;
+          octets: number;
+          cree_par: string;
+          cree_le: Date;
+        }>(
+          `SELECT id, couple_id, souvenir_id, octets, cree_par, cree_le
+             FROM photos
+            WHERE couple_id = $1 AND id = ANY($2::text[]) AND efface_le IS NULL`,
+          [coupleId, [...ids]],
+        );
+        return rows.map((r) => ({
+          id: r.id,
+          coupleId: r.couple_id,
+          ...(r.souvenir_id ? { souvenirId: r.souvenir_id } : {}),
+          octets: r.octets,
+          creePar: r.cree_par,
+          creeLe: isoRequis(r.cree_le),
+        }));
+      },
+
+      async poids(coupleId) {
+        // `sum` rend un bigint, que pg livre en chaîne.
+        const { rows } = await pool.query<{ total: string | null }>(
+          `SELECT sum(octets) AS total FROM photos
+            WHERE couple_id = $1 AND efface_le IS NULL`,
+          [coupleId],
+        );
+        return Number(rows[0]?.total ?? 0);
+      },
+
+      async rattacher(souvenirId, ids) {
+        await pool.query(
+          `UPDATE photos SET souvenir_id = $1, rang = array_position($2::text[], id)
+            WHERE id = ANY($2::text[])`,
+          [souvenirId, [...ids]],
+        );
+      },
+
+      async effacerPourSouvenir(souvenirId, quand) {
+        await pool.query(
+          'UPDATE photos SET efface_le = $2 WHERE souvenir_id = $1',
+          [souvenirId, quand],
+        );
+      },
+
+      async effacerPourCouple(coupleId, quand) {
+        await pool.query('UPDATE photos SET efface_le = $2 WHERE couple_id = $1', [
+          coupleId,
+          quand,
+        ]);
+      },
+
+      async aDetruire(abandon) {
+        const { rows } = await pool.query<{ id: string }>(
+          `SELECT id FROM photos
+            WHERE efface_le IS NOT NULL OR (souvenir_id IS NULL AND cree_le < $1)
+            ORDER BY cree_le LIMIT 200`,
+          [abandon],
+        );
+        return rows;
+      },
+
+      async oublier(ids) {
+        await pool.query('DELETE FROM photos WHERE id = ANY($1::text[])', [
+          [...ids],
+        ]);
+      },
+    },
+
     souvenirs: {
       async parCouple(coupleId) {
         const { rows } = await pool.query<LigneSouvenir>(
-          `SELECT id, sorte, jour, contenu_scelle, cree_par, cree_le
+          `SELECT ${COLONNES_SOUVENIR}
              FROM souvenirs WHERE couple_id = $1 ORDER BY jour DESC`,
           [coupleId],
         );
@@ -1628,7 +1765,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
 
       async parId(coupleId, id) {
         const { rows } = await pool.query<LigneSouvenir>(
-          `SELECT id, sorte, jour, contenu_scelle, cree_par, cree_le
+          `SELECT ${COLONNES_SOUVENIR}
              FROM souvenirs WHERE couple_id = $1 AND id = $2`,
           [coupleId, id],
         );
@@ -1839,9 +1976,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       },
 
       async effacerPourCouple(coupleId) {
-        await pool.query('DELETE FROM positions WHERE couple_id = $1', [
-          coupleId,
-        ]);
+        await pool.query('DELETE FROM positions WHERE couple_id = $1', [coupleId]);
         await pool.query('DELETE FROM alertes_sos WHERE couple_id = $1', [
           coupleId,
         ]);

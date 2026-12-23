@@ -47,6 +47,8 @@ function texteAnnonce(destinataireEstDemandeur: boolean): string {
 export function creerServiceDissociation(
   depot: Depot,
   expediteur: Expediteur,
+  /** Détruit les images marquées. Le réveil repasse derrière si elle échoue. */
+  purgerLesPhotos: () => Promise<unknown> = async () => undefined,
 ): ServiceDissociation {
   return {
     async dissocier(coupleId, demandeurId, maintenant = new Date()) {
@@ -85,6 +87,8 @@ export function creerServiceDissociation(
       await depot.presence.effacerPourCouple(coupleId);
       await depot.activite.effacerPourCouple(coupleId);
       await depot.souvenirs.effacerPourCouple(coupleId);
+      await depot.photos.effacerPourCouple(coupleId, quand);
+      void purgerLesPhotos().catch(() => undefined);
       await depot.finances.effacerPourCouple(coupleId);
       await depot.complicite.effacerPourCouple(coupleId);
       await depot.parcours.effacerPourCouple(coupleId);

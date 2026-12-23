@@ -24,7 +24,7 @@
  */
 
 import { SignJWT, importPKCS8 } from 'jose';
-import { canalPour } from '@lonlonbenu/shared';
+import { canalPour, DUREE_SONNERIE_S } from '@lonlonbenu/shared';
 import { ErreurPush, type MessagePousse, type Transport } from './transport.ts';
 
 const PORTEE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -134,6 +134,7 @@ export function creerTransportFcm(config: ConfigurationFcm): Transport {
       // une notification. Le reste peut patienter jusqu'au réveil du téléphone.
       const urgent =
         message.titre === 'SOS' ||
+        categorie === 'appel' ||
         categorie === 'message' ||
         categorie === 'confidence';
 
@@ -152,6 +153,9 @@ export function creerTransportFcm(config: ConfigurationFcm): Transport {
               ...(categorie ? { data: { categorie } } : {}),
               android: {
                 priority: urgent ? 'high' : 'normal',
+                // Un téléphone rallumé dix minutes plus tard ne doit pas
+                // annoncer un appel qui ne sonne plus.
+                ...(categorie === 'appel' ? { ttl: `${DUREE_SONNERIE_S}s` } : {}),
                 notification: {
                   channel_id: categorie ? canalPour(categorie) : undefined,
                   // Une ligne par rubrique : dix messages ne doivent pas

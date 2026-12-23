@@ -50,6 +50,8 @@ export function enregistrerRoutesAppels(
   autorisation: ServeurAutorisation,
   authentifier: preHandlerHookHandler,
   canal: CanalTempsReel,
+  /** Prévient un téléphone dont l'application est fermée. */
+  signalerAppel: (partenaireId: string) => Promise<void> = async () => undefined,
 ): void {
   const pousser = (partenaireId: string, charge: unknown) =>
     canal.pousser(partenaireId, charge);
@@ -66,6 +68,16 @@ export function enregistrerRoutesAppels(
 
     const moi = identite.partenaireId;
     canal.attacher(moi, socket);
+
+    // On ouvre peut-être l'application parce que ça sonne.
+    const enAttente = appels.quiSonnePour(moi);
+    if (enAttente) {
+      pousser(moi, {
+        sorte: 'sonne',
+        appel: enAttente.appel,
+        coupleId: enAttente.coupleId,
+      });
+    }
 
     /**
      * Battement côté serveur.
@@ -106,10 +118,7 @@ export function enregistrerRoutesAppels(
 
         // Le destinataire est résolu avant toute action : c'est lui, et
         // personne d'autre, qui recevra le signal.
-        const destinataireId = await appels.partenaireOppose(
-          signal.coupleId,
-          moi,
-        );
+        const destinataireId = await appels.partenaireOppose(signal.coupleId, moi);
         if (!destinataireId) return;
 
         if (signal.sorte === 'fin') {
@@ -180,15 +189,20 @@ export function enregistrerRoutesAppels(
           .send({ motif: resultat.motif });
       }
 
-      // On fait sonner l'autre par le canal ouvert. S'il n'y est pas, la
-      // notification push prendra le relais : un appel qui ne sonne pas n'est
-      // pas un appel.
+      // Par le canal **et** par une notification, sans choisir. Un téléphone en
+      // veille garde un moment un canal « ouvert » que plus personne n'écoute :
+      // s'y fier ferait sonner dans le vide. L'application, si elle est à
+      // l'écran, tait la notification.
       const destinataireId = await appels.partenaireOppose(coupleId, moi);
       if (destinataireId) {
         pousser(destinataireId, {
           sorte: 'sonne',
           appel: resultat.appel,
           coupleId,
+        });
+        // Sans attendre : l'appelant n'a pas à patienter le temps de Google.
+        signalerAppel(destinataireId).catch((erreur: unknown) => {
+          requete.log.warn({ err: erreur }, 'appel non signalé');
         });
       }
 

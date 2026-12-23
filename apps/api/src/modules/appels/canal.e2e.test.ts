@@ -224,3 +224,42 @@ describe('le canal, de bout en bout', () => {
     expect(ancienne.recus.filter((m) => m['sorte'] === 'sonne')).toEqual([]);
   });
 });
+
+describe('l’application fermée', () => {
+  const appeler = (s: Serveur) =>
+    s.app.inject({
+      method: 'POST',
+      url: `/couples/${COUPLE_ID}/appels`,
+      headers: entete(ROCHAMBEAU),
+      payload: { sorte: 'audio' },
+    });
+
+  it('sonne par notification, chez celui qu’on appelle et lui seul', async () => {
+    const { s } = await servirEnReseau();
+    await appeler(s);
+
+    await expect.poll(() => s.transport.messages.length).toBe(1);
+    expect(s.transport.messages[0]).toMatchObject({
+      categorie: 'appel',
+      corps: 'Votre partenaire vous appelle.',
+      appareil: { partenaireId: GAELLE },
+    });
+  });
+
+  it('retrouve la sonnerie en ouvrant l’application', async () => {
+    const { s, base } = await servirEnReseau();
+    const lance = await appeler(s);
+
+    const gaelle = await brancher(base, GAELLE);
+    const sonne = await attendre(gaelle.recus, 'sonne');
+    expect((sonne['appel'] as { id: string }).id).toBe(lance.json().appel.id);
+  });
+
+  it('ne fait pas sonner l’appelant qui se reconnecte', async () => {
+    const { s, base } = await servirEnReseau();
+    await appeler(s);
+    const lui = await brancher(base, ROCHAMBEAU);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(lui.recus).toHaveLength(0);
+  });
+});

@@ -97,6 +97,25 @@ export interface MessageScelle {
   vocal?: NoteVocaleScellee;
 }
 
+/** Un message programmé arrivé à son heure. Ni texte ni enveloppe. */
+export interface ProgrammeEchu {
+  id: string;
+  coupleId: string;
+  auteurId: PartenaireId;
+  dejaLu: boolean;
+}
+
+export interface PhotoServeur {
+  id: string;
+  coupleId: string;
+  /** Absent tant que le souvenir qui la porte n'est pas enregistré. */
+  souvenirId?: string;
+  /** Poids des deux tailles réunies. */
+  octets: number;
+  creePar: PartenaireId;
+  creeLe: string;
+}
+
 export interface NoteVocaleScellee {
   /** `m1.<nonce>.<scellé>` : l'audio encodé. */
   audioScelle: string;
@@ -235,6 +254,8 @@ export interface Depot {
      */
     enAttente(partenaireId: PartenaireId): Promise<NotificationServeur[]>;
     marquerExpediees(ids: readonly string[], quand: string): Promise<void>;
+    /** Qui a quelque chose en attente. Le réveil ne regarde que ceux-là. */
+    destinatairesEnAttente(): Promise<PartenaireId[]>;
     journal(partenaireId: PartenaireId): Promise<NotificationServeur[]>;
   };
   viePratique: {
@@ -263,12 +284,14 @@ export interface Depot {
     /** Messages scellés, du plus ancien au plus récent. */
     messages(coupleId: string): Promise<MessageScelle[]>;
     ajouter(coupleId: string, message: MessageScelle): Promise<void>;
+    /** Messages programmés dont l'heure est venue et que rien n'a annoncés. */
+    programmesAAnnoncer(maintenant: string): Promise<ProgrammeEchu[]>;
+    marquerAnnonce(id: string, quand: string): Promise<void>;
+    /** Heure du prochain message programmé, tous couples confondus. */
+    prochainProgramme(apres: string): Promise<string | undefined>;
     /** Retire un message. Réservé à l’annulation d’un envoi programmé. */
     supprimer(coupleId: string, id: string): Promise<void>;
-    messageParId(
-      coupleId: string,
-      id: string,
-    ): Promise<MessageScelle | undefined>;
+    messageParId(coupleId: string, id: string): Promise<MessageScelle | undefined>;
     /** Vide l'enveloppe et pose `retireLe`. La ligne, elle, reste. */
     retirer(coupleId: string, id: string, quand: string): Promise<void>;
     /** Pose ou remplace la réaction d'une personne sur un message. */
@@ -306,10 +329,7 @@ export interface Depot {
   /** Pôle ② — questions de complicité. */
   complicite: {
     reponses(coupleId: string, jour: string): Promise<ReponseCompliciteServeur[]>;
-    repondre(
-      coupleId: string,
-      reponse: ReponseCompliciteServeur,
-    ): Promise<void>;
+    repondre(coupleId: string, reponse: ReponseCompliciteServeur): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
   /**
@@ -320,10 +340,7 @@ export interface Depot {
    */
   connexion: {
     langages(coupleId: string): Promise<ReponsesLangages[]>;
-    definirLangages(
-      coupleId: string,
-      reponses: ReponsesLangages,
-    ): Promise<void>;
+    definirLangages(coupleId: string, reponses: ReponsesLangages): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
   /**
@@ -354,16 +371,30 @@ export interface Depot {
     supprimerDepense(coupleId: string, id: string): Promise<void>;
     /** Factures récurrentes. Échéance en clair, libellé et montant scellés. */
     factures(coupleId: string): Promise<FactureScellee[]>;
-    factureParId(
-      coupleId: string,
-      id: string,
-    ): Promise<FactureScellee | undefined>;
+    factureParId(coupleId: string, id: string): Promise<FactureScellee | undefined>;
     enregistrerFacture(coupleId: string, facture: FactureScellee): Promise<void>;
     /** Enveloppes de projet, scellées elles aussi. */
     budgets(coupleId: string): Promise<BudgetProjetScelle[]>;
     definirBudget(coupleId: string, budget: BudgetProjetScelle): Promise<void>;
     supprimerBudget(coupleId: string, projetId: string): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
+  };
+  /**
+   * Pôle ⑤ — photos de l'album. La ligne survit à la suppression jusqu'à ce que
+   * l'image soit réellement détruite : c'est elle qui sait qu'il en reste une.
+   */
+  photos: {
+    ajouter(photo: PhotoServeur): Promise<void>;
+    /** Celles du couple parmi ces identifiants, hors photos effacées. */
+    parIds(coupleId: string, ids: readonly string[]): Promise<PhotoServeur[]>;
+    /** Octets occupés par le couple, hors photos effacées. */
+    poids(coupleId: string): Promise<number>;
+    rattacher(souvenirId: string, ids: readonly string[]): Promise<void>;
+    effacerPourSouvenir(souvenirId: string, quand: string): Promise<void>;
+    effacerPourCouple(coupleId: string, quand: string): Promise<void>;
+    /** Les effacées, et celles restées sans souvenir depuis avant `abandon`. */
+    aDetruire(abandon: string): Promise<{ id: string }[]>;
+    oublier(ids: readonly string[]): Promise<void>;
   };
   /** Pôle ⑤ — souvenirs et lieux visités, scellés. */
   souvenirs: {

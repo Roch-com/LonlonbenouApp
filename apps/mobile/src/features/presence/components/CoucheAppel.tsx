@@ -56,11 +56,14 @@ export function CoucheAppel() {
 
   // Le canal d'abord, sans attendre les clés : un socket fermé ne sonne pas,
   // et rien à l'écran n'expliquerait pourquoi.
+  // Un jeton renouvelé rouvre le canal sans rien raccrocher : le renouvellement
+  // tombe toutes les quelques minutes, donc souvent au milieu d'un appel.
   useEffect(() => {
-    if (!jeton || !coupleId) return;
-    brancher(jeton, coupleId);
-    return () => debrancher();
+    if (!jeton || !coupleId) debrancher();
+    else brancher(jeton, coupleId);
   }, [jeton, coupleId, brancher, debrancher]);
+
+  useEffect(() => debrancher, [debrancher]);
 
   // La clé suit quand elle est là. Elle ne sert qu'à sceller la négociation.
   useEffect(() => {
