@@ -52,9 +52,8 @@ export function NousEcran() {
               {p.id === moi.id ? (
                 <Texte variante="meta">connecté·e ici</Texte>
               ) : null}
-              </View>
-            ),
-          )}
+            </View>
+          ))}
         </View>
       </Carte>
 
@@ -85,8 +84,9 @@ export function NousEcran() {
                 ) : (
                   <ReglagePartage module={module} sansTitre={false} />
                 )}
-            </View>
-          ))}
+              </View>
+            ),
+          )}
         </View>
         <Texte variante="meta" style={styles.mention}>
           Un partage n’est actif que si vous l’activez tous les deux, et chacun peut
@@ -139,20 +139,24 @@ export function NousEcran() {
         </View>
       </Carte>
 
-      <Carte discrete>
-        <Texte variante="surtitre">Test — couple pilote</Texte>
-        <Texte variante="petit" style={styles.vide}>
-          Bascule d’un partenaire à l’autre pour vérifier que chaque écran est bien
-          symétrique. À retirer avant la mise en production.
-        </Texte>
-        <View style={styles.action}>
-          <Bouton
-            libelle={`Passer sur ${autre.prenom}`}
-            ton="secondaire"
-            onPress={changerDePartenaire}
-          />
-        </View>
-      </Carte>
+      {/* Outil de développement : il bascule l'identité locale, et n'a rien à
+          faire dans l'application livrée. */}
+      {__DEV__ ? (
+        <Carte discrete>
+          <Texte variante="surtitre">Test — couple pilote</Texte>
+          <Texte variante="petit" style={styles.vide}>
+            Bascule d’un partenaire à l’autre pour vérifier que chaque écran est
+            bien symétrique. Absent de l’application livrée.
+          </Texte>
+          <View style={styles.action}>
+            <Bouton
+              libelle={`Passer sur ${autre.prenom}`}
+              ton="secondaire"
+              onPress={changerDePartenaire}
+            />
+          </View>
+        </Carte>
+      ) : null}
     </EcranModale>
   );
 }

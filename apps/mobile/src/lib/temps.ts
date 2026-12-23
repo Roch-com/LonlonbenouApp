@@ -67,6 +67,17 @@ export function jourLisible(iso: string, maintenant: Date = new Date()): string 
   });
 }
 
+/**
+ * Le jour civil du téléphone, `AAAA-MM-JJ`.
+ *
+ * Pas `toISOString` : il passe en UTC, et rend la veille ou le lendemain autour
+ * de minuit selon le fuseau.
+ */
+export function jourLocal(date: Date = new Date()): string {
+  const deux = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${deux(date.getMonth() + 1)}-${deux(date.getDate())}`;
+}
+
 /** Clé de regroupement par jour civil, indépendante du fuseau d'affichage. */
 export function cleDuJour(iso: string): string {
   const d = new Date(iso);

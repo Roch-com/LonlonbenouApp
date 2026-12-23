@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { STATUTS, type CodeStatut } from '@lonlonbenu/shared';
 import { Carte, Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
@@ -22,10 +22,17 @@ export function SelecteurStatut() {
   if (!coupleId || !partenaireId) return null;
 
   return (
-    <Carte>
+    <Carte compacte>
       <View style={styles.bloc}>
         <Texte variante="surtitre">Mon statut</Texte>
-        <View style={styles.puces}>
+        {/* Une rangée qui défile plutôt qu'un pavé de pastilles : repliées sur
+            quatre lignes, elles pesaient plus lourd à l'écran que la carte de
+            l'autre, juste au-dessus. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.puces}
+        >
           {STATUTS.map((s) => (
             <Puce
               key={s.code}
@@ -42,7 +49,7 @@ export function SelecteurStatut() {
               }
             />
           ))}
-        </View>
+        </ScrollView>
       </View>
     </Carte>
   );
@@ -50,5 +57,5 @@ export function SelecteurStatut() {
 
 const styles = StyleSheet.create({
   bloc: { gap: espacements.sm },
-  puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
+  puces: { gap: espacements.xs, paddingRight: espacements.md },
 });

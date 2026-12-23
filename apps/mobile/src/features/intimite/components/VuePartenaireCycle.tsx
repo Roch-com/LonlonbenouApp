@@ -3,7 +3,9 @@ import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import type { VuePartenaire } from '@lonlonbenu/shared';
 import { Carte, Texte } from '@/components/ui';
-import { espacements } from '@/design/theme';
+import { useCouleurs } from '@/design/ThemeProvider';
+import { espacements, rayons } from '@/design/theme';
+import { couleurDePhase } from './couleurDePhase';
 
 interface Props {
   prenomAutre: string;
@@ -18,6 +20,8 @@ interface Props {
  * peut donc pas en révéler par accident.
  */
 export function VuePartenaireCycle({ prenomAutre, vue, compact }: Props) {
+  const colors = useCouleurs();
+
   if (!vue.partage) {
     if (compact) return null;
     return (
@@ -33,16 +37,38 @@ export function VuePartenaireCycle({ prenomAutre, vue, compact }: Props) {
 
   return (
     <Carte>
-      <Texte variante="surtitre">
-        Le cycle de {prenomAutre}
-        {vue.niveau === 'phases' ? ` · ${vue.libellePhase}` : ''}
-      </Texte>
+      <Texte variante="surtitre">Le cycle de {prenomAutre}</Texte>
+
+      {vue.niveau !== 'discret' ? (
+        <View style={styles.phase}>
+          <View
+            style={[
+              styles.pastille,
+              { backgroundColor: couleurDePhase(vue.phase, colors) },
+            ]}
+          />
+          <Texte variante="titre">{vue.libellePhase}</Texte>
+        </View>
+      ) : null}
 
       <Texte variante="corps" style={styles.espace}>
         {vue.lecture}
       </Texte>
 
-      {vue.niveau === 'phases' && !compact ? (
+      {/* Ce qu'elle a choisi de dire d'aujourd'hui. Son absence n'est jamais
+          signalée : « rien noté » se lirait comme un reproche. */}
+      {vue.niveau === 'complet' && vue.ressenti ? (
+        <View style={styles.ressenti}>
+          {vue.ressenti.energie ? (
+            <Texte variante="petit">Énergie · {vue.ressenti.energie}</Texte>
+          ) : null}
+          {vue.ressenti.humeur ? (
+            <Texte variante="petit">Humeur · {vue.ressenti.humeur}</Texte>
+          ) : null}
+        </View>
+      ) : null}
+
+      {vue.niveau !== 'discret' && !compact ? (
         <View style={styles.attentions}>
           {vue.attentions.map((attention) => (
             <Texte key={attention} variante="corpsDoux">
@@ -61,6 +87,22 @@ export function VuePartenaireCycle({ prenomAutre, vue, compact }: Props) {
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   espace: { marginTop: espacements.xs },
+  phase: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacements.xs,
+    marginTop: espacements.xs,
+  },
+  pastille: { width: 12, height: 12, borderRadius: 6 },
+  ressenti: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacements.md,
+    marginTop: espacements.md,
+    padding: espacements.sm,
+    borderRadius: rayons.sm,
+    backgroundColor: colors.fondNuance,
+  },
   attentions: { marginTop: espacements.md, gap: espacements.xs },
   rappel: {
     marginTop: espacements.md,

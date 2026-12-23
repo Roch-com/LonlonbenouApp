@@ -4,6 +4,7 @@ import {
   PHASES,
   RAPPEL_AU_PARTENAIRE,
   SYMPTOMES,
+  type JourneeCycle,
   type NiveauCycle,
   type Regles,
 } from '../types/cycle';
@@ -95,11 +96,39 @@ describe('respect strict du niveau', () => {
     }
   });
 
-  it('traite « complet » comme le niveau 2 tant que le niveau 3 n’est pas ouvert', () => {
-    // Sous-partager est une erreur réparable ; l'inverse ne l'est pas.
-    expect(vuePartenaire(etatFolliculaire, 'complet')).toEqual(
-      vuePartenaire(etatFolliculaire, 'phases'),
-    );
+  const journee: JourneeCycle = {
+    date: '2026-03-15',
+    energie: 1,
+    humeur: 'sensible',
+    flux: 3,
+    testOvulation: 'positif',
+  };
+
+  it('n’ajoute au niveau 3 que l’énergie et l’humeur du jour', () => {
+    const complet = vuePartenaire(etatFolliculaire, 'complet', true, journee);
+    const phases = vuePartenaire(etatFolliculaire, 'phases');
+
+    expect(complet).toEqual({
+      ...phases,
+      niveau: 'complet',
+      ressenti: { energie: 'Basse', humeur: 'Sensible' },
+    });
+    // Ni le flux, ni le test, ni la date de la journée.
+    expect(JSON.stringify(complet)).not.toMatch(/flux|test|positif|Abondant|2026/i);
+  });
+
+  it('ne laisse passer aucun ressenti en dessous du niveau 3', () => {
+    for (const niveau of ['aucun', 'discret', 'phases'] as const) {
+      const contenu = JSON.stringify(
+        vuePartenaire(etatFolliculaire, niveau, true, journee),
+      );
+      expect(contenu).not.toMatch(/ressenti|Basse|Sensible/);
+    }
+  });
+
+  it('ne signale pas un ressenti absent comme un vide à combler', () => {
+    const vue = vuePartenaire(etatFolliculaire, 'complet', true, undefined);
+    expect(vue).not.toHaveProperty('ressenti');
   });
 });
 

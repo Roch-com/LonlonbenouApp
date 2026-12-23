@@ -1,14 +1,19 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { definitionPhase, quand } from '@lonlonbenu/shared';
-import { Bouton, Carte, Texte } from '@/components/ui';
+import { Feather } from '@expo/vector-icons';
+import { definitionPhase, quand, type Theme } from '@lonlonbenu/shared';
+import { Carte, Texte } from '@/components/ui';
+import { stylesDynamiques } from '@/design/stylesDynamiques';
+import { useCouleurs } from '@/design/ThemeProvider';
 import { espacements } from '@/design/theme';
+import { jourLocal } from '@/lib/temps';
 import {
   useSessionServeur,
   useServeurFaitAutorite,
 } from '@/features/reglages/stores/sessionServeurStore';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
+import { RoueCycle } from './RoueCycle';
 import { VuePartenaireCycle } from './VuePartenaireCycle';
 import { useCycle } from '../stores/cycleStore';
 
@@ -18,6 +23,7 @@ import { useCycle } from '../stores/cycleStore';
  */
 export function CarteCycle() {
   const router = useRouter();
+  const colors = useCouleurs();
   const autre = useAutre();
   const coupleId = useSessionServeur((e) => e.coupleId);
   const partenaireId = useSessionServeur((e) => e.partenaireId);
@@ -38,40 +44,39 @@ export function CarteCycle() {
     return <VuePartenaireCycle prenomAutre={autre.prenom} vue={vue.vue} compact />;
   }
 
-  const maintenant = new Date().toISOString();
-
   return (
-    <Carte>
-      <Texte variante="surtitre">Mon cycle</Texte>
-      {vue.etat ? (
-        <>
-          <Texte variante="titre" style={styles.phase}>
-            {definitionPhase(vue.etat.phase).libelle}
-          </Texte>
-          <Texte variante="petit">
-            Jour {vue.etat.jourDuCycle}
-            {vue.etat.estimations.fiable
-              ? ` · prochaines règles ${quand(vue.etat.prochainesReglesLe, maintenant)}`
-              : ''}
-          </Texte>
-        </>
-      ) : (
-        <Texte variante="corpsDoux" style={styles.phase}>
-          Rien de saisi pour l’instant.
-        </Texte>
-      )}
-      <View style={styles.action}>
-        <Bouton
-          libelle="Ouvrir"
-          ton="secondaire"
-          onPress={() => router.push('/cycle')}
-        />
-      </View>
-    </Carte>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Ouvrir mon cycle"
+      onPress={() => router.push('/cycle')}
+      style={({ pressed }) => pressed && styles.pressee}
+    >
+      <Carte compacte>
+        <View style={styles.rangee}>
+          {vue.etat ? <RoueCycle etat={vue.etat} taille={56} compacte /> : null}
+          <View style={styles.texte}>
+            <Texte variante="surtitre">Mon cycle</Texte>
+            <Texte variante="corps">
+              {vue.etat
+                ? `${definitionPhase(vue.etat.phase).libelle} · jour ${vue.etat.jourDuCycle}`
+                : 'Commencer mon carnet'}
+            </Texte>
+            {vue.etat ? (
+              <Texte variante="petit">
+                Prochaines règles estimées :{' '}
+                {quand(vue.etat.prochainesReglesLe, jourLocal())}
+              </Texte>
+            ) : null}
+          </View>
+          <Feather name="chevron-right" size={20} color={colors.texteDoux} />
+        </View>
+      </Carte>
+    </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  phase: { marginTop: espacements.xxs },
-  action: { marginTop: espacements.md },
-});
+const styles = stylesDynamiques((_theme: Theme) => ({
+  pressee: { opacity: 0.85 },
+  rangee: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
+  texte: { flex: 1, minWidth: 0, gap: espacements.xxs },
+}));

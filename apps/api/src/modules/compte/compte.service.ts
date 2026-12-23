@@ -52,7 +52,11 @@ export interface ExportDonnees {
   /** Présent seulement si le partage de position est actif des deux côtés. */
   presence?: readonly unknown[];
   /** Présent seulement pour la personne qui suit son cycle. */
-  cycle?: { regles: readonly unknown[]; symptomes: readonly unknown[] };
+  cycle?: {
+    regles: readonly unknown[];
+    symptomes: readonly unknown[];
+    journees: readonly unknown[];
+  };
   notifications: readonly unknown[];
 }
 
@@ -137,6 +141,7 @@ export function creerServiceCompte(
         donnees.cycle = {
           regles: await depot.cycle.regles(coupleId),
           symptomes: await depot.cycle.symptomes(coupleId),
+          journees: await depot.cycle.journees(coupleId),
         };
       }
 

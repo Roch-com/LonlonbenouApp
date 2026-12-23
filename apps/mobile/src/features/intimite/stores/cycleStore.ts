@@ -14,15 +14,25 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Intensite, NiveauCycle, TypeSymptome } from '@lonlonbenu/shared';
+import type {
+  Intensite,
+  JourneeCycle,
+  NiveauCycle,
+  TypeSymptome,
+} from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
+  arreterCycleServeur,
   declarerPorteuse,
+  definirDesirEnfantServeur,
   definirDureeServeur,
   definirNiveauServeur,
+  definirRappelsServeur,
   enregistrerReglesServeur,
   lireCycle,
+  modifierReglesServeur,
+  noterJourneeServeur,
   noterSymptomeServeur,
   retirerSymptomeServeur,
   supprimerReglesServeur,
@@ -60,6 +70,29 @@ interface EtatCycleStore {
     debutLe: string,
     finLe?: string,
   ) => Promise<boolean>;
+  modifierRegles: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    debutLe: string,
+    finLe?: string,
+  ) => Promise<boolean>;
+  definirDesirEnfant: (
+    coupleId: string,
+    moiId: string,
+    actif: boolean,
+  ) => Promise<boolean>;
+  definirRappels: (
+    coupleId: string,
+    moiId: string,
+    actif: boolean,
+  ) => Promise<boolean>;
+  noterJournee: (
+    coupleId: string,
+    moiId: string,
+    journee: JourneeCycle,
+  ) => Promise<boolean>;
+  arreter: (coupleId: string, moiId: string) => Promise<boolean>;
   supprimerRegles: (
     coupleId: string,
     moiId: string,
@@ -157,6 +190,23 @@ export const useCycle = create<EtatCycleStore>()(
           ecrire(coupleId, moiId, () =>
             enregistrerReglesServeur(coupleId, debutLe, finLe),
           ),
+
+        modifierRegles: (coupleId, moiId, id, debutLe, finLe) =>
+          ecrire(coupleId, moiId, () =>
+            modifierReglesServeur(coupleId, id, debutLe, finLe),
+          ),
+
+        definirDesirEnfant: (coupleId, moiId, actif) =>
+          ecrire(coupleId, moiId, () => definirDesirEnfantServeur(coupleId, actif)),
+
+        definirRappels: (coupleId, moiId, actif) =>
+          ecrire(coupleId, moiId, () => definirRappelsServeur(coupleId, actif)),
+
+        noterJournee: (coupleId, moiId, journee) =>
+          ecrire(coupleId, moiId, () => noterJourneeServeur(coupleId, journee)),
+
+        arreter: (coupleId, moiId) =>
+          ecrire(coupleId, moiId, () => arreterCycleServeur(coupleId)),
 
         supprimerRegles: (coupleId, moiId, id) =>
           ecrire(coupleId, moiId, () => supprimerReglesServeur(coupleId, id)),

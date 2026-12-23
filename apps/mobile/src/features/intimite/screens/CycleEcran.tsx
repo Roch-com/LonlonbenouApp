@@ -22,8 +22,6 @@ import { useCycle } from '../stores/cycleStore';
  * C'est le serveur qui décide de la forme de la réponse selon qui demande.
  * L'écran ne choisit pas ce qu'il montre : il rend ce qu'il a reçu.
  */
-/** Assez court pour que le partenaire suive, assez long pour la batterie. */
-
 export function CycleEcran() {
   const router = useRouter();
   const autre = useAutre();
@@ -139,7 +137,7 @@ export function CycleEcran() {
         }
         sousTitre={
           vue?.role === 'porteuse'
-            ? 'Ce que vous saisissez, et ce que vous choisissez d’en partager.'
+            ? 'Votre carnet. Vous seule décidez de ce qui en sort.'
             : raison === 'non_declare'
               ? 'Personne ne suit encore de cycle ici.'
               : 'Ce que vous en voyez dépend entièrement de son choix.'

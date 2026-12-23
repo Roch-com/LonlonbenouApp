@@ -14,6 +14,7 @@
  */
 
 import {
+  estLaPorteuse,
   estScelleMessage,
   marquerEchangee,
   parcoursParId,
@@ -98,8 +99,15 @@ export function creerServiceParcours(depot: Depot): ServiceParcours {
    * Rien qui vienne d’un contenu : tout est scellé, et le resterait même si
    * ce module en avait l’usage. On ne compte que ce que le couple pourrait
    * compter lui-même.
+   *
+   * Une exception, et elle dépend de qui lit : le mode « désir d’enfant » est
+   * un réglage de la seule personne concernée. Le motif affiché — « vous avez
+   * activé le mode désir d’enfant » — l’aurait révélé à l’autre.
    */
-  async function signaux(coupleId: string): Promise<SignauxParcours> {
+  async function signaux(
+    coupleId: string,
+    lecteurId: PartenaireId,
+  ): Promise<SignauxParcours> {
     const [axes, partageCycle, engages] = await Promise.all([
       depot.axes.parCouple(coupleId),
       depot.cycle.partage(coupleId),
@@ -114,7 +122,9 @@ export function creerServiceParcours(depot: Depot): ServiceParcours {
 
     return {
       axesOuverts,
-      desirEnfant: partageCycle?.desirEnfant ?? false,
+      desirEnfant:
+        estLaPorteuse(partageCycle, lecteurId) &&
+        (partageCycle?.desirEnfant ?? false),
       dejaEngages: engages.map((e) => e.parcoursId),
     };
   }
@@ -133,7 +143,9 @@ export function creerServiceParcours(depot: Depot): ServiceParcours {
         ),
       );
 
-      const recommandation = recommanderParcours(await signaux(coupleId));
+      const recommandation = recommanderParcours(
+        await signaux(coupleId, lecteurId),
+      );
       return {
         ok: true,
         vues,

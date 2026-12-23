@@ -28,6 +28,8 @@ import {
   type FactureScellee,
   type NiveauImportance,
   type ParcoursEngage,
+  journeeVide,
+  type JourneeCycle,
   type PartageCycle,
   type Projet,
   type Partenaire,
@@ -1903,9 +1905,10 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           niveau: string;
           duree_declaree: number | null;
           desir_enfant: boolean;
+          rappels: boolean;
           maj_le: Date;
         }>(
-          `SELECT porteuse_id, niveau, duree_declaree, desir_enfant, maj_le
+          `SELECT porteuse_id, niveau, duree_declaree, desir_enfant, rappels, maj_le
              FROM cycle_partage WHERE couple_id = $1`,
           [coupleId],
         );
@@ -1916,6 +1919,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
               niveau: ligne.niveau as PartageCycle['niveau'],
               dureeDeclaree: ligne.duree_declaree ?? undefined,
               desirEnfant: ligne.desir_enfant,
+              rappels: ligne.rappels,
               majLe: isoRequis(ligne.maj_le),
             }
           : undefined;
@@ -1924,13 +1928,14 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       async definirPartage(coupleId, partage) {
         await pool.query(
           `INSERT INTO cycle_partage
-                  (couple_id, porteuse_id, niveau, duree_declaree, desir_enfant, maj_le)
-                VALUES ($1, $2, $3, $4, $5, $6)
+                  (couple_id, porteuse_id, niveau, duree_declaree, desir_enfant, rappels, maj_le)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
            ON CONFLICT (couple_id) DO UPDATE
                   SET porteuse_id = EXCLUDED.porteuse_id,
                       niveau = EXCLUDED.niveau,
                       duree_declaree = EXCLUDED.duree_declaree,
                       desir_enfant = EXCLUDED.desir_enfant,
+                      rappels = EXCLUDED.rappels,
                       maj_le = EXCLUDED.maj_le`,
           [
             coupleId,
@@ -1938,6 +1943,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             partage.niveau,
             partage.dureeDeclaree ?? null,
             partage.desirEnfant ?? false,
+            partage.rappels ?? false,
             partage.majLe,
           ],
         );
@@ -2030,7 +2036,60 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         );
       },
 
+      async journees(coupleId) {
+        const { rows } = await pool.query<{
+          date_jour: string;
+          energie: number | null;
+          humeur: string | null;
+          flux: number | null;
+          test_ovulation: string | null;
+        }>(
+          `SELECT date_jour::text AS date_jour, energie, humeur, flux, test_ovulation
+             FROM cycle_journees WHERE couple_id = $1 ORDER BY date_jour DESC`,
+          [coupleId],
+        );
+        return rows.map((r) => ({
+          date: r.date_jour,
+          energie: (r.energie ?? undefined) as JourneeCycle['energie'],
+          humeur: (r.humeur ?? undefined) as JourneeCycle['humeur'],
+          flux: (r.flux ?? undefined) as JourneeCycle['flux'],
+          testOvulation: (r.test_ovulation ??
+            undefined) as JourneeCycle['testOvulation'],
+        }));
+      },
+
+      async noterJournee(coupleId, journee) {
+        if (journeeVide(journee)) {
+          await pool.query(
+            'DELETE FROM cycle_journees WHERE couple_id = $1 AND date_jour = $2::date',
+            [coupleId, journee.date],
+          );
+          return;
+        }
+        await pool.query(
+          `INSERT INTO cycle_journees
+                  (couple_id, date_jour, energie, humeur, flux, test_ovulation)
+                VALUES ($1, $2::date, $3, $4, $5, $6)
+           ON CONFLICT (couple_id, date_jour) DO UPDATE
+                  SET energie = EXCLUDED.energie,
+                      humeur = EXCLUDED.humeur,
+                      flux = EXCLUDED.flux,
+                      test_ovulation = EXCLUDED.test_ovulation`,
+          [
+            coupleId,
+            journee.date,
+            journee.energie ?? null,
+            journee.humeur ?? null,
+            journee.flux ?? null,
+            journee.testOvulation ?? null,
+          ],
+        );
+      },
+
       async effacerPourCouple(coupleId) {
+        await pool.query('DELETE FROM cycle_journees WHERE couple_id = $1', [
+          coupleId,
+        ]);
         await pool.query('DELETE FROM cycle_symptomes WHERE couple_id = $1', [
           coupleId,
         ]);

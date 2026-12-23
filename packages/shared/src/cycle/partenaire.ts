@@ -7,17 +7,22 @@
  * détermine la forme même de l'objet rendu. Un niveau `discret` ne renvoie
  * aucun champ de phase : il n'y a rien à oublier de masquer.
  *
- * Trois choses ne sortent jamais d'ici en P0, quel que soit le niveau :
- * les symptômes, les notes personnelles et les dates. Le niveau `complet`
- * (niveau 3) est déclaré mais pas ouvert ; tant qu'il ne l'est pas, il est
- * traité comme le niveau 2. Sous-partager est une erreur réparable, l'inverse
- * ne l'est pas.
+ * Ne sortent jamais d'ici, quel que soit le niveau : les symptômes, les notes
+ * personnelles, les dates, le flux, les tests et le mode désir d'enfant.
+ *
+ * Le niveau `complet` ajoute au niveau 2 **deux champs et deux seulement** :
+ * l'énergie et l'humeur que la personne concernée a notées pour le jour même.
+ * Ils sont recopiés un par un, jamais par étalement de l'objet : un champ
+ * ajouté demain à `JourneeCycle` ne partira pas tout seul chez le partenaire.
  */
 
 import {
   definitionPhase,
+  ENERGIES,
+  HUMEURS_CYCLE,
   RAPPEL_AU_PARTENAIRE,
   type CodePhase,
+  type JourneeCycle,
   type NiveauCycle,
 } from '../types/cycle';
 import type { EtatCycle } from './calcul';
@@ -61,7 +66,28 @@ export type VuePartenaire =
       lecture: string;
       attentions: readonly string[];
       rappel: string;
+    }
+  | {
+      niveau: 'complet';
+      partage: true;
+      phase: CodePhase;
+      libellePhase: string;
+      lecture: string;
+      attentions: readonly string[];
+      /** Ce qu'elle a noté pour aujourd'hui. Absent si elle n'a rien noté. */
+      ressenti?: { energie?: string; humeur?: string };
+      rappel: string;
     };
+
+/** Les deux seuls champs d'une journée que le partenaire puisse recevoir. */
+function ressentiPartage(
+  journee: JourneeCycle | undefined,
+): { energie?: string; humeur?: string } | undefined {
+  const energie = ENERGIES.find((e) => e.valeur === journee?.energie)?.libelle;
+  const humeur = HUMEURS_CYCLE.find((h) => h.code === journee?.humeur)?.libelle;
+  if (!energie && !humeur) return undefined;
+  return { ...(energie ? { energie } : {}), ...(humeur ? { humeur } : {}) };
+}
 
 const LECTURE_DISCRETE_ATTENTIONNEE =
   'Ces jours-ci méritent sans doute un peu plus d’attention que d’habitude.';
@@ -75,6 +101,8 @@ export function vuePartenaire(
   niveau: NiveauCycle,
   /** Faux quand personne n’a encore été déclaré comme suivant son cycle. */
   declare = true,
+  /** Journée notée **aujourd'hui**. Ignorée en dessous du niveau 3. */
+  journee?: JourneeCycle,
 ): VuePartenaire {
   if (!declare) return { niveau: 'aucun', partage: false, raison: 'non_declare' };
   if (niveau === 'aucun') {
@@ -96,15 +124,19 @@ export function vuePartenaire(
     };
   }
 
-  // `phases`, et `complet` tant que le niveau 3 n'est pas ouvert.
   const definition = definitionPhase(etat.phase);
-  return {
-    niveau: 'phases',
-    partage: true,
+  const commun = {
+    partage: true as const,
     phase: etat.phase,
     libellePhase: definition.libelle,
     lecture: definition.lecturePartenaire,
     attentions: definition.attentions,
     rappel: RAPPEL_AU_PARTENAIRE,
   };
+
+  if (niveau === 'complet') {
+    const ressenti = ressentiPartage(journee);
+    return { niveau: 'complet', ...commun, ...(ressenti ? { ressenti } : {}) };
+  }
+  return { niveau: 'phases', ...commun };
 }

@@ -23,6 +23,8 @@ export * from './types/confidences';
 export * from './types/cycle';
 export * from './cycle/calcul';
 export * from './cycle/partenaire';
+export * from './cycle/carnet';
+export * from './cycle/rappelsPrives';
 export * from './types/calendrier';
 export * from './types/projets';
 export * from './types/initiatives';

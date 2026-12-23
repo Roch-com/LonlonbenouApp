@@ -14,7 +14,7 @@
  * d'ailleurs. Le planificateur ne s'accorde aucun privilège.
  */
 
-import { rappelsDus } from '@lonlonbenu/shared';
+import { etatDuCycle, rappelsDus, rappelsPrivesDuCycle } from '@lonlonbenu/shared';
 import type { Depot } from '../../domaine/depot.ts';
 import type { Expediteur } from '../notifications/expedition.ts';
 
@@ -35,6 +35,26 @@ export async function executerLesRappels(
 ): Promise<RapportRappels> {
   const couples = await depot.couples.actifs();
   let emis = 0;
+
+  /**
+   * Rappels privés du cycle : un seul destinataire, la personne concernée. Le
+   * carnet n'est lu que si elle les a demandés.
+   */
+  const rappelsDuCycle = async (coupleId: string, dejaEmis: readonly string[]) => {
+    const partage = await depot.cycle.partage(coupleId);
+    if (!partage?.rappels) return [];
+    const [regles, journees] = await Promise.all([
+      depot.cycle.regles(coupleId),
+      depot.cycle.journees(coupleId),
+    ]);
+    const instant = maintenant.toISOString();
+    return rappelsPrivesDuCycle(
+      partage,
+      etatDuCycle(regles, instant, partage.dureeDeclaree, journees),
+      regles,
+      instant,
+    ).filter((r) => !dejaEmis.includes(r.cle));
+  };
 
   for (const enregistrement of couples) {
     const [evenements, projets, initiatives, dejaEmis, reglages, factures] =
@@ -61,26 +81,34 @@ export async function executerLesRappels(
       dejaEmis,
       maintenant.toISOString(),
     );
-    if (rappels.length === 0) continue;
+    const prives = await rappelsDuCycle(enregistrement.id, dejaEmis);
+    if (rappels.length === 0 && prives.length === 0) continue;
 
-    // Un rappel s'adresse toujours aux deux : c'est `rappelsDus` qui le décide,
-    // et le planificateur se contente de le respecter.
+    // Un rappel commun s'adresse toujours aux deux : c'est `rappelsDus` qui le
+    // décide, et le planificateur se contente de le respecter.
     await expediteur.publier(
-      rappels.flatMap((rappel) =>
-        rappel.destinataires.map((destinataireId) => ({
+      [
+        ...rappels.flatMap((rappel) =>
+          rappel.destinataires.map((destinataireId) => ({
+            destinataireId,
+            categorie: 'rappel' as const,
+            texte: rappel.texte,
+          })),
+        ),
+        ...prives.map(({ destinataireId, texte }) => ({
           destinataireId,
           categorie: 'rappel' as const,
-          texte: rappel.texte,
+          texte,
         })),
-      ),
+      ],
       maintenant,
     );
 
     await depot.viePratique.noterRappelsEmis(
       enregistrement.id,
-      rappels.map((r) => r.cle),
+      [...rappels, ...prives].map((r) => r.cle),
     );
-    emis += rappels.length;
+    emis += rappels.length + prives.length;
   }
 
   return { couplesBalayes: couples.length, rappelsEmis: emis };

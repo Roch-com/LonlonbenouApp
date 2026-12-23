@@ -82,6 +82,17 @@ export const colors = {
 
   /** Réservé au SOS. Jamais utilisé pour du décoratif. */
   urgence: '#C0392B',
+
+  /**
+   * Phases du cycle. Toutes tirées des deux teintes de la marque : une phase se
+   * reconnaît, elle ne s'annonce pas. L'or n'y figure que pour l'ovulation, un
+   * moment rare du cycle.
+   */
+  phaseMenstruelle: palette.rose,
+  phaseFolliculaire: palette.bleuClair,
+  phaseOvulatoire: palette.orClair,
+  phaseLuteale: '#4F7DB8',
+  phaseSpm: '#D79AA7',
 } as const;
 
 export const typography = {
@@ -295,6 +306,12 @@ export const colorsSombre = {
 
   /** Réservé au SOS. Éclairci pour rester lisible sur fond sombre. */
   urgence: '#F0665A',
+
+  phaseMenstruelle: paletteSombre.rose,
+  phaseFolliculaire: '#A9CBF0',
+  phaseOvulatoire: paletteSombre.or,
+  phaseLuteale: '#5B8FCC',
+  phaseSpm: '#9E5C69',
 } as const;
 
 /** Dégradés du mode sombre. */

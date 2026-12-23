@@ -19,6 +19,8 @@ import {
   type Projet,
   type FactureScellee,
   type ParcoursEngage,
+  journeeVide,
+  type JourneeCycle,
   type PartageCycle,
   type ReponsesLangages,
   type PartenaireId,
@@ -53,6 +55,7 @@ export function creerDepotMemoire(): Depot {
   const partagesCycle = new Map<string, PartageCycle>();
   const regles = new Map<string, Regles[]>();
   const symptomes = new Map<string, Symptome[]>();
+  const journeesCycle = new Map<string, JourneeCycle[]>();
   const confidences = new Map<string, Confidence[]>();
   const evenements = new Map<string, Evenement[]>();
   const projets = new Map<string, Projet[]>();
@@ -633,10 +636,25 @@ export function creerDepotMemoire(): Depot {
           (symptomes.get(coupleId) ?? []).filter((s) => s.id !== id),
         );
       },
+      async journees(coupleId) {
+        return copie(
+          (journeesCycle.get(coupleId) ?? []).sort((a, b) =>
+            b.date.localeCompare(a.date),
+          ),
+        );
+      },
+      async noterJournee(coupleId, journee) {
+        const liste = (journeesCycle.get(coupleId) ?? []).filter(
+          (j) => j.date !== journee.date,
+        );
+        if (!journeeVide(journee)) liste.push(copie(journee));
+        journeesCycle.set(coupleId, liste);
+      },
       async effacerPourCouple(coupleId) {
         partagesCycle.delete(coupleId);
         regles.delete(coupleId);
         symptomes.delete(coupleId);
+        journeesCycle.delete(coupleId);
       },
     },
 

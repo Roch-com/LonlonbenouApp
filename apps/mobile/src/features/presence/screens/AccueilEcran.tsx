@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { NOTES_SUGGEREES } from '@lonlonbenu/shared';
 import { Bouton, Carte, EnTete, Puce, Texte } from '@/components/ui';
@@ -41,12 +41,16 @@ export function AccueilEcran() {
 
       <CarteCycle />
 
-      <Carte>
+      <Carte compacte>
         <Texte variante="surtitre">Une note douce</Texte>
-        <Texte variante="corpsDoux" style={styles.intro}>
+        <Texte variante="petit" style={styles.intro}>
           Un mot en un geste, sans ouvrir la conversation.
         </Texte>
-        <View style={styles.puces}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.puces}
+        >
           {NOTES_SUGGEREES.map((note) => (
             <Puce
               key={note}
@@ -58,7 +62,7 @@ export function AccueilEcran() {
               }
             />
           ))}
-        </View>
+        </ScrollView>
       </Carte>
 
       <Bouton
@@ -83,8 +87,6 @@ function salutation(maintenant: Date = new Date()): string {
 }
 
 const styles = StyleSheet.create({
-  intro: { marginBottom: espacements.md },
-  // Pleine largeur plutôt qu'ajustées au contenu : ce sont des phrases
-  // entières, et une colonne de pastilles de longueurs inégales fait désordre.
-  puces: { gap: espacements.xs, alignSelf: 'stretch' },
+  intro: { marginBottom: espacements.sm },
+  puces: { gap: espacements.xs, paddingRight: espacements.md },
 });

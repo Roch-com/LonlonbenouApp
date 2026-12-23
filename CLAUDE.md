@@ -236,6 +236,15 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
       JavaScript atterrirait sur un binaire qui ne l'embarque pas. Il faut un
       nouveau build, pas un `eas update`.
 
+- [x] Carnet du cycle (§8.13) — roue, calendrier, historique, fenêtre fertile,
+      tests d'ovulation, rappels privés et niveau 3 (« phase + énergie et
+      humeur du jour »). Trois règles à ne pas défaire :
+      les cycles irréguliers se disent en **fourchette**, jamais en date seule ;
+      le désir d'enfant et les rappels ne se lisent que chez la personne
+      concernée, **y compris à travers les autres modules** (le parcours guidé
+      l'annonçait au partenaire) ; et une clé de rappel ne porte pas de date,
+      car elle survit à l'effacement du carnet.
+
 ### Ce qui reste, et pourquoi
 
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le

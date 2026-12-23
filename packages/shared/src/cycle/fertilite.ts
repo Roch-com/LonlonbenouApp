@@ -48,16 +48,46 @@ export interface FenetreFertile {
   fin: string;
   /** Jour d'ovulation estimé, au milieu de la fenêtre. */
   ovulation: string;
+  /** Vrai quand des cycles irréguliers ont obligé à l'élargir. */
+  elargie?: boolean;
 }
 
 /** Fenêtre estimée pour un cycle commencé à `debutRegles`. */
 export function fenetreFertile(
   debutRegles: string,
   estimations: Estimations,
+  /** Ovulation située par un test : elle remplace l'estimation. */
+  ovulationConnue?: string,
 ): FenetreFertile {
+  if (ovulationConnue) {
+    return {
+      debut: ajouterJours(ovulationConnue, -JOURS_AVANT),
+      fin: ajouterJours(ovulationConnue, JOURS_APRES),
+      ovulation: ovulationConnue,
+    };
+  }
+
   // `jourOvulation` compte à partir de 1 : le premier jour des règles est le
   // jour 1, donc le décalage est d'un jour de moins.
   const ovulation = ajouterJours(debutRegles, jourOvulation(estimations) - 1);
+
+  // Cycles irréguliers : l'ovulation du plus court et celle du plus long sont
+  // toutes deux plausibles, la fenêtre doit donc couvrir les deux.
+  if (estimations.irregulier) {
+    const decalage = (duree: number) =>
+      jourOvulation({ ...estimations, ovulationAu: undefined, dureeCycle: duree }) -
+      1;
+    return {
+      debut: ajouterJours(
+        debutRegles,
+        Math.max(0, decalage(estimations.dureeMin) - JOURS_AVANT),
+      ),
+      fin: ajouterJours(debutRegles, decalage(estimations.dureeMax) + JOURS_APRES),
+      ovulation,
+      elargie: true,
+    };
+  }
+
   return {
     debut: ajouterJours(ovulation, -JOURS_AVANT),
     fin: ajouterJours(ovulation, JOURS_APRES),
@@ -91,8 +121,9 @@ export function lectureFertilite(
   debutRegles: string,
   estimations: Estimations,
   maintenant: string = new Date().toISOString(),
+  ovulationConnue?: string,
 ): LectureFertilite {
-  const fenetre = fenetreFertile(debutRegles, estimations);
+  const fenetre = fenetreFertile(debutRegles, estimations, ovulationConnue);
   const jour = maintenant.slice(0, 10);
 
   const joursAvantDebut = joursEntre(jour, fenetre.debut);

@@ -16,14 +16,23 @@
 
 import { randomUUID } from 'node:crypto';
 import {
+  ajouterJours,
   definirNiveauCycle,
+  DUREE_REGLES_MAX,
   DUREE_CYCLE_MAX,
   DUREE_CYCLE_MIN,
   estLaPorteuse,
+  ENERGIES,
   etatDuCycle,
+  FLUX,
+  HUMEURS_CYCLE,
+  joursEntre,
+  LONGUEUR_NOTE_SYMPTOME,
   niveauxDisponibles,
+  SYMPTOMES,
   vuePartenaire,
   type Intensite,
+  type JourneeCycle,
   type NiveauCycle,
   type PartageCycle,
   type PartenaireId,
@@ -42,6 +51,9 @@ export type RefusCycle =
   | 'pas_la_porteuse'
   | 'niveau_indisponible'
   | 'donnees_invalides'
+  | 'date_future'
+  | 'regles_trop_longues'
+  | 'regles_en_double'
   | 'introuvable';
 
 /** Ce que la personne concernée voit : son cycle, entier. */
@@ -52,8 +64,11 @@ export interface VuePorteuse {
   dureeDeclaree?: number;
   /** Mode « désir d'enfant ». Jamais rendu au partenaire. */
   desirEnfant?: boolean;
+  /** Rappels privés. Jamais rendu au partenaire. */
+  rappels?: boolean;
   regles: Regles[];
   symptomes: Symptome[];
+  journees: JourneeCycle[];
   etat?: ReturnType<typeof etatDuCycle>;
 }
 
@@ -74,6 +89,8 @@ export interface ServiceCycle {
   lire(
     coupleId: string,
     lecteurId: PartenaireId,
+    /** Jour civil du téléphone, à un jour près de celui du serveur. */
+    jour?: string,
   ): Promise<{ ok: boolean; motif?: RefusCycle; vue?: VueCycle }>;
   definirNiveau(
     coupleId: string,
@@ -86,6 +103,17 @@ export interface ServiceCycle {
     auteurId: PartenaireId,
     actif: boolean,
   ): Promise<{ ok: boolean; motif?: RefusCycle; partage?: PartageCycle }>;
+  /** Rappels privés. Réservé à la personne concernée. */
+  definirRappels(
+    coupleId: string,
+    auteurId: PartenaireId,
+    actif: boolean,
+  ): Promise<{ ok: boolean; motif?: RefusCycle; partage?: PartageCycle }>;
+  /** Arrête le suivi et efface tout ce qui a été saisi. */
+  arreter(
+    coupleId: string,
+    auteurId: PartenaireId,
+  ): Promise<{ ok: boolean; motif?: RefusCycle }>;
   /** Durée annoncée, ou `undefined` pour revenir au calcul observé. */
   definirDuree(
     coupleId: string,
@@ -98,10 +126,23 @@ export interface ServiceCycle {
     debutLe: string,
     finLe?: string,
   ): Promise<{ ok: boolean; motif?: RefusCycle }>;
+  /** Corrige une entrée. Une fin absente retire la fin saisie. */
+  modifierRegles(
+    coupleId: string,
+    auteurId: PartenaireId,
+    id: string,
+    debutLe: string,
+    finLe?: string,
+  ): Promise<{ ok: boolean; motif?: RefusCycle }>;
   supprimerRegles(
     coupleId: string,
     auteurId: PartenaireId,
     id: string,
+  ): Promise<{ ok: boolean; motif?: RefusCycle }>;
+  noterJournee(
+    coupleId: string,
+    auteurId: PartenaireId,
+    journee: JourneeCycle,
   ): Promise<{ ok: boolean; motif?: RefusCycle }>;
   noterSymptome(
     coupleId: string,
@@ -119,6 +160,57 @@ export interface ServiceCycle {
 }
 
 const FORMAT_JOUR = /^\d{4}-\d{2}-\d{2}$/;
+
+const jourDuServeur = () => new Date().toISOString().slice(0, 10);
+
+/** Un jour qui existe : « 2026-02-31 » a la bonne forme et n'en est pas un. */
+function jourReel(jour: unknown): jour is string {
+  return (
+    typeof jour === 'string' &&
+    FORMAT_JOUR.test(jour) &&
+    !jour.startsWith('0000') &&
+    ajouterJours(jour, 0) === jour
+  );
+}
+
+/**
+ * Refus éventuel d'une date saisie. Un jour d'avance est toléré : il fait déjà
+ * demain à l'est du serveur, et refuser la date du jour de quelqu'un serait
+ * incompréhensible.
+ */
+function refusDeDate(jour: unknown): RefusCycle | undefined {
+  if (!jourReel(jour)) return 'donnees_invalides';
+  if (joursEntre(jourDuServeur(), jour) > 1) return 'date_future';
+  return undefined;
+}
+
+/** Contrôle commun à la saisie et à la correction d'une période. */
+function refusDePeriode(
+  existantes: readonly Regles[],
+  debutLe: string,
+  finLe: string | undefined,
+): RefusCycle | undefined {
+  const refus = refusDeDate(debutLe) ?? (finLe ? refusDeDate(finLe) : undefined);
+  if (refus) return refus;
+
+  const fin = finLe ?? debutLe;
+  if (fin < debutLe) return 'donnees_invalides';
+  if (joursEntre(debutLe, fin) + 1 > DUREE_REGLES_MAX) return 'regles_trop_longues';
+
+  // Deux périodes qui se recouvrent fausseraient tous les intervalles.
+  const chevauche = existantes.some(
+    (r) => debutLe <= (r.finLe ?? r.debutLe) && r.debutLe <= fin,
+  );
+  return chevauche ? 'regles_en_double' : undefined;
+}
+
+/** Le jour civil du téléphone, s'il est plausible ; sinon celui du serveur. */
+function jourDeLecture(jour: string | undefined): string {
+  const serveur = jourDuServeur();
+  return jourReel(jour) && Math.abs(joursEntre(serveur, jour)) <= 1
+    ? jour
+    : serveur;
+}
 
 async function autoriser(
   depot: Depot,
@@ -159,6 +251,9 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       if (!acces.couple.couple.partenaires.some((p) => p.id === porteuseId)) {
         return { ok: false, motif: 'non_membre' };
       }
+      // On ne se déclare que soi-même. Désigner l'autre déciderait à sa place,
+      // et lui passer un carnet déjà rempli le lui donnerait à lire en entier.
+      if (porteuseId !== auteurId) return { ok: false, motif: 'pas_la_porteuse' };
 
       const existant = await depot.cycle.partage(coupleId);
       // Une fois déclarée, seule la personne concernée peut changer ce réglage :
@@ -166,17 +261,19 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       if (existant && !estLaPorteuse(existant, auteurId)) {
         return { ok: false, motif: 'pas_la_porteuse' };
       }
+      // Se redéclarer ne change rien : ni la durée, ni les modes choisis.
+      if (existant) return { ok: true, partage: existant };
 
       const partage: PartageCycle = {
         porteuseId,
-        niveau: existant?.niveau ?? 'aucun',
+        niveau: 'aucun',
         majLe: new Date().toISOString(),
       };
       await depot.cycle.definirPartage(coupleId, partage);
       return { ok: true, partage };
     },
 
-    async lire(coupleId, lecteurId) {
+    async lire(coupleId, lecteurId, jour) {
       const acces = await autoriser(depot, coupleId, lecteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
@@ -195,7 +292,12 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
         };
       }
 
-      const regles = await depot.cycle.regles(coupleId);
+      const [regles, journees] = await Promise.all([
+        depot.cycle.regles(coupleId),
+        depot.cycle.journees(coupleId),
+      ]);
+      const aujourdhui = jourDeLecture(jour);
+      const etat = etatDuCycle(regles, aujourdhui, partage.dureeDeclaree, journees);
 
       if (estLaPorteuse(partage, lecteurId)) {
         return {
@@ -205,9 +307,11 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
             niveau: partage.niveau,
             dureeDeclaree: partage.dureeDeclaree,
             desirEnfant: partage.desirEnfant,
+            rappels: partage.rappels,
             regles,
             symptomes: await depot.cycle.symptomes(coupleId),
-            etat: etatDuCycle(regles, undefined, partage.dureeDeclaree),
+            journees,
+            etat,
           },
         };
       }
@@ -219,8 +323,10 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
         vue: {
           role: 'partenaire',
           vue: vuePartenaire(
-            etatDuCycle(regles, undefined, partage.dureeDeclaree),
+            etat,
             partage.niveau,
+            true,
+            journees.find((j) => j.date === aujourdhui),
           ),
         },
       };
@@ -257,6 +363,28 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       return { ok: true, partage };
     },
 
+    async definirRappels(coupleId, auteurId, actif) {
+      const acces = await autoriserEcriture(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const partage: PartageCycle = {
+        ...acces.partage,
+        rappels: actif,
+        majLe: new Date().toISOString(),
+      };
+      await depot.cycle.definirPartage(coupleId, partage);
+      return { ok: true, partage };
+    },
+
+    async arreter(coupleId, auteurId) {
+      const acces = await autoriserEcriture(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      // Aucune notification à l'autre : s'arrêter est un droit, pas un message.
+      await depot.cycle.effacerPourCouple(coupleId);
+      return { ok: true };
+    },
+
     async definirDuree(coupleId, auteurId, duree) {
       // Même garde que le niveau : la durée décrit le corps de la personne
       // concernée, l'autre n'a rien à y écrire.
@@ -285,17 +413,79 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       const acces = await autoriserEcriture(depot, coupleId, auteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
-      if (!FORMAT_JOUR.test(debutLe))
-        return { ok: false, motif: 'donnees_invalides' };
-      if (finLe !== undefined && (!FORMAT_JOUR.test(finLe) || finLe < debutLe)) {
-        return { ok: false, motif: 'donnees_invalides' };
-      }
+      const regles = await depot.cycle.regles(coupleId);
+      const existante = regles.find((r) => r.debutLe === debutLe);
+      // Ressaisir le même premier jour complète l'entrée, sans effacer une fin
+      // déjà notée.
+      const fin = finLe ?? existante?.finLe;
+      const refus = refusDePeriode(
+        regles.filter((r) => r !== existante),
+        debutLe,
+        fin,
+      );
+      if (refus) return { ok: false, motif: refus };
 
       await depot.cycle.ajouterRegles(coupleId, {
-        id: randomUUID(),
+        id: existante?.id ?? randomUUID(),
+        debutLe,
+        finLe: fin,
+        saisiLe: existante?.saisiLe ?? new Date().toISOString(),
+      });
+      return { ok: true };
+    },
+
+    async modifierRegles(coupleId, auteurId, id, debutLe, finLe) {
+      const acces = await autoriserEcriture(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const regles = await depot.cycle.regles(coupleId);
+      const existante = regles.find((r) => r.id === id);
+      if (!existante) return { ok: false, motif: 'introuvable' };
+
+      const refus = refusDePeriode(
+        regles.filter((r) => r.id !== id),
         debutLe,
         finLe,
-        saisiLe: new Date().toISOString(),
+      );
+      if (refus) return { ok: false, motif: refus };
+
+      // Le premier jour est la clé d'une entrée. S'il change, on écrit la
+      // nouvelle avant de retirer l'ancienne : une coupure entre les deux
+      // laisse un doublon visible, jamais une date perdue.
+      const deplacee = debutLe !== existante.debutLe;
+      await depot.cycle.ajouterRegles(coupleId, {
+        id: deplacee ? randomUUID() : id,
+        debutLe,
+        finLe,
+        saisiLe: existante.saisiLe,
+      });
+      if (deplacee) await depot.cycle.supprimerRegles(coupleId, id);
+      return { ok: true };
+    },
+
+    async noterJournee(coupleId, auteurId, journee) {
+      const acces = await autoriserEcriture(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const refus = refusDeDate(journee.date);
+      if (refus) return { ok: false, motif: refus };
+
+      const { date, energie, humeur, flux, testOvulation } = journee;
+      const valide =
+        (energie === undefined || ENERGIES.some((e) => e.valeur === energie)) &&
+        (humeur === undefined || HUMEURS_CYCLE.some((h) => h.code === humeur)) &&
+        (flux === undefined || FLUX.some((f) => f.valeur === flux)) &&
+        (testOvulation === undefined ||
+          testOvulation === 'negatif' ||
+          testOvulation === 'positif');
+      if (!valide) return { ok: false, motif: 'donnees_invalides' };
+
+      await depot.cycle.noterJournee(coupleId, {
+        date,
+        energie,
+        humeur,
+        flux,
+        testOvulation,
       });
       return { ok: true };
     },
@@ -312,7 +502,14 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       const acces = await autoriserEcriture(depot, coupleId, auteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
-      if (!FORMAT_JOUR.test(date) || ![1, 2, 3].includes(intensite)) {
+      const refus = refusDeDate(date);
+      if (refus) return { ok: false, motif: refus };
+      if (
+        ![1, 2, 3].includes(intensite) ||
+        !SYMPTOMES.some((s) => s.code === type) ||
+        (note !== undefined &&
+          (typeof note !== 'string' || note.length > LONGUEUR_NOTE_SYMPTOME))
+      ) {
         return { ok: false, motif: 'donnees_invalides' };
       }
 

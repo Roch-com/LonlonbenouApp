@@ -8,6 +8,7 @@
 import type {
   EtatCycle,
   Intensite,
+  JourneeCycle,
   NiveauCycle,
   Regles,
   Symptome,
@@ -15,14 +16,19 @@ import type {
   VuePartenaire,
 } from '@lonlonbenu/shared';
 import { appeler } from '@/lib/api/client';
+import { jourLocal } from '@/lib/temps';
 
 export interface VuePorteuse {
   role: 'porteuse';
   niveau: NiveauCycle;
   /** Durée annoncée par la personne concernée, si elle en a fixé une. */
   dureeDeclaree?: number;
+  desirEnfant?: boolean;
+  rappels?: boolean;
   regles: Regles[];
   symptomes: Symptome[];
+  /** Absent d'un cache écrit par une version antérieure. */
+  journees?: JourneeCycle[];
   etat?: EtatCycle;
 }
 
@@ -34,7 +40,54 @@ export interface VueAutre {
 export type VueCycleServeur = VuePorteuse | VueAutre;
 
 export function lireCycle(coupleId: string): Promise<VueCycleServeur> {
-  return appeler<VueCycleServeur>(`/couples/${coupleId}/cycle`);
+  return appeler<VueCycleServeur>(`/couples/${coupleId}/cycle?jour=${jourLocal()}`);
+}
+
+export function definirDesirEnfantServeur(
+  coupleId: string,
+  actif: boolean,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/cycle/desir-enfant`, {
+    methode: 'PUT',
+    corps: { actif },
+  });
+}
+
+export function definirRappelsServeur(
+  coupleId: string,
+  actif: boolean,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/cycle/rappels`, {
+    methode: 'PUT',
+    corps: { actif },
+  });
+}
+
+/** Efface tout le carnet. Irréversible. */
+export function arreterCycleServeur(coupleId: string): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/cycle`, { methode: 'DELETE' });
+}
+
+export function noterJourneeServeur(
+  coupleId: string,
+  { date, ...journee }: JourneeCycle,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/cycle/journees/${date}`, {
+    methode: 'PUT',
+    corps: journee,
+  });
+}
+
+export function modifierReglesServeur(
+  coupleId: string,
+  id: string,
+  debutLe: string,
+  finLe?: string,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/cycle/regles/${id}`, {
+    methode: 'PUT',
+    corps: { debutLe, finLe: finLe ?? null },
+  });
 }
 
 export function declarerPorteuse(

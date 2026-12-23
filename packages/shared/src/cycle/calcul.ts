@@ -13,16 +13,34 @@
  */
 
 import { ajouterJours, joursEntre } from '../temps/jours';
-import type { CodePhase, Regles } from '../types/cycle';
+import type { CodePhase, JourneeCycle, Regles } from '../types/cycle';
 
 export const DUREE_CYCLE_DEFAUT = 28;
 export const DUREE_REGLES_DEFAUT = 5;
 
-/** Bornes physiologiques usuelles, pour qu'une saisie aberrante ne fausse pas tout. */
-export const DUREE_CYCLE_MIN = 21;
-export const DUREE_CYCLE_MAX = 40;
-const DUREE_REGLES_MIN = 2;
-const DUREE_REGLES_MAX = 10;
+/**
+ * Bornes acceptées. Volontairement plus larges que le « 21 à 35 jours » des
+ * manuels : s'y tenir effaçait en silence les cycles irréguliers — ceux pour
+ * qui ce module est le plus utile — et leur annonçait 28 jours à la place.
+ */
+export const DUREE_CYCLE_MIN = 18;
+export const DUREE_CYCLE_MAX = 60;
+const DUREE_REGLES_MIN = 1;
+export const DUREE_REGLES_MAX = 15;
+
+/**
+ * Au-delà de cette longueur, un intervalle est comparé aux autres : deux fois
+ * la durée habituelle ressemble à des règles qu'on a oublié de saisir, pas à
+ * un cycle.
+ */
+const DUREE_A_VERIFIER = 40;
+const FACTEUR_OUBLI = 1.75;
+
+/** Écart entre cycles à partir duquel une date unique n'a plus de sens. */
+const ECART_IRREGULIER = 8;
+
+/** Marge affichée tant qu'il n'y a pas deux cycles à comparer. */
+const MARGE_SANS_HISTORIQUE = 3;
 
 /** Durée supposée de la phase lutéale, la plus stable d'un cycle à l'autre. */
 const PHASE_LUTEALE_JOURS = 14;
@@ -39,6 +57,33 @@ export interface Estimations {
   fiable: boolean;
   /** Vrai quand `dureeCycle` vient de la personne et non des observations. */
   dureeAnnoncee: boolean;
+  /** Cycle le plus court et le plus long attendus. Encadrent `dureeCycle`. */
+  dureeMin: number;
+  dureeMax: number;
+  /** Vrai quand les cycles observés varient trop pour annoncer un seul jour. */
+  irregulier: boolean;
+  /** Jour du cycle en cours où un test situe l'ovulation. Ne vaut que pour lui. */
+  ovulationAu?: number;
+}
+
+function mediane(valeurs: readonly number[]): number {
+  const triees = [...valeurs].sort((a, b) => a - b);
+  const milieu = Math.floor(triees.length / 2);
+  return triees.length % 2
+    ? triees[milieu]!
+    : (triees[milieu - 1]! + triees[milieu]!) / 2;
+}
+
+/**
+ * Écarte les intervalles qui trahissent une saisie oubliée. Sans autre cycle
+ * pour comparer, un intervalle long est gardé : c'est peut-être bien le sien.
+ */
+function sansOublis(intervalles: readonly number[]): number[] {
+  return intervalles.filter((ecart, i) => {
+    if (ecart <= DUREE_A_VERIFIER) return true;
+    const autres = intervalles.filter((_, j) => j !== i);
+    return autres.length === 0 || ecart < mediane(autres) * FACTEUR_OUBLI;
+  });
 }
 
 function borner(valeur: number, min: number, max: number): number {
@@ -69,13 +114,14 @@ export function estimer(
 
   // Intervalles entre deux débuts successifs, sur les six derniers cycles :
   // au-delà, un cycle d'il y a deux ans ne dit plus grand-chose d'aujourd'hui.
-  const intervalles: number[] = [];
-  for (let i = 0; i + 1 < triees.length && intervalles.length < 6; i++) {
+  const bruts: number[] = [];
+  for (let i = 0; i + 1 < triees.length && bruts.length < 6; i++) {
     const ecart = joursEntre(triees[i + 1]!.debutLe, triees[i]!.debutLe);
     if (ecart >= DUREE_CYCLE_MIN && ecart <= DUREE_CYCLE_MAX) {
-      intervalles.push(ecart);
+      bruts.push(ecart);
     }
   }
+  const intervalles = sansOublis(bruts);
 
   const durees = triees
     .filter((r) => r.finLe)
@@ -87,24 +133,37 @@ export function estimer(
       ? borner(Math.round(dureeDeclaree), DUREE_CYCLE_MIN, DUREE_CYCLE_MAX)
       : undefined;
 
-  const dureeCycle =
-    annoncee ?? Math.round(moyenne(intervalles) ?? DUREE_CYCLE_DEFAUT);
+  const dureeCycle = borner(
+    annoncee ?? Math.round(moyenne(intervalles) ?? DUREE_CYCLE_DEFAUT),
+    DUREE_CYCLE_MIN,
+    DUREE_CYCLE_MAX,
+  );
+  const comparable = intervalles.length >= CYCLES_POUR_FIABILITE;
+  const marge = comparable ? 1 : MARGE_SANS_HISTORIQUE;
   const dureeRegles = Math.round(moyenne(durees) ?? DUREE_REGLES_DEFAUT);
 
   return {
-    dureeCycle: borner(dureeCycle, DUREE_CYCLE_MIN, DUREE_CYCLE_MAX),
+    dureeCycle,
     dureeRegles: borner(dureeRegles, DUREE_REGLES_MIN, DUREE_REGLES_MAX),
     cyclesObserves: intervalles.length,
     // Une durée annoncée vaut appui : on cesse d'afficher « repère indicatif »
     // à quelqu'un qui vient précisément de nous dire son cycle.
-    fiable: annoncee !== undefined || intervalles.length >= CYCLES_POUR_FIABILITE,
+    fiable: annoncee !== undefined || comparable,
     dureeAnnoncee: annoncee !== undefined,
+    dureeMin: Math.min(dureeCycle - marge, ...intervalles),
+    dureeMax: Math.max(dureeCycle + marge, ...intervalles),
+    irregulier:
+      comparable &&
+      Math.max(...intervalles) - Math.min(...intervalles) >= ECART_IRREGULIER,
   };
 }
 
 /** Jour d'ovulation estimé, compté depuis le premier jour des règles. */
 export function jourOvulation(estimations: Estimations): number {
-  return Math.max(1, estimations.dureeCycle - PHASE_LUTEALE_JOURS);
+  return (
+    estimations.ovulationAu ??
+    Math.max(1, estimations.dureeCycle - PHASE_LUTEALE_JOURS)
+  );
 }
 
 /**
@@ -133,7 +192,13 @@ export interface EtatCycle {
   debutDernieresRegles: string;
   /** Prévision, `YYYY-MM-DD`. */
   prochainesReglesLe: string;
+  /** Fourchette autour de cette prévision : c'est elle qu'on affiche. */
+  prochainesReglesEntre: { debut: string; fin: string };
   joursAvantProchaines: number;
+  /** Jour d'ovulation estimé, `YYYY-MM-DD`. */
+  ovulationLe: string;
+  /** Vrai quand un test positif saisi a servi de repère, et non le calcul seul. */
+  ovulationParTest: boolean;
   /**
    * Vrai quand le cycle en cours dépasse nettement la durée estimée. On le
    * signale sans rien en conclure : un retard a mille causes.
@@ -149,15 +214,34 @@ export function etatDuCycle(
   regles: readonly Regles[],
   maintenant: string = new Date().toISOString(),
   dureeDeclaree?: number,
+  journees: readonly JourneeCycle[] = [],
 ): EtatCycle | undefined {
-  const dernieres = reglesTriees(regles)[0];
+  // Une date future n'a pas encore eu lieu : on s'appuie sur la dernière qui
+  // compte, au lieu de tout faire disparaître.
+  const passees = reglesTriees(regles).filter(
+    (r) => joursEntre(r.debutLe, maintenant) >= 0,
+  );
+  const dernieres = passees[0];
   if (!dernieres) return undefined;
 
-  const estimations = estimer(regles, dureeDeclaree);
-  const ecoules = joursEntre(dernieres.debutLe, maintenant);
-  if (ecoules < 0) return undefined;
+  const moyennes = estimer(passees, dureeDeclaree);
+  // Pour le cycle en cours, la durée réelle des règles l'emporte sur la moyenne.
+  const parTest = ovulationParTest(dernieres.debutLe, journees, maintenant);
+  const estimations: Estimations = {
+    ...moyennes,
+    ...(dernieres.finLe
+      ? {
+          dureeRegles: borner(
+            joursEntre(dernieres.debutLe, dernieres.finLe) + 1,
+            DUREE_REGLES_MIN,
+            DUREE_REGLES_MAX,
+          ),
+        }
+      : {}),
+    ...(parTest ? { ovulationAu: joursEntre(dernieres.debutLe, parTest) + 1 } : {}),
+  };
 
-  const jourDuCycle = ecoules + 1;
+  const jourDuCycle = joursEntre(dernieres.debutLe, maintenant) + 1;
   const prochainesReglesLe = ajouterJours(
     dernieres.debutLe,
     estimations.dureeCycle,
@@ -178,9 +262,37 @@ export function etatDuCycle(
     estimations,
     debutDernieresRegles: dernieres.debutLe,
     prochainesReglesLe,
+    prochainesReglesEntre: {
+      debut: ajouterJours(dernieres.debutLe, estimations.dureeMin),
+      fin: ajouterJours(dernieres.debutLe, estimations.dureeMax),
+    },
     joursAvantProchaines,
-    cycleInhabituellementLong: jourDuCycle > estimations.dureeCycle + 7,
+    ovulationLe: ajouterJours(dernieres.debutLe, jourOvulation(estimations) - 1),
+    ovulationParTest: parTest !== undefined,
+    cycleInhabituellementLong: jourDuCycle > estimations.dureeMax + 7,
   };
+}
+
+/**
+ * Repère tiré d'un test d'ovulation : l'ovulation suit en général le premier
+ * test positif d'un jour environ. Il situe mieux qu'une moyenne, sans rien
+ * confirmer pour autant.
+ */
+function ovulationParTest(
+  debutCycle: string,
+  journees: readonly JourneeCycle[],
+  maintenant: string,
+): string | undefined {
+  const positif = journees
+    .filter(
+      (j) =>
+        j.testOvulation === 'positif' &&
+        joursEntre(debutCycle, j.date) >= 0 &&
+        joursEntre(j.date, maintenant) >= 0,
+    )
+    .map((j) => j.date)
+    .sort()[0];
+  return positif ? ajouterJours(positif, 1) : undefined;
 }
 
 /** Les jours du cycle regroupés par phase, pour dessiner une frise. */

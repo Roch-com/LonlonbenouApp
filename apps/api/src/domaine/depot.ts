@@ -19,6 +19,7 @@ import type {
   Invitation,
   ModuleSensible,
   PartageReciproque,
+  JourneeCycle,
   PartageCycle,
   FactureScellee,
   ParcoursEngage,
@@ -414,6 +415,10 @@ export interface Depot {
     /** Remplace le symptôme du même jour et du même type, s'il existe. */
     noterSymptome(coupleId: string, symptome: Symptome): Promise<void>;
     retirerSymptome(coupleId: string, id: string): Promise<void>;
+    /** Journées notées, de la plus récente à la plus ancienne. */
+    journees(coupleId: string): Promise<JourneeCycle[]>;
+    /** Remplace la journée de même date ; une journée vide est effacée. */
+    noterJournee(coupleId: string, journee: JourneeCycle): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
   appareils: {

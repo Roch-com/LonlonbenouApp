@@ -1,5 +1,10 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
-import type { Intensite, NiveauCycle, TypeSymptome } from '@lonlonbenu/shared';
+import type {
+  Intensite,
+  JourneeCycle,
+  NiveauCycle,
+  TypeSymptome,
+} from '@lonlonbenu/shared';
 import type { ServiceCycle } from './cycle.service.ts';
 
 const CODES: Record<string, number> = {
@@ -11,6 +16,9 @@ const CODES: Record<string, number> = {
   pas_la_porteuse: 403,
   niveau_indisponible: 409,
   donnees_invalides: 400,
+  date_future: 400,
+  regles_trop_longues: 400,
+  regles_en_double: 409,
 };
 
 const repondre = (motif: string | undefined) => CODES[motif ?? ''] ?? 400;
@@ -30,7 +38,12 @@ export function enregistrerRoutesCycle(
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { coupleId } = requete.params as { coupleId: string };
-      const resultat = await cycle.lire(coupleId, requete.identite!.partenaireId);
+      const { jour } = requete.query as { jour?: string };
+      const resultat = await cycle.lire(
+        coupleId,
+        requete.identite!.partenaireId,
+        jour,
+      );
       if (!resultat.ok) {
         return reponse
           .code(repondre(resultat.motif))
@@ -86,6 +99,73 @@ export function enregistrerRoutesCycle(
           .send({ motif: resultat.motif });
       }
       return { partage: resultat.partage };
+    },
+  );
+
+  app.put(
+    '/couples/:coupleId/cycle/rappels',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId } = requete.params as { coupleId: string };
+      const corps = requete.body as { actif?: boolean };
+      if (typeof corps?.actif !== 'boolean') {
+        return reponse.code(400).send({ motif: 'champs_manquants' });
+      }
+
+      const resultat = await cycle.definirRappels(
+        coupleId,
+        requete.identite!.partenaireId,
+        corps.actif,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { partage: resultat.partage };
+    },
+  );
+
+  /** Arrêter le suivi : tout est effacé, et rien n'est annoncé à l'autre. */
+  app.delete(
+    '/couples/:coupleId/cycle',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId } = requete.params as { coupleId: string };
+      const resultat = await cycle.arreter(
+        coupleId,
+        requete.identite!.partenaireId,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return reponse.code(204).send();
+    },
+  );
+
+  /** Remplace la journée entière : un champ absent est un champ retiré. */
+  app.put(
+    '/couples/:coupleId/cycle/journees/:date',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, date } = requete.params as {
+        coupleId: string;
+        date: string;
+      };
+      const corps = (requete.body ?? {}) as Omit<JourneeCycle, 'date'>;
+      const resultat = await cycle.noterJournee(
+        coupleId,
+        requete.identite!.partenaireId,
+        { ...corps, date },
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { enregistre: true };
     },
   );
 
@@ -163,6 +243,32 @@ export function enregistrerRoutesCycle(
           .send({ motif: resultat.motif });
       }
       return reponse.code(201).send({ enregistre: true });
+    },
+  );
+
+  app.put(
+    '/couples/:coupleId/cycle/regles/:id',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, id } = requete.params as { coupleId: string; id: string };
+      const corps = requete.body as { debutLe?: string; finLe?: string | null };
+      if (!corps?.debutLe) {
+        return reponse.code(400).send({ motif: 'champs_manquants' });
+      }
+
+      const resultat = await cycle.modifierRegles(
+        coupleId,
+        requete.identite!.partenaireId,
+        id,
+        corps.debutLe,
+        corps.finLe ?? undefined,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { enregistre: true };
     },
   );
 

@@ -67,6 +67,12 @@ const PAR_MOTIF: Record<string, string> = {
     'Vous avez déjà plusieurs axes ouverts. Refermez-en un qui a avancé avant d’en ouvrir un autre — quelques sujets à la fois se travaillent, une longue liste se subit.',
   progres_a_soi_meme:
     'Un progrès se reconnaît à l’autre. C’est ce qui lui donne sa valeur.',
+  date_future:
+    'Cette date n’est pas encore passée. Le carnet note ce qui a eu lieu, les prévisions se calculent toutes seules.',
+  regles_en_double:
+    'Ces dates recouvrent une période déjà notée. Vous pouvez la corriger depuis l’historique.',
+  regles_trop_longues:
+    'La période notée dépasse quinze jours. Vérifiez les deux dates — et si c’est bien le cas, un·e professionnel·le de santé pourra vous renseigner.',
   module_inactif:
     'Ce module n’est pas activé. Vous pouvez l’allumer tous les deux quand vous le souhaitez.',
 };

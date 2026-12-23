@@ -24,7 +24,7 @@ export interface DefinitionNiveauCycle {
   libelle: string;
   /** Ce que l'autre voit, dit sans détour. */
   ceQueLautreVoit: string;
-  /** `true` tant que le niveau n'est pas disponible en P0. */
+  /** `true` tant que le niveau n'est pas disponible. */
   aVenir?: boolean;
 }
 
@@ -52,9 +52,9 @@ export const NIVEAUX_CYCLE: readonly DefinitionNiveauCycle[] = [
   {
     code: 'complet',
     rang: 3,
-    libelle: 'Complet',
-    ceQueLautreVoit: 'Le cycle détaillé, la fertilité et les symptômes partagés.',
-    aVenir: true,
+    libelle: 'Les phases et le ressenti',
+    ceQueLautreVoit:
+      'La phase en cours, et l’énergie et l’humeur que vous notez pour le jour même. Jamais les dates, les symptômes, les notes ni le mode désir d’enfant.',
   },
 ] as const;
 
@@ -64,7 +64,7 @@ export function definitionNiveauCycle(code: NiveauCycle): DefinitionNiveauCycle 
   return trouve;
 }
 
-/** Niveaux proposables aujourd'hui. Le niveau 3 arrivera avec le module complet. */
+/** Niveaux proposables aujourd'hui. */
 export function niveauxDisponibles(): DefinitionNiveauCycle[] {
   return NIVEAUX_CYCLE.filter((n) => !n.aVenir);
 }
@@ -97,8 +97,8 @@ export interface DefinitionSymptome {
 
 /**
  * Vocabulaire de la personne concernée, pour elle-même. Ces libellés ne sont
- * **jamais** montrés au partenaire en P0 : le partage des symptômes relève du
- * niveau 3, qui n'est pas ouvert.
+ * **jamais** montrés au partenaire, à aucun niveau. Le niveau 3 partage un
+ * ressenti choisi pour cela (`JourneeCycle`), pas les symptômes.
  */
 export const SYMPTOMES: readonly DefinitionSymptome[] = [
   { code: 'crampes', libelle: 'Crampes', emoji: '🌊' },
@@ -132,6 +132,66 @@ export interface Symptome {
   type: TypeSymptome;
   intensite: Intensite;
   note?: string;
+}
+
+/** Au-delà, ce n'est plus une note mais un journal ; la base la borne aussi. */
+export const LONGUEUR_NOTE_SYMPTOME = 500;
+
+// ------------------------------------------------------------- journée notée
+
+/** 1 = basse, 3 = haute. */
+export type NiveauEnergie = 1 | 2 | 3;
+
+export const ENERGIES: readonly { valeur: NiveauEnergie; libelle: string }[] = [
+  { valeur: 1, libelle: 'Basse' },
+  { valeur: 2, libelle: 'Moyenne' },
+  { valeur: 3, libelle: 'Haute' },
+] as const;
+
+export type HumeurCycle = 'sereine' | 'joyeuse' | 'sensible' | 'tendue' | 'lasse';
+
+export const HUMEURS_CYCLE: readonly { code: HumeurCycle; libelle: string }[] = [
+  { code: 'sereine', libelle: 'Sereine' },
+  { code: 'joyeuse', libelle: 'Joyeuse' },
+  { code: 'sensible', libelle: 'Sensible' },
+  { code: 'tendue', libelle: 'Tendue' },
+  { code: 'lasse', libelle: 'Lasse' },
+] as const;
+
+export type FluxCycle = 1 | 2 | 3;
+
+export const FLUX: readonly { valeur: FluxCycle; libelle: string }[] = [
+  { valeur: 1, libelle: 'Léger' },
+  { valeur: 2, libelle: 'Moyen' },
+  { valeur: 3, libelle: 'Abondant' },
+] as const;
+
+export type TestOvulation = 'negatif' | 'positif';
+
+/**
+ * Ce que la personne note d'une journée. Un seul enregistrement par jour.
+ *
+ * `energie` et `humeur` sont les **deux seuls champs** que le niveau 3 peut
+ * montrer, et seulement ceux du jour même. `flux` et `testOvulation` ne sortent
+ * jamais, à aucun niveau.
+ */
+export interface JourneeCycle {
+  /** `YYYY-MM-DD`. */
+  date: string;
+  energie?: NiveauEnergie;
+  humeur?: HumeurCycle;
+  flux?: FluxCycle;
+  testOvulation?: TestOvulation;
+}
+
+/** Une journée dont tout a été retiré n'a plus lieu d'être conservée. */
+export function journeeVide(journee: JourneeCycle): boolean {
+  return (
+    journee.energie === undefined &&
+    journee.humeur === undefined &&
+    journee.flux === undefined &&
+    journee.testOvulation === undefined
+  );
 }
 
 // -------------------------------------------------------------------- phases
@@ -242,6 +302,11 @@ export interface PartageCycle {
    * que le partenaire voit : la projection reste celle que le niveau autorise.
    */
   desirEnfant?: boolean;
+  /**
+   * Rappels privés. Éteints par défaut : ils s'adressent à la seule personne
+   * concernée, et leur texte ne nomme jamais le cycle.
+   */
+  rappels?: boolean;
   majLe: string;
 }
 
