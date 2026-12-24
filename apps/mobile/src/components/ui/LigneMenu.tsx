@@ -3,6 +3,8 @@ import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { Feather } from '@expo/vector-icons';
+import { Jeton } from './Jeton';
+import type { TonPicto } from './Pictogramme';
 import { Texte } from './Texte';
 import { espacements, rayons } from '@/design/theme';
 
@@ -14,6 +16,7 @@ interface Props {
   /** Ton d'alerte, réservé à ce qui est irréversible. */
   grave?: boolean;
   pastille?: number;
+  ton?: TonPicto;
 }
 
 /** Entrée de menu : icône, libellé, explication d'une ligne, chevron. */
@@ -24,9 +27,9 @@ export function LigneMenu({
   onPress,
   grave,
   pastille,
+  ton,
 }: Props) {
   const colors = useCouleurs();
-  const teinte = grave ? colors.urgence : colors.accentFonce;
 
   return (
     <Pressable
@@ -35,9 +38,7 @@ export function LigneMenu({
       accessibilityLabel={libelle}
       style={({ pressed }) => [styles.ligne, pressed && styles.pressee]}
     >
-      <View style={[styles.jeton, grave && styles.jetonGrave]}>
-        <Feather name={icone} size={18} color={teinte} />
-      </View>
+      <Jeton icone={icone} ton={grave ? 'tendresse' : (ton ?? 'accent')} />
 
       <View style={styles.textes}>
         <View style={styles.titreRangee}>
@@ -81,15 +82,6 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     minHeight: 56,
   },
   pressee: { backgroundColor: colors.effleurement },
-  jeton: {
-    width: 40,
-    height: 40,
-    borderRadius: rayons.rond,
-    backgroundColor: colors.fondNuance,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  jetonGrave: { backgroundColor: colors.tendresseDouce },
   // `minWidth: 0` laisse `numberOfLines` tronquer au lieu de pousser le chevron
   // hors de l'écran.
   textes: { flex: 1, minWidth: 0, gap: 1 },

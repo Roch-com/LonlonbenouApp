@@ -4,14 +4,16 @@ import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
 import type { Partenaire } from '@lonlonbenu/shared';
 import { Texte } from './Texte';
-import { rayons } from '@/design/theme';
+import { palette, rayons } from '@/design/theme';
 
 interface Props {
   partenaire: Partenaire;
   taille?: number;
+  /** Cerclé d'ivoire, pour se détacher de la couverture ou d'un autre portrait. */
+  surCouverture?: boolean;
 }
 
-export function Avatar({ partenaire, taille = 44 }: Props) {
+export function Avatar({ partenaire, taille = 44, surCouverture }: Props) {
   const colors = useCouleurs();
   const forme = {
     width: taille,
@@ -23,17 +25,21 @@ export function Avatar({ partenaire, taille = 44 }: Props) {
     return (
       <Image
         source={{ uri: partenaire.photoUrl }}
-        style={[forme, styles.image]}
+        style={[forme, styles.image, surCouverture && styles.cercle]}
         accessibilityLabel={partenaire.prenom}
       />
     );
   }
 
   return (
-    <View style={[forme, styles.initiales]}>
+    <View style={[forme, styles.initiales, surCouverture && styles.cercle]}>
       <Texte
-        variante="sousTitre"
-        style={{ color: colors.accentFonce, fontSize: taille * 0.36 }}
+        variante="titre"
+        style={{
+          color: surCouverture ? palette.bleuFonce : colors.accentFonce,
+          fontSize: taille * 0.5,
+          lineHeight: taille * 0.62,
+        }}
       >
         {partenaire.initiales}
       </Texte>
@@ -47,7 +53,11 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     backgroundColor: colors.fondNuance,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.accentDoux,
+  },
+  // Mêmes teintes dans les deux thèmes, comme la couverture elle-même.
+  cercle: {
+    borderWidth: 3,
+    borderColor: colors.surCouverture,
+    backgroundColor: palette.ivoireOmbre,
   },
 }));

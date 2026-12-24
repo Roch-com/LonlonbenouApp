@@ -140,8 +140,8 @@ export function CarteProximite() {
               : `Partager votre position permet de savoir à quelle distance vous êtes l’un de l’autre, sans avoir à demander. ${autre.prenom} verra la vôtre exactement comme vous verrez la sienne — jamais autrement.`}
         </Texte>
         <Texte variante="meta" style={styles.intro}>
-          Rien n’est relevé quand cet écran est fermé, et vos coordonnées
-          partent chiffrées : le serveur ne sait pas où vous êtes.
+          Rien n’est relevé quand cet écran est fermé, et vos coordonnées partent
+          chiffrées : le serveur ne sait pas où vous êtes.
         </Texte>
         {permission === 'jamais_demandee' ? (
           <View style={styles.actions}>
@@ -178,9 +178,9 @@ export function CarteProximite() {
 
       {!vue?.partageActif ? (
         <Texte variante="corpsDoux" style={styles.intro}>
-          Votre position part bien, mais elle n’est visible qu’une fois le
-          partage actif de vos deux côtés — et la sienne le sera dans les mêmes
-          conditions. Vous pouvez le régler dans « Notre espace ».
+          Votre position part bien, mais elle n’est visible qu’une fois le partage
+          actif de vos deux côtés — et la sienne le sera dans les mêmes conditions.
+          Vous pouvez le régler dans « Notre espace ».
         </Texte>
       ) : !positionAutre ? (
         <Texte variante="corpsDoux" style={styles.intro}>
@@ -210,7 +210,9 @@ export function CarteProximite() {
             <View style={styles.actions}>
               <Bouton
                 libelle={
-                  milieuVisible ? 'Masquer le point de rencontre' : 'Point à mi-chemin'
+                  milieuVisible
+                    ? 'Masquer le point de rencontre'
+                    : 'Point à mi-chemin'
                 }
                 ton="secondaire"
                 icone="map-pin"

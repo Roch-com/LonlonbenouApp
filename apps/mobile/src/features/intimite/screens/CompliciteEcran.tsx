@@ -14,9 +14,10 @@ import {
   Bouton,
   Carte,
   EnTete,
+  Jeton,
+  LigneContenu,
   Segments,
   Texte,
-  LigneContenu,
 } from '@/components/ui';
 import { EcranModale } from '@/components/chrome';
 import { espacements, rayons } from '@/design/theme';
@@ -126,18 +127,16 @@ function CarteRituel({ rituel }: { rituel: Rituel }) {
   return (
     <View style={styles.espace}>
       <View style={styles.enTete}>
-        <Texte variante="titre" style={styles.titreRituel}>
-          {rituel.titre}
-        </Texte>
-        <Texte variante="meta" style={styles.duree}>
-          {rituel.duree}
-        </Texte>
+        <Jeton emoji={langage.emoji} />
+        <View style={styles.titreRituel}>
+          <Texte variante="titre">{rituel.titre}</Texte>
+          <Texte variante="petit">
+            {langage.libelle} · {rituel.duree}
+          </Texte>
+        </View>
       </View>
-      <Texte variante="corps" style={styles.espace}>
+      <Texte variante="corps" style={styles.comment}>
         {rituel.comment}
-      </Texte>
-      <Texte variante="meta" style={styles.espace}>
-        {langage.emoji} {langage.libelle}
       </Texte>
     </View>
   );
@@ -317,11 +316,10 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   enTete: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: espacements.sm,
   },
   classement: { marginTop: espacements.sm, gap: espacements.sm },
-  duree: { flexShrink: 0 },
+  comment: { marginTop: espacements.sm },
   titreRituel: { flex: 1, minWidth: 0 },
   proposition: {
     marginTop: espacements.xs,

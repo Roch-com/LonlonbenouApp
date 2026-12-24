@@ -2,11 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import {
-  dureeLisible,
-  progressionVocal,
-  type Theme,
-} from '@lonlonbenu/shared';
+import { dureeLisible, progressionVocal, type Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { Texte } from '@/components/ui';

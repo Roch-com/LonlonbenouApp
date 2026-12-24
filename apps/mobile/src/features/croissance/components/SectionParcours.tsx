@@ -8,7 +8,7 @@ import {
   type VueParcours,
 } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Bouton, Carte, Texte } from '@/components/ui';
+import { Bouton, Carte, Jeton, Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useParcours } from '../stores/parcoursStore';
@@ -124,8 +124,9 @@ function LigneParcours({
     >
       <Carte>
         <View style={styles.enTete}>
-          <Texte variante="surtitre">
-            {theme.emoji} {theme.libelle}
+          <Jeton emoji={theme.emoji} taille={36} />
+          <Texte variante="petit" style={styles.theme}>
+            {theme.libelle}
           </Texte>
           {vue.engage ? (
             <Texte variante="meta">
@@ -166,9 +167,10 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   enTete: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: espacements.sm,
   },
-  titre: { marginTop: espacements.xs },
+  theme: { flex: 1, minWidth: 0 },
+  titre: { marginTop: espacements.sm },
   motif: { marginTop: espacements.xs },
   jauge: {
     flexDirection: 'row',

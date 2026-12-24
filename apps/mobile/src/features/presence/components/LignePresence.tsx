@@ -2,7 +2,7 @@ import { View } from 'react-native';
 import type { ActiviteVisible, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { Texte } from '@/components/ui';
-import { espacements } from '@/design/theme';
+import { espacements, palette } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
 import { PointsDeSaisie } from './PointsDeSaisie';
 
@@ -30,7 +30,7 @@ export function LignePresence({ activite }: Props) {
   if (activite.ecrit) {
     return (
       <View style={styles.rangee}>
-        <PointsDeSaisie />
+        <PointsDeSaisie clair />
         <Texte variante="meta" style={styles.actif}>
           écrit…
         </Texte>
@@ -52,7 +52,7 @@ export function LignePresence({ activite }: Props) {
   if (!activite.vuLe) return null;
 
   return (
-    <Texte variante="meta" numberOfLines={1}>
+    <Texte variante="meta" numberOfLines={1} style={styles.actif}>
       {/* « vu » sans le prénom : on est déjà dans sa conversation. */}
       vu {ilYA(activite.vuLe)}
     </Texte>
@@ -65,10 +65,9 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     width: 6,
     height: 6,
     borderRadius: 3,
-    // Bleu d'accent plutôt que le vert des messageries : la palette du
-    // projet n'en a pas, et en introduire un pour un point de six pixels
-    // ferait entrer une couleur de plus sans aucune autre justification.
-    backgroundColor: colors.accent,
+    // Pas le vert des messageries : la palette n'en a pas, et un point de six
+    // pixels ne justifie pas une couleur de plus.
+    backgroundColor: palette.orClair,
   },
-  actif: { color: colors.accent },
+  actif: { color: colors.surCouvertureDoux },
 }));

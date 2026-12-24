@@ -19,9 +19,10 @@ import {
   Carte,
   Champ,
   ChampDate,
+  LigneContenu,
+  Pictogramme,
   Puce,
   Texte,
-  LigneContenu,
 } from '@/components/ui';
 import { dateLongue } from '@/lib/temps';
 import { espacements, rayons } from '@/design/theme';
@@ -276,8 +277,11 @@ export function SectionFinances() {
           <View style={styles.totaux}>
             {totaux.map(({ categorie: code, total }) => (
               <View key={code} style={styles.ligne}>
+                <Pictogramme
+                  emoji={definitionCategorieDepense(code).emoji}
+                  taille={20}
+                />
                 <Texte variante="corps" style={styles.ligneTexte}>
-                  {definitionCategorieDepense(code).emoji}{' '}
                   {definitionCategorieDepense(code).libelle}
                 </Texte>
                 <Texte variante="corps">{montantLisible(total, devise)}</Texte>
@@ -326,7 +330,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   actions: { marginTop: espacements.lg },
   champs: { gap: espacements.sm, marginTop: espacements.md },
   puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
-  ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
+  ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
   ligneTexte: { flex: 1, minWidth: 0 },
   totaux: { marginTop: espacements.md, gap: espacements.md },
   budget: {

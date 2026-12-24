@@ -20,12 +20,14 @@ import {
   Carte,
   Champ,
   ChampDate,
+  EtatVide,
   LigneContenu,
+  Pictogramme,
   Puce,
   Texte,
 } from '@/components/ui';
 import { espacements } from '@/design/theme';
-import { heure } from '@/lib/temps';
+import { enTitre, heure } from '@/lib/temps';
 import { useSession } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useViePratique } from '../stores/viePratiqueStore';
@@ -179,16 +181,16 @@ export function SectionAgenda() {
       )}
 
       {aVenir.length === 0 ? (
-        <Carte discrete>
-          <Texte variante="corpsDoux">
-            Rien de prévu pour l’instant. Ce que l’un ajoute, l’autre le voit —
-            c’est le principe d’un agenda commun.
-          </Texte>
-        </Carte>
+        <EtatVide icone="calendar">
+          Rien de prévu pour l’instant. Ce que l’un ajoute, l’autre le voit — c’est
+          le principe d’un agenda commun.
+        </EtatVide>
       ) : (
         aVenir.map((journee) => (
           <Carte key={journee.jour}>
-            <Texte variante="surtitre">{quand(journee.jour, maintenant)}</Texte>
+            <Texte variante="surtitre">
+              {enTitre(quand(journee.jour, maintenant))}
+            </Texte>
             <View style={styles.journee}>
               {journee.evenements.map((evenement) => {
                 const auteur = couple.partenaires.find(
@@ -229,11 +231,15 @@ export function SectionAgenda() {
           <Texte variante="surtitre">Derniers passés</Texte>
           <View style={styles.journee}>
             {passes.map((evenement) => (
-              <Texte key={evenement.id} variante="petit">
-                {definitionCategorieEvenement(evenement.categorie).emoji}{' '}
-                {evenement.titre} ·{' '}
-                {quand(evenement.debut.slice(0, 10), maintenant)}
-              </Texte>
+              <View key={evenement.id} style={styles.ligne}>
+                <Pictogramme
+                  emoji={definitionCategorieEvenement(evenement.categorie).emoji}
+                />
+                <Texte variante="petit" style={styles.ligneTexte}>
+                  {evenement.titre} ·{' '}
+                  {quand(evenement.debut.slice(0, 10), maintenant)}
+                </Texte>
+              </View>
             ))}
           </View>
         </Carte>

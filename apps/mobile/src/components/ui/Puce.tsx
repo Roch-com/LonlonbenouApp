@@ -1,6 +1,8 @@
 import { Pressable } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
+import { useCouleurs } from '@/design/ThemeProvider';
+import { Pictogramme } from './Pictogramme';
 import { Texte } from './Texte';
 import { espacements, polices, rayons } from '@/design/theme';
 
@@ -19,6 +21,7 @@ interface Props {
  * carte au lieu de s'y plier.
  */
 export function Puce({ libelle, emoji, active, onPress }: Props) {
+  const colors = useCouleurs();
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : 'text'}
@@ -31,12 +34,18 @@ export function Puce({ libelle, emoji, active, onPress }: Props) {
         pressed && styles.pressee,
       ]}
     >
+      {emoji ? (
+        <Pictogramme
+          emoji={emoji}
+          taille={17}
+          {...(active ? { couleur: colors.texteInverse } : {})}
+        />
+      ) : null}
       <Texte
         variante="petit"
         numberOfLines={2}
         style={[styles.texte, active && styles.texteActif]}
       >
-        {emoji ? `${emoji}  ` : ''}
         {libelle}
       </Texte>
     </Pressable>
@@ -54,8 +63,10 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     // Ne dépasse jamais son conteneur, quelle que soit la longueur du libellé.
     flexShrink: 1,
     maxWidth: '100%',
-    minHeight: 36,
-    justifyContent: 'center',
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
   },
   // Remplie et non seulement cerclée : un liseré d'un point se perdait au
   // milieu des autres, et l'on cherchait ce qui était choisi.

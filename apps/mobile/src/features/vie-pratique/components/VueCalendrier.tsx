@@ -13,6 +13,7 @@ import {
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { Carte, Texte } from '@/components/ui';
+import { enTitre } from '@/lib/temps';
 import { espacements, rayons } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useCycle } from '@/features/intimite/stores/cycleStore';
@@ -149,7 +150,11 @@ export function VueCalendrier() {
               <Pressable
                 key={caseJour.jour}
                 accessibilityRole="button"
-                accessibilityLabel={etiquetteCase(caseJour.jour, jour, caseJour.marques.length)}
+                accessibilityLabel={etiquetteCase(
+                  caseJour.jour,
+                  jour,
+                  caseJour.marques.length,
+                )}
                 onPress={() =>
                   setJourChoisi((actuel) =>
                     actuel === caseJour.jour ? undefined : caseJour.jour,
@@ -192,7 +197,7 @@ export function VueCalendrier() {
 
       {jourChoisi ? (
         <View style={styles.detail}>
-          <Texte variante="surtitre">{quand(jourChoisi, jour)}</Texte>
+          <Texte variante="surtitre">{enTitre(quand(jourChoisi, jour))}</Texte>
           {duJour.length === 0 ? (
             <Texte variante="corpsDoux" style={styles.vide}>
               Rien de prévu ce jour-là.
@@ -239,7 +244,11 @@ const LIBELLES: Record<SorteMarque, string> = {
 };
 
 /** Le lecteur d'écran annonce le jour et sa charge, pas un numéro isolé. */
-function etiquetteCase(jourCase: string, maintenant: string, nombre: number): string {
+function etiquetteCase(
+  jourCase: string,
+  maintenant: string,
+  nombre: number,
+): string {
   const relatif = quand(jourCase, maintenant);
   if (nombre === 0) return `${relatif}, rien de prévu`;
   return `${relatif}, ${nombre} élément${nombre > 1 ? 's' : ''}`;

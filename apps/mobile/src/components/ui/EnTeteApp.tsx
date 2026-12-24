@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Couverture } from './Couverture';
 import { Texte } from './Texte';
 import { useCouleurs } from '@/design/ThemeProvider';
-import { chrome, espacements, margeEcran, ombres, rayons } from '@/design/theme';
+import { chrome, espacements, margeEcran, palette, rayons } from '@/design/theme';
 
 interface ActionEnTete {
   icone: keyof typeof Feather.glyphMap;
@@ -28,7 +29,16 @@ interface Props {
   actions?: ActionEnTete[];
   /** Flèche de retour à gauche, à la place de la marque. */
   onRetour?: () => void;
+  /** À gauche du titre : un portrait, dans la conversation. */
+  embleme?: ReactNode;
+  /** Réserve la place où la feuille de contenu vient se poser. */
+  sousFeuille?: boolean;
+  /** Une couverture continue juste en dessous : la barre reste unie. */
+  prolongee?: boolean;
 }
+
+/** De combien la feuille de contenu remonte sur la couverture. */
+export const RECOUVREMENT = rayons.lg;
 
 /**
  * En-tête persistant des écrans d'onglet.
@@ -39,9 +49,9 @@ interface Props {
  * une app sans chrome haut paraît inachevée, quelle que soit la qualité du
  * contenu en dessous.
  *
- * Il reste volontairement bas et discret : le titre éditorial de chaque écran
- * vit dans le défilement, pas ici. Superposer les deux reviendrait à annoncer
- * deux fois la même chose.
+ * Il porte le titre de l'écran, et lui seul. Le nom de l'espace s'y affichait
+ * en grand au-dessus d'un second titre dans le défilement : chaque écran
+ * s'annonçait deux fois.
  */
 export function EnTeteApp({
   titre,
@@ -49,17 +59,24 @@ export function EnTeteApp({
   sousTitre,
   actions = [],
   onRetour,
+  embleme,
+  sousFeuille = false,
+  prolongee = false,
 }: Props) {
   const colors = useCouleurs();
   const marges = useSafeAreaInsets();
 
   return (
-    <View style={[styles.socle, { paddingTop: marges.top }]}>
-      <LinearGradient
-        colors={[colors.fond, colors.fondCreme]}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      />
+    <Couverture
+      {...(prolongee ? { raccord: 'barre' as const } : {})}
+      style={{
+        paddingTop: marges.top + espacements.xs,
+        paddingBottom: espacements.sm + (sousFeuille ? RECOUVREMENT : 0),
+      }}
+    >
+      {/* La couverture est sombre dans les deux thèmes : l'heure et la
+          batterie doivent rester claires dessus. */}
+      <StatusBar style="light" />
 
       <View style={styles.rangee}>
         {onRetour ? (
@@ -70,17 +87,24 @@ export function EnTeteApp({
             hitSlop={12}
             style={({ pressed }) => [styles.bouton, pressed && styles.presse]}
           >
-            <Feather name="chevron-left" size={22} color={colors.texte} />
+            <Feather name="chevron-left" size={22} color={colors.surCouverture} />
           </Pressable>
         ) : null}
 
+        {embleme}
+
         <View style={styles.identite}>
           {surtitre ? (
-            <Texte variante="surtitre" numberOfLines={1}>
+            <Texte variante="petit" numberOfLines={1} style={styles.surtitre}>
               {surtitre}
             </Texte>
           ) : null}
-          <Texte variante="titre" numberOfLines={1} style={styles.titre}>
+          <Texte
+            variante="affiche"
+            numberOfLines={2}
+            accessibilityRole="header"
+            style={styles.titre}
+          >
             {titre}
           </Texte>
           {sousTitre}
@@ -96,7 +120,7 @@ export function EnTeteApp({
               hitSlop={10}
               style={({ pressed }) => [styles.bouton, pressed && styles.presse]}
             >
-              <Feather name={action.icone} size={20} color={colors.texte} />
+              <Feather name={action.icone} size={20} color={colors.surCouverture} />
               {action.pastille ? (
                 <View style={styles.pastille}>
                   {typeof action.pastille === 'number' ? (
@@ -110,56 +134,44 @@ export function EnTeteApp({
           ))}
         </View>
       </View>
-
-      <View style={styles.filet} />
-    </View>
+    </Couverture>
   );
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
-  socle: {
-    backgroundColor: colors.fond,
-    ...ombres.effleuree,
-    zIndex: 2,
-  },
   rangee: {
     minHeight: chrome.enTete,
     flexDirection: 'row',
     alignItems: 'center',
     gap: espacements.xs,
     paddingHorizontal: margeEcran,
-    paddingBottom: espacements.xs,
   },
   // `flex: 1` et `minWidth: 0` : sans quoi un nom d'espace long pousse les
   // actions hors de l'écran au lieu de se tronquer lui-même.
   identite: { flex: 1, minWidth: 0, gap: 1 },
-  titre: { lineHeight: undefined },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: espacements.xxs },
+  surtitre: { color: colors.surCouvertureDoux },
+  titre: { color: colors.surCouverture, fontSize: 30, lineHeight: 34 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: espacements.xs },
   bouton: {
     width: chrome.toucheMin,
     height: chrome.toucheMin,
     borderRadius: rayons.rond,
+    backgroundColor: colors.surCouvertureVoile,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  presse: { backgroundColor: colors.effleurement },
+  presse: { opacity: 0.6 },
   pastille: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    minWidth: 16,
-    height: 16,
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
     paddingHorizontal: 4,
     borderRadius: rayons.rond,
-    backgroundColor: colors.tendresse,
+    backgroundColor: palette.rose,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.fond,
   },
-  pastilleTexte: { color: colors.texteInverse, fontSize: 9, lineHeight: 12 },
-  filet: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.bordure,
-  },
+  pastilleTexte: { color: colors.surCouverture, fontSize: 10, lineHeight: 13 },
 }));

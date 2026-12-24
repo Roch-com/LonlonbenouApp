@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { chrome, espacements, ombres, polices, rayons } from '@/design/theme';
@@ -37,15 +37,15 @@ export default function DispositionOnglets() {
           paddingTop: espacements.xs,
           paddingBottom: marges.bottom || espacements.xs,
           backgroundColor: colors.fondEleve,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.bordure,
-          ...ombres.effleuree,
+          borderTopWidth: 0,
+          borderTopLeftRadius: rayons.lg,
+          borderTopRightRadius: rayons.lg,
+          ...ombres.flottant,
         },
         tabBarItemStyle: { paddingVertical: 0 },
         tabBarLabelStyle: {
           fontFamily: polices.corpsMoyen,
-          fontSize: 10,
-          letterSpacing: 0.2,
+          fontSize: 11,
           marginTop: 2,
         },
         // Un libellé qui rétrécit reste lisible ; un libellé tronqué par des
@@ -65,14 +65,18 @@ export default function DispositionOnglets() {
         name="index"
         options={{
           title: 'Accueil',
-          tabBarIcon: (etat) => <Icone nom="home" {...etat} />,
+          tabBarIcon: (etat) => (
+            <Icone nom="home-variant" repos="home-variant-outline" {...etat} />
+          ),
         }}
       />
       <Tabs.Screen
         name="presence"
         options={{
           title: 'Présence',
-          tabBarIcon: (etat) => <Icone nom="map-pin" {...etat} />,
+          tabBarIcon: (etat) => (
+            <Icone nom="map-marker" repos="map-marker-outline" {...etat} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -80,14 +84,16 @@ export default function DispositionOnglets() {
         options={{
           title: 'Nous deux',
           tabBarBadge: nonLus > 0 ? nonLus : undefined,
-          tabBarIcon: (etat) => <Icone nom="message-circle" {...etat} />,
+          tabBarIcon: (etat) => <Icone nom="chat" repos="chat-outline" {...etat} />,
         }}
       />
       <Tabs.Screen
         name="pratique"
         options={{
           title: 'Pratique',
-          tabBarIcon: (etat) => <Icone nom="calendar" {...etat} />,
+          tabBarIcon: (etat) => (
+            <Icone nom="calendar-month" repos="calendar-month-outline" {...etat} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -95,7 +101,9 @@ export default function DispositionOnglets() {
         options={{
           title: 'Croissance',
           tabBarBadge: confidencesNonLues > 0 ? confidencesNonLues : undefined,
-          tabBarIcon: (etat) => <Icone nom="feather" {...etat} />,
+          tabBarIcon: (etat) => (
+            <Icone nom="sprout" repos="sprout-outline" {...etat} />
+          ),
         }}
       />
     </Tabs>
@@ -103,16 +111,19 @@ export default function DispositionOnglets() {
 }
 
 /**
- * L'onglet actif reçoit une pastille ivoire derrière son icône. C'est le seul
+ * L'onglet actif se remplit et reçoit une pastille derrière son icône. C'est le seul
  * repère qui reste lisible quand la couleur ne suffit pas — luminosité forte,
  * ou daltonisme.
  */
 function Icone({
   nom,
+  repos,
   color,
   focused,
 }: {
-  nom: keyof typeof Feather.glyphMap;
+  nom: keyof typeof MaterialCommunityIcons.glyphMap;
+  /** Le même dessin au trait, tant que l'onglet n'est pas actif. */
+  repos: keyof typeof MaterialCommunityIcons.glyphMap;
   // React Navigation annonce une `ColorValue`, pas une chaîne : elle peut être
   // un objet opaque sur les plateformes qui gèrent les couleurs dynamiques.
   color: ColorValue;
@@ -130,14 +141,18 @@ function Icone({
         focused && { backgroundColor: couleurs.fondNuance },
       ]}
     >
-      <Feather name={nom} color={color} size={20} />
+      <MaterialCommunityIcons
+        name={focused ? nom : repos}
+        color={color}
+        size={23}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   icone: {
-    width: 40,
+    width: 52,
     height: 30,
     borderRadius: rayons.rond,
     alignItems: 'center',

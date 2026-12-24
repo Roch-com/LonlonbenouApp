@@ -24,9 +24,9 @@ export function CarteLien({ surtitre, etiquette, onPress, children }: Props) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={etiquette}
-      style={({ pressed }) => pressed && styles.pressee}
+      style={({ pressed }) => [styles.cadre, pressed && styles.pressee]}
     >
-      <Carte>
+      <Carte style={styles.cadre}>
         <View style={styles.entete}>
           <Texte variante="surtitre" style={styles.surtitre}>
             {surtitre}
@@ -40,6 +40,8 @@ export function CarteLien({ surtitre, etiquette, onPress, children }: Props) {
 }
 
 const styles = stylesDynamiques((_theme: Theme) => ({
+  // Dans le carrousel, toutes les cartes prennent la hauteur de la plus haute.
+  cadre: { flexGrow: 1 },
   pressee: { opacity: 0.75 },
   entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.xs },
   surtitre: { flex: 1, minWidth: 0 },

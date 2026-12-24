@@ -159,26 +159,25 @@ export function SectionSorties() {
                       setDates((d) => ({ ...d, [initiative.id]: v }))
                     }
                   />
-                  <View style={styles.actions}>
-                    <Bouton
-                      libelle="Programmer"
-                      ton="secondaire"
-                      onPress={() => {
-                        const date = dates[initiative.id] ?? '';
-                        if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-                          void programmerInitiative(
-                            coupleId!,
-                            partenaireId!,
-                            initiative.id,
-                            date,
-                          );
-                        }
-                      }}
-                      disabled={
-                        !/^\d{4}-\d{2}-\d{2}$/.test(dates[initiative.id] ?? '')
-                      }
-                    />
-                  </View>
+                  {/^\d{4}-\d{2}-\d{2}$/.test(dates[initiative.id] ?? '') ? (
+                    <View style={styles.actions}>
+                      <Bouton
+                        libelle="Programmer"
+                        ton="secondaire"
+                        onPress={() => {
+                          const date = dates[initiative.id] ?? '';
+                          if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                            void programmerInitiative(
+                              coupleId!,
+                              partenaireId!,
+                              initiative.id,
+                              date,
+                            );
+                          }
+                        }}
+                      />
+                    </View>
+                  ) : null}
                 </View>
               );
             })}

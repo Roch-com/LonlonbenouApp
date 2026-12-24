@@ -42,6 +42,22 @@ dans le code.
 - Typographie : serif élégante pour les titres (ex. Cormorant Garamond), sans-serif lisible pour le contenu (ex. Manrope)
 - Ton : premium, glamour, fluide — jamais utilitaire ou froid
 
+### Le langage des écrans
+
+- **Une couverture bleu nuit porte le titre**, un seul par écran, et le contenu
+  se pose dessus comme une feuille. L'écran déclare son `EnTete` en premier
+  enfant ; `composition.tsx` le remonte. Ne pas remettre de titre dans le
+  défilement.
+- **Pas d'emoji dans l'interface.** `Pictogramme` donne à chaque emoji du
+  catalogue partagé son dessin et sa teinte ; un nouvel emoji de catégorie s'y
+  ajoute. Les emojis restent dans les messages, les réactions et les
+  notifications.
+- `surCouverture*` ne bascule pas avec le thème : la couverture reste sombre
+  dans les deux, et la barre d'état y reste claire.
+- Une rubrique vide passe par `EtatVide`, un titre de carte par `surtitre`
+  (sans capitales).
+- Vérifier à **360 points de large**, la largeur du couple pilote.
+
 ### Le logo — « Le Creux »
 
 Deux moitiés qui se rejoignent ; le cœur n'est jamais dessiné, c'est le vide

@@ -1,11 +1,5 @@
 import { memo, useRef } from 'react';
-import {
-  Animated,
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
 import type { Theme } from '@lonlonbenu/shared';
@@ -92,9 +86,7 @@ export const BulleMessage = memo(function BulleMessage({
       // horizontal : sinon le moindre défilement vertical attraperait le
       // geste et la liste deviendrait impossible à parcourir.
       onMoveShouldSetPanResponder: (_e, g) =>
-        !!onGlisserPourRepondre &&
-        g.dx > 12 &&
-        Math.abs(g.dx) > Math.abs(g.dy) * 2,
+        !!onGlisserPourRepondre && g.dx > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
       onPanResponderMove: (_e, g) => {
         const x = Math.min(Math.max(g.dx, 0), SEUIL_REPONSE * 1.4);
         glissement.setValue(x);
@@ -137,11 +129,16 @@ export const BulleMessage = memo(function BulleMessage({
     >
       {onGlisserPourRepondre ? (
         <Animated.View
-          style={[styles.indiceReponse, { opacity: glissement.interpolate({
-            inputRange: [0, SEUIL_REPONSE],
-            outputRange: [0, 1],
-            extrapolate: 'clamp',
-          }) }]}
+          style={[
+            styles.indiceReponse,
+            {
+              opacity: glissement.interpolate({
+                inputRange: [0, SEUIL_REPONSE],
+                outputRange: [0, 1],
+                extrapolate: 'clamp',
+              }),
+            },
+          ]}
           pointerEvents="none"
         >
           <Feather name="corner-up-left" size={16} color={colors.texteDoux} />
@@ -196,10 +193,7 @@ export const BulleMessage = memo(function BulleMessage({
             />
             <Texte
               variante="corps"
-              style={[
-                styles.illisible,
-                deMoi ? styles.metaMienne : undefined,
-              ]}
+              style={[styles.illisible, deMoi ? styles.metaMienne : undefined]}
             >
               Ce message a été retiré
             </Texte>
@@ -211,10 +205,7 @@ export const BulleMessage = memo(function BulleMessage({
               size={15}
               color={deMoi ? colors.texteInverse : colors.texteDoux}
             />
-            <Texte
-              variante="corps"
-              style={deMoi ? styles.metaMienne : undefined}
-            >
+            <Texte variante="corps" style={deMoi ? styles.metaMienne : undefined}>
               {message.texte}
             </Texte>
           </View>

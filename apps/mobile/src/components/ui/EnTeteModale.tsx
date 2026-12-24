@@ -2,14 +2,19 @@ import { Pressable, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
+import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Couverture } from './Couverture';
+import { RECOUVREMENT } from './EnTeteApp';
 import { Texte } from './Texte';
 import { chrome, espacements, margeEcran, rayons } from '@/design/theme';
 
 interface Props {
   titre?: string;
+  /** Le contexte, en petit au-dessus du titre. */
+  surtitre?: string;
   /** Libellé du bouton de fermeture, lu par les lecteurs d'écran. */
   libelleFermeture?: string;
   onFermer?: () => void;
@@ -24,6 +29,7 @@ interface Props {
  */
 export function EnTeteModale({
   titre,
+  surtitre,
   libelleFermeture = 'Fermer',
   onFermer,
 }: Props) {
@@ -40,10 +46,21 @@ export function EnTeteModale({
   };
 
   return (
-    <View style={[styles.barre, { paddingTop: marges.top + espacements.xs }]}>
+    <Couverture style={[styles.barre, { paddingTop: marges.top + espacements.xs }]}>
+      <StatusBar style="light" />
       <View style={styles.titreBloc}>
+        {surtitre ? (
+          <Texte variante="petit" numberOfLines={1} style={styles.surtitre}>
+            {surtitre}
+          </Texte>
+        ) : null}
         {titre ? (
-          <Texte variante="surtitre" numberOfLines={1}>
+          <Texte
+            variante="affiche"
+            numberOfLines={2}
+            accessibilityRole="header"
+            style={styles.titre}
+          >
             {titre}
           </Texte>
         ) : null}
@@ -56,9 +73,9 @@ export function EnTeteModale({
         hitSlop={12}
         style={({ pressed }) => [styles.fermeture, pressed && styles.pressee]}
       >
-        <Feather name="x" size={20} color={colors.texte} />
+        <Feather name="x" size={20} color={colors.surCouverture} />
       </Pressable>
-    </View>
+    </Couverture>
   );
 }
 
@@ -68,17 +85,18 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     alignItems: 'center',
     gap: espacements.md,
     paddingHorizontal: margeEcran,
-    paddingBottom: espacements.xs,
-    backgroundColor: colors.fond,
+    paddingBottom: espacements.sm + RECOUVREMENT,
   },
-  titreBloc: { flex: 1, minWidth: 0 },
+  titreBloc: { flex: 1, minWidth: 0, gap: 1 },
+  surtitre: { color: colors.surCouvertureDoux },
+  titre: { color: colors.surCouverture, fontSize: 30, lineHeight: 34 },
   fermeture: {
     width: chrome.toucheMin,
     height: chrome.toucheMin,
     borderRadius: rayons.rond,
-    backgroundColor: colors.fondNuance,
+    backgroundColor: colors.surCouvertureVoile,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressee: { backgroundColor: colors.effleurement },
+  pressee: { opacity: 0.6 },
 }));

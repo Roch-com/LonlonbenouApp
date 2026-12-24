@@ -45,18 +45,21 @@ export function MenuPrincipal({ visible, onFermer }: Props) {
         <Texte variante="surtitre">Votre espace</Texte>
         <LigneMenu
           icone="heart"
+          ton="tendresse"
           libelle="Notre espace"
           detail="Compteur, partages et journal des changements"
           onPress={() => aller('/nous')}
         />
         <LigneMenu
           icone="droplet"
+          ton="tendresse"
           libelle="Cycle & fertilité"
           detail="Suivi et niveau de partage, contrôlés par la partenaire concernée"
           onPress={() => aller('/cycle')}
         />
         <LigneMenu
           icone="sun"
+          ton="or"
           libelle="Complicité"
           detail="Des rituels à deux, et ce qui touche chacun"
           onPress={() => aller('/complicite')}

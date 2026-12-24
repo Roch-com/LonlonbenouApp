@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import type { Souvenir, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Carte, LigneContenu, Texte } from '@/components/ui';
+import { Carte, EtatVide, LigneContenu, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { dateLongue } from '@/lib/temps';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
@@ -47,12 +47,10 @@ export function ListeSouvenirs({ souvenirs }: Props) {
 
   if (souvenirs.length === 0) {
     return (
-      <Carte discrete>
-        <Texte variante="corpsDoux">
-          Rien encore. Le premier souvenir est souvent celui qu’on croit trop petit
-          pour être noté — c’est pourtant celui qu’on relit.
-        </Texte>
-      </Carte>
+      <EtatVide icone="image" ton="tendresse">
+        Rien encore. Le premier souvenir est souvent celui qu’on croit trop petit
+        pour être noté — c’est pourtant celui qu’on relit.
+      </EtatVide>
     );
   }
 

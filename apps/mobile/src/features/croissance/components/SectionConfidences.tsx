@@ -4,7 +4,7 @@ import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
 import { GRATITUDES_SUGGEREES } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, Puce, Texte } from '@/components/ui';
+import { Bouton, Carte, Champ, EtatVide, Puce, Texte } from '@/components/ui';
 import { QuestionDuJour } from './QuestionDuJour';
 import { espacements } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
@@ -195,9 +195,7 @@ export function SectionConfidences() {
       />
 
       {lettresEchangees.length === 0 ? (
-        <Carte discrete>
-          <Texte variante="corpsDoux">Aucune lettre échangée pour l’instant.</Texte>
-        </Carte>
+        <EtatVide icone="feather">Aucune lettre échangée pour l’instant.</EtatVide>
       ) : (
         <View style={styles.liste}>
           {lettresEchangees.map((c) => (

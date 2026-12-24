@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
-import { Bouton, Carte, Texte } from '@/components/ui';
+import { Bouton, Carte, EtatVide, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
 import { ConsentementServeur } from '@/features/reglages/components/ConsentementServeur';
@@ -142,12 +142,10 @@ export function SectionAxes() {
       ) : null}
 
       {!chargement && axes.length === 0 && !erreur ? (
-        <Carte discrete>
-          <Texte variante="corpsDoux">
-            Aucun axe pour l’instant. Un axe n’est pas un reproche : c’est un sujet
-            que vous décidez de regarder à deux.
-          </Texte>
-        </Carte>
+        <EtatVide icone="compass">
+          Aucun axe pour l’instant. Un axe n’est pas un reproche : c’est un sujet
+          que vous décidez de regarder à deux.
+        </EtatVide>
       ) : null}
 
       {enCours.map((axe) => (
@@ -161,9 +159,7 @@ export function SectionAxes() {
           }
           onCloturer={() => void cloturer(coupleId!, axe.id, true)}
           onRouvrir={() => void cloturer(coupleId!, axe.id, false)}
-          onReconnaitreProgres={() =>
-            void reconnaitreProgres(coupleId!, axe.id)
-          }
+          onReconnaitreProgres={() => void reconnaitreProgres(coupleId!, axe.id)}
           moiId={partenaireId}
         />
       ))}

@@ -3,17 +3,16 @@ import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import { formaterJours, joursEnsemble, prochainJalon } from '@lonlonbenu/shared';
-import { Carte, Texte } from '@/components/ui';
+import { Avatar, Couverture, Texte } from '@/components/ui';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useCouleurs } from '@/design/ThemeProvider';
-import { espacements, rayons } from '@/design/theme';
+import { espacements, margeEcran, palette, rayons } from '@/design/theme';
 import { dateLongue } from '@/lib/temps';
+import { useSession } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 
 interface Props {
-  compact?: boolean;
-  /** Traitement de couverture : surface colorée, texte inverse. */
-  enAvant?: boolean;
+  /** En tête d'accueil : sans arrondi haut, dans le prolongement de la barre. */
+  enTete?: boolean;
 }
 
 /**
@@ -35,8 +34,8 @@ interface Props {
  * La barre est le vrai apport. « 2 470 jours » est une information close ;
  * « 2 470, et la barre aux neuf dixièmes » raconte quelque chose en cours.
  */
-export function CompteurCarte({ compact, enAvant }: Props) {
-  const colors = useCouleurs();
+export function CompteurCarte({ enTete }: Props) {
+  const partenaires = useSession((e) => e.couple.partenaires);
 
   /**
    * **Seule la date du serveur compte.**
@@ -64,21 +63,28 @@ export function CompteurCarte({ compact, enAvant }: Props) {
   );
   const maintenant = new Date().toISOString();
 
+  const forme = [styles.surface, enTete ? styles.enTete : styles.carte];
+  const raccord = enTete ? { raccord: 'suite' as const } : {};
+  const portraits = (
+    <View style={styles.portraits}>
+      {partenaires.map((p, rang) => (
+        <View key={p.id} style={rang > 0 && styles.second}>
+          <Avatar partenaire={p} taille={58} surCouverture />
+        </View>
+      ))}
+    </View>
+  );
+
   // Sans date connue, on le dit plutôt que d'inventer un chiffre.
   if (!depuis) {
     return (
-      <Carte ton={enAvant ? 'accent' : 'elevee'}>
-        <Texte variante="surtitre" style={enAvant ? styles.surAccent : undefined}>
-          Ensemble depuis
-        </Texte>
-        <Texte
-          variante="corps"
-          style={[styles.attente, enAvant ? styles.surAccentDoux : undefined]}
-        >
+      <Couverture style={forme} filigrane={250} {...raccord}>
+        {portraits}
+        <Texte variante="corps" style={styles.attente}>
           Indiquez votre date d’origine dans « Notre espace » pour que le compteur
           ait un sens.
         </Texte>
-      </Carte>
+      </Couverture>
     );
   }
 
@@ -89,98 +95,93 @@ export function CompteurCarte({ compact, enAvant }: Props) {
   // vient d'être franchi donnerait sinon une barre vide ou débordante.
   const avancement = Math.min(1, Math.max(0.02, jours / jalon.jour));
 
-  const surAccent = enAvant ? styles.surAccent : undefined;
-  const surAccentDoux = enAvant ? styles.surAccentDoux : undefined;
-
   return (
-    <Carte ton={enAvant ? 'accent' : 'elevee'}>
-      <Texte variante="surtitre" style={surAccent}>
-        Ensemble depuis
+    <Couverture style={forme} filigrane={250} {...raccord}>
+      {portraits}
+
+      <Texte
+        variante="afficheXl"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={styles.nombre}
+      >
+        {formaterJours(jours)}
+      </Texte>
+      <Texte variante="corps" style={styles.clair}>
+        jours ensemble
+      </Texte>
+      <Texte variante="petit" style={styles.doux}>
+        depuis le {dateLongue(depuis)}
       </Texte>
 
-      <View style={styles.ligne}>
-        <Texte
-          variante="afficheXl"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          style={[styles.nombre, surAccent]}
-        >
-          {formaterJours(jours)}
-        </Texte>
-        <Texte variante="sousTitre" style={[styles.unite, surAccentDoux]}>
-          jours
-        </Texte>
-      </View>
-
-      {!compact ? (
-        <Texte variante="petit" style={surAccentDoux}>
-          Depuis le {dateLongue(depuis)}
-        </Texte>
-      ) : null}
-
       <View style={styles.progression}>
-        <View
-          style={[
-            styles.rail,
-            {
-              backgroundColor: enAvant
-                ? colors.bordureSurAccent
-                : colors.fondNuance,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.jauge,
-              {
-                width: `${avancement * 100}%`,
-                backgroundColor: enAvant ? colors.texteInverse : colors.accent,
-              },
-            ]}
-          />
+        <View style={styles.rail}>
+          <View style={[styles.jauge, { width: `${avancement * 100}%` }]} />
         </View>
-
         <View style={styles.legende}>
-          <Texte variante="meta" style={surAccentDoux} numberOfLines={1}>
-            {jalon.libelle}
+          <Texte variante="meta" style={styles.doux} numberOfLines={1}>
+            Prochain cap : {jalon.libelle}
           </Texte>
-          <Texte variante="meta" style={surAccentDoux} numberOfLines={1}>
+          <Texte variante="meta" style={styles.doux} numberOfLines={1}>
             dans {jalon.joursRestants} {jalon.joursRestants > 1 ? 'jours' : 'jour'}
           </Texte>
         </View>
       </View>
-    </Carte>
+    </Couverture>
   );
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
-  ligne: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: espacements.xs,
-    marginTop: espacements.xxs,
+  surface: {
+    alignItems: 'center',
+    paddingHorizontal: margeEcran,
+    paddingBottom: espacements.lg,
   },
-  // `flexShrink` sur le nombre seulement : au-delà de mille jours, c'est lui
-  // qui se réduit, jamais l'unité — « 2 470 jour » se lisait comme une faute.
-  nombre: { flexShrink: 1 },
-  unite: { color: colors.texteDoux, flexShrink: 0 },
-
-  attente: { marginTop: espacements.sm },
-  progression: { marginTop: espacements.md, gap: espacements.xs },
+  enTete: {
+    paddingTop: espacements.sm,
+    borderBottomLeftRadius: rayons.xl,
+    borderBottomRightRadius: rayons.xl,
+  },
+  carte: { paddingTop: espacements.lg, borderRadius: rayons.lg },
+  portraits: { flexDirection: 'row' },
+  // Les deux portraits se touchent, comme les deux moitiés du sceau.
+  second: { marginLeft: -12 },
+  nombre: {
+    marginTop: espacements.xs,
+    fontSize: 60,
+    lineHeight: 66,
+    color: colors.surCouverture,
+    // Les chiffres elzéviriens de la serif montent et descendent : beaux dans
+    // une phrase, bancals quand le nombre est seul.
+    fontVariant: ['lining-nums'],
+  },
+  clair: { color: colors.surCouverture },
+  doux: { color: colors.surCouvertureDoux },
+  attente: {
+    marginTop: espacements.md,
+    textAlign: 'center',
+    color: colors.surCouverture,
+  },
+  progression: {
+    alignSelf: 'stretch',
+    marginTop: espacements.lg,
+    gap: espacements.xs,
+  },
   rail: {
     height: 4,
     borderRadius: rayons.rond,
     overflow: 'hidden',
+    backgroundColor: colors.surCouvertureVoile,
   },
-  jauge: { height: '100%', borderRadius: rayons.rond },
+  // L'or est réservé aux jalons : c'en est un.
+  jauge: {
+    height: '100%',
+    borderRadius: rayons.rond,
+    backgroundColor: palette.orClair,
+  },
   legende: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: espacements.sm,
   },
-
-  surAccent: { color: colors.texteInverse },
-  // Le voile se fait à l'opacité : une couleur fixe ne conviendrait pas aux
-  // deux thèmes, puisque `texteInverse` bascule du blanc à l'encre.
-  surAccentDoux: { color: colors.texteInverse, opacity: 0.82 },
 }));

@@ -1,8 +1,8 @@
 import { View } from 'react-native';
-import type { AnneeJournal, EntreeJournal } from '@lonlonbenu/shared';
+import type { AnneeJournal, EntreeJournal, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Carte, Texte } from '@/components/ui';
-import { espacements } from '@/design/theme';
+import { EtatVide, Jeton, Texte } from '@/components/ui';
+import { espacements, polices } from '@/design/theme';
 
 interface Props {
   annees: readonly AnneeJournal[];
@@ -25,23 +25,27 @@ interface Props {
 export function Frise({ annees }: Props) {
   if (annees.length === 0) {
     return (
-      <Carte>
-        <Texte variante="corpsDoux">
-          Votre frise se remplira d’elle-même : un projet mené au bout, un axe
-          refermé, une sortie vécue, un souvenir ajouté. Rien à faire de plus
-          qu’à vivre.
-        </Texte>
-      </Carte>
+      <EtatVide icone="book-open" ton="or">
+        Votre frise se remplira d’elle-même : un projet mené au bout, un axe
+        refermé, une sortie vécue, un souvenir ajouté. Rien à faire de plus qu’à
+        vivre.
+      </EtatVide>
     );
   }
 
   return (
     <View style={styles.pile}>
       {annees.map((annee) => (
-        <View key={annee.annee} style={styles.annee}>
-          <Texte variante="surtitre">{annee.annee}</Texte>
-          {annee.entrees.map((entree) => (
-            <LigneFrise key={entree.id} entree={entree} />
+        <View key={annee.annee}>
+          <Texte variante="titre" style={styles.titreAnnee}>
+            {annee.annee}
+          </Texte>
+          {annee.entrees.map((entree, rang) => (
+            <LigneFrise
+              key={entree.id}
+              entree={entree}
+              derniere={rang === annee.entrees.length - 1}
+            />
           ))}
         </View>
       ))}
@@ -49,20 +53,28 @@ export function Frise({ annees }: Props) {
   );
 }
 
-function LigneFrise({ entree }: { entree: EntreeJournal }) {
+/** Un fil relie les entrées : c'est une histoire, pas une pile de fiches. */
+function LigneFrise({
+  entree,
+  derniere,
+}: {
+  entree: EntreeJournal;
+  derniere: boolean;
+}) {
   return (
-    <Carte>
-      <View style={styles.ligne}>
-        <Texte variante="titre">{entree.emoji}</Texte>
-        <View style={styles.texte}>
-          <Texte variante="corps">{entree.titre}</Texte>
-          {entree.detail ? (
-            <Texte variante="petit">{entree.detail}</Texte>
-          ) : null}
-          <Texte variante="meta">{jourLisible(entree.jour)}</Texte>
-        </View>
+    <View style={styles.ligne}>
+      <View style={styles.rail}>
+        <Jeton emoji={entree.emoji} />
+        {derniere ? null : <View style={styles.fil} />}
       </View>
-    </Carte>
+      <View style={styles.texte}>
+        <Texte variante="corps" style={styles.titre}>
+          {entree.titre}
+        </Texte>
+        {entree.detail ? <Texte variante="petit">{entree.detail}</Texte> : null}
+        <Texte variante="meta">{jourLisible(entree.jour)}</Texte>
+      </View>
+    </View>
   );
 }
 
@@ -95,9 +107,12 @@ function jourLisible(jour: string): string {
   return `${Number(quantieme)} ${MOIS[index]}`;
 }
 
-const styles = stylesDynamiques(() => ({
-  pile: { gap: espacements.lg, marginTop: espacements.md },
-  annee: { gap: espacements.sm },
-  ligne: { flexDirection: 'row', gap: espacements.md, alignItems: 'flex-start' },
-  texte: { flex: 1, gap: espacements.xxs },
+const styles = stylesDynamiques(({ colors }: Theme) => ({
+  pile: { gap: espacements.lg },
+  titreAnnee: { marginBottom: espacements.sm },
+  ligne: { flexDirection: 'row', gap: espacements.md },
+  rail: { alignItems: 'center' },
+  fil: { flex: 1, width: 2, backgroundColor: colors.fondNuance },
+  texte: { flex: 1, minWidth: 0, gap: 2, paddingBottom: espacements.lg },
+  titre: { fontFamily: polices.corpsMoyen },
 }));

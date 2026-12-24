@@ -7,7 +7,7 @@ import {
   type CodeHumeur,
   type CodeStatut,
 } from '@lonlonbenu/shared';
-import { Avatar, Carte, Texte } from '@/components/ui';
+import { Avatar, Carte, Jeton, Pictogramme, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
@@ -49,7 +49,6 @@ export function CarteDuPartenaire() {
           <Texte variante="titre">{autre.prenom}</Texte>
           {statut ? (
             <Texte variante="petit">
-              {definitionStatut(statut.code as CodeStatut).emoji} {autre.prenom}{' '}
               {definitionStatut(statut.code as CodeStatut).lecture} ·{' '}
               {ilYA(statut.majLe)}
             </Texte>
@@ -57,6 +56,9 @@ export function CarteDuPartenaire() {
             <Texte variante="petit">N’a pas encore partagé de statut</Texte>
           )}
         </View>
+        {statut ? (
+          <Jeton emoji={definitionStatut(statut.code as CodeStatut).emoji} />
+        ) : null}
       </View>
 
       {statut?.note ? (
@@ -67,9 +69,10 @@ export function CarteDuPartenaire() {
 
       {humeurDeLautre ? (
         <View style={styles.humeur}>
-          <Texte variante="petit">
-            Humeur du jour ·{' '}
-            {definitionHumeur(humeurDeLautre.code as CodeHumeur).emoji}{' '}
+          <Pictogramme
+            emoji={definitionHumeur(humeurDeLautre.code as CodeHumeur).emoji}
+          />
+          <Texte variante="petit" style={styles.humeurTexte}>
             {definitionHumeur(humeurDeLautre.code as CodeHumeur).libelle}
             {humeurDeLautre.mot ? ` — ${humeurDeLautre.mot}` : ''}
           </Texte>
@@ -83,7 +86,11 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
   identite: { flex: 1, gap: espacements.xxs },
   note: { marginTop: espacements.md, fontStyle: 'italic' },
+  humeurTexte: { flex: 1 },
   humeur: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacements.xs,
     marginTop: espacements.md,
     paddingTop: espacements.md,
     borderTopWidth: StyleSheet.hairlineWidth,

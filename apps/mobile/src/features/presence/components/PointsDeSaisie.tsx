@@ -6,6 +6,8 @@ import { stylesDynamiques } from '@/design/stylesDynamiques';
 interface Props {
   /** Diamètre d'un point. Réduit dans l'en-tête, plein format dans le fil. */
   taille?: number;
+  /** Sur la couverture, où le bleu d'accent se perdrait. */
+  clair?: boolean;
 }
 
 /**
@@ -20,7 +22,7 @@ interface Props {
  * l'œil hors de la conversation, ce qui est exactement ce qu'il ne faut pas
  * dans un en-tête qu'on garde sous les yeux en lisant.
  */
-export function PointsDeSaisie({ taille = 5 }: Props) {
+export function PointsDeSaisie({ taille = 5, clair }: Props) {
   const valeurs = useRef([0, 1, 2].map(() => new Animated.Value(0.3))).current;
 
   useEffect(() => {
@@ -58,6 +60,7 @@ export function PointsDeSaisie({ taille = 5 }: Props) {
           key={i}
           style={[
             styles.point,
+            clair && styles.clair,
             { width: taille, height: taille, borderRadius: taille / 2, opacity },
           ]}
         />
@@ -69,4 +72,5 @@ export function PointsDeSaisie({ taille = 5 }: Props) {
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   rangee: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   point: { backgroundColor: colors.accent },
+  clair: { backgroundColor: colors.surCouverture },
 }));

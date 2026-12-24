@@ -57,7 +57,7 @@ export function ChoixTheme() {
               <Feather
                 name={choix.icone}
                 size={18}
-                color={actif ? colors.accentFonce : colors.texteDoux}
+                color={actif ? colors.texteInverse : colors.texteDoux}
               />
               <Texte
                 variante="petit"
@@ -92,12 +92,12 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     borderRadius: rayons.md,
     borderWidth: 1,
     borderColor: colors.bordure,
-    backgroundColor: colors.fondNuance,
+    backgroundColor: colors.fondEleve,
   },
   optionActive: {
     borderColor: colors.accent,
-    backgroundColor: colors.fondEleve,
+    backgroundColor: colors.accent,
   },
   pressee: { backgroundColor: colors.effleurement },
-  libelleActif: { color: colors.accentFonce },
+  libelleActif: { color: colors.texteInverse },
 }));

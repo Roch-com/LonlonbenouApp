@@ -14,6 +14,7 @@ import {
   Manrope_500Medium,
   Manrope_600SemiBold,
 } from '@expo-google-fonts/manrope';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   FournisseurTheme,
   useContexteTheme,
@@ -46,6 +47,10 @@ function DispositionRacine() {
     Manrope_400Regular,
     Manrope_500Medium,
     Manrope_600SemiBold,
+    // Les icônes avec les polices : chargées à la demande, elles laissaient un
+    // carré vide au premier affichage.
+    ...Feather.font,
+    ...MaterialCommunityIcons.font,
   });
 
   useEffect(() => {

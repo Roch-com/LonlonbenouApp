@@ -14,7 +14,7 @@ import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bouton, Carte, EnTeteApp, Texte } from '@/components/ui';
+import { Avatar, Bouton, Carte, EnTeteApp, Texte } from '@/components/ui';
 import {
   chrome,
   colors,
@@ -547,7 +547,7 @@ export function ChatEcran() {
     >
       <EnTeteApp
         titre={autre.prenom}
-        surtitre="Nous deux"
+        embleme={<Avatar partenaire={autre} taille={44} />}
         sousTitre={<LignePresence activite={activiteAutre} />}
         actions={
           coupleId

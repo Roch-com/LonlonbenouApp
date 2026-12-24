@@ -2,19 +2,23 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Ecran, EnTeteApp } from '@/components/ui';
+import { Ecran, EnTeteApp, RECOUVREMENT } from '@/components/ui';
 
 import { useNomEspace } from '@/features/reglages/stores/sessionServeurStore';
 import { useAttentes } from '@/features/reglages/hooks/useAttentes';
-import { Children, isValidElement } from 'react';
-import { Apparition } from './Apparition';
 import { BandeauReveil } from './BandeauReveil';
+import { enCascade, separerEnTete } from './composition';
 import { FeuilleAttentes } from './FeuilleAttentes';
 import { MenuPrincipal } from './MenuPrincipal';
 
 interface Props {
-  /** Nom de la section, en surtitre. Le titre est le nom de l'espace du couple. */
+  /** Nom de la section : le titre, si l'écran ne déclare pas d'`EnTete`. */
   section: string;
+  /**
+   * Prolonge la couverture dans le défilement, sur toute la largeur. L'accueil
+   * y met le compteur : fixe, il aurait pris la moitié de l'écran.
+   */
+  heros?: ReactNode;
   children: ReactNode;
   /** Un écran conversationnel gère son propre défilement. */
   defilable?: boolean;
@@ -31,6 +35,7 @@ interface Props {
  */
 export function EcranOnglet({
   section,
+  heros,
   children,
   defilable = true,
   onRafraichir,
@@ -43,11 +48,15 @@ export function EcranOnglet({
   const attentes = useAttentes();
   const nonLues = attentes.reduce((somme, a) => somme + a.nombre, 0);
 
+  const { enTete, contenu } = separerEnTete(children);
+
   return (
     <View style={styles.cadre}>
       <EnTeteApp
-        titre={nomEspace}
-        surtitre={section}
+        titre={enTete?.titre ?? section}
+        surtitre={enTete?.surtitre ?? nomEspace}
+        sousFeuille={!heros}
+        prolongee={!!heros}
         actions={[
           {
             icone: 'bell',
@@ -63,28 +72,20 @@ export function EcranOnglet({
         ]}
       />
 
-      <BandeauReveil />
+      <View style={heros ? styles.plein : styles.feuille}>
+        <BandeauReveil />
 
-      <Ecran
-        dansOnglets
-        sousEnTete
-        defilable={defilable}
-        {...(onRafraichir ? { onRafraichir } : {})}
-        {...(rafraichissement !== undefined ? { rafraichissement } : {})}
-      >
-        {/* Chaque bloc de premier niveau entre à son tour. La cascade se lit
-            comme un écran qui se compose, là où un affichage simultané donne
-            l'impression d'un saut. */}
-        {Children.toArray(children).map((enfant, rang) =>
-          isValidElement(enfant) ? (
-            <Apparition key={enfant.key ?? rang} rang={rang}>
-              {enfant}
-            </Apparition>
-          ) : (
-            enfant
-          ),
-        )}
-      </Ecran>
+        <Ecran
+          dansOnglets
+          sousEnTete
+          defilable={defilable}
+          {...(heros ? { heros } : {})}
+          {...(onRafraichir ? { onRafraichir } : {})}
+          {...(rafraichissement !== undefined ? { rafraichissement } : {})}
+        >
+          {enCascade(contenu, enTete?.sousTitre)}
+        </Ecran>
+      </View>
 
       <FeuilleAttentes
         visible={attentesOuvertes}
@@ -98,4 +99,14 @@ export function EcranOnglet({
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   cadre: { flex: 1, backgroundColor: colors.fond },
+  plein: { flex: 1 },
+  // La feuille remonte sur la couverture : c'est elle qui arrondit le bord.
+  feuille: {
+    flex: 1,
+    marginTop: -RECOUVREMENT,
+    borderTopLeftRadius: RECOUVREMENT,
+    borderTopRightRadius: RECOUVREMENT,
+    overflow: 'hidden',
+    backgroundColor: colors.fond,
+  },
 }));

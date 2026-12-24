@@ -1,51 +1,50 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import type { Theme } from '@lonlonbenu/shared';
-import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
-import { rayons } from '@/design/theme';
+import {
+  Pictogramme,
+  couleursDuTon,
+  tonDuPicto,
+  type TonPicto,
+} from './Pictogramme';
 
 interface Props {
   emoji?: string;
   icone?: keyof typeof Feather.glyphMap;
   taille?: number;
+  ton?: TonPicto;
 }
 
 /**
- * Rond de couleur douce qui porte un emoji ou une icône.
+ * Case de couleur douce qui porte une icône.
  *
- * Un emoji posé nu au début d'une ligne change de largeur d'un signe à l'autre
- * et décale le texte qui le suit : dans un rond de taille fixe, les colonnes
- * s'alignent.
+ * Sa forme est celle du sceau, un carré très arrondi, et non un rond : c'est
+ * le même geste répété en petit. La taille fixe aligne les colonnes de texte.
  */
-export function Jeton({ emoji, icone, taille = 40 }: Props) {
+export function Jeton({ emoji, icone, taille = 42, ton }: Props) {
   const colors = useCouleurs();
+  const { trait, fond } = couleursDuTon(ton ?? tonDuPicto(emoji), colors);
   return (
-    <View style={[styles.rond, { width: taille, height: taille }]}>
+    <View
+      style={{
+        width: taille,
+        height: taille,
+        borderRadius: taille * 0.34,
+        backgroundColor: fond,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+      }}
+    >
       {icone ? (
-        <Feather
-          name={icone}
-          size={Math.round(taille * 0.45)}
-          color={colors.accentFonce}
+        <Feather name={icone} size={Math.round(taille * 0.44)} color={trait} />
+      ) : emoji ? (
+        <Pictogramme
+          emoji={emoji}
+          taille={Math.round(taille * 0.52)}
+          couleur={trait}
         />
-      ) : (
-        <Text
-          allowFontScaling={false}
-          style={{ fontSize: Math.round(taille * 0.45) }}
-        >
-          {emoji}
-        </Text>
-      )}
+      ) : null}
     </View>
   );
 }
-
-const styles = stylesDynamiques(({ colors }: Theme) => ({
-  rond: {
-    borderRadius: rayons.rond,
-    backgroundColor: colors.fondNuance,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-}));

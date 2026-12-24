@@ -5,6 +5,7 @@ import { Texte } from './Texte';
 import {
   espacements,
   estPetitEcran,
+  estTresPetitEcran,
   ombres,
   polices,
   rayons,
@@ -32,7 +33,7 @@ interface Props<T extends string> {
  * et déformait la rangée.
  *
  * La réponse est double. Le texte est borné à une ligne et se réduit
- * légèrement plutôt que de se couper. Et sur petit écran, la rangée devient
+ * légèrement plutôt que de se couper. Et sous 340 points, la rangée devient
  * défilable — mieux vaut faire glisser que rendre trois libellés illisibles.
  */
 export function Segments<T extends string>({
@@ -52,7 +53,7 @@ export function Segments<T extends string>({
         onPress={() => onChanger(segment.cle)}
         style={({ pressed }) => [
           styles.segment,
-          !estPetitEcran && styles.segmentLarge,
+          !estTresPetitEcran && styles.segmentLarge,
           selectionne && styles.segmentActif,
           pressed && !selectionne && styles.segmentPresse,
         ]}
@@ -61,7 +62,7 @@ export function Segments<T extends string>({
           variante="petit"
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.85}
+          minimumFontScale={0.75}
           style={selectionne ? styles.texteActif : styles.texte}
         >
           {segment.libelle}
@@ -70,7 +71,7 @@ export function Segments<T extends string>({
     );
   });
 
-  if (estPetitEcran) {
+  if (estTresPetitEcran) {
     return (
       <ScrollView
         horizontal
@@ -99,7 +100,7 @@ export function Segments<T extends string>({
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   rangee: {
     flexDirection: 'row',
-    gap: espacements.xxs,
+    gap: estPetitEcran ? 0 : espacements.xxs,
     padding: espacements.xxs,
     borderRadius: rayons.rond,
     backgroundColor: colors.fondNuance,
@@ -122,16 +123,20 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
    * L'espace libre se répartit, la largeur vient du mot. À parts égales,
    * « Confidences » se coupait à côté d'un « Axes » perdu dans du vide.
    */
-  segmentLarge: { flexGrow: 1, paddingHorizontal: espacements.xs },
+  segmentLarge: {
+    flexGrow: 1,
+    flexShrink: 1,
+    paddingHorizontal: estPetitEcran ? espacements.xxs : espacements.xs,
+  },
   segmentActif: {
     backgroundColor: colors.fondEleve,
     ...ombres.effleuree,
   },
   segmentPresse: { backgroundColor: colors.effleurement },
-  texte: { color: colors.texteDoux, fontSize: 13.5 },
+  texte: { color: colors.texteDoux, fontSize: estPetitEcran ? 12.5 : 13.5 },
   texteActif: {
     color: colors.accentFonce,
-    fontSize: 13.5,
+    fontSize: estPetitEcran ? 12.5 : 13.5,
     fontFamily: polices.corpsFort,
   },
 }));

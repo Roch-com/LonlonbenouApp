@@ -61,6 +61,16 @@ export const colors = {
   or: palette.or,
   orClair: palette.orClair,
   orFonce: palette.orFonce,
+  /** Fond d'une icône dorée. */
+  orDoux: '#F4ECDA',
+
+  /**
+   * Ce qui se pose sur la couverture bleu nuit. Elle reste sombre dans les deux
+   * thèmes : ces trois valeurs ne basculent donc pas.
+   */
+  surCouverture: '#F5F8FC',
+  surCouvertureDoux: 'rgba(245, 248, 252, 0.76)',
+  surCouvertureVoile: 'rgba(245, 248, 252, 0.14)',
 
   tendresse: palette.rose,
   tendresseDouce: palette.roseClair,
@@ -108,7 +118,7 @@ export const typography = {
   tailles: {
     afficheXl: 44,
     affiche: 34,
-    titre: 26,
+    titre: 24,
     sousTitre: 20,
     corps: 16,
     petit: 14,
@@ -117,7 +127,7 @@ export const typography = {
   interlignes: {
     afficheXl: 50,
     affiche: 40,
-    titre: 32,
+    titre: 29,
     sousTitre: 26,
     corps: 24,
     petit: 20,
@@ -192,6 +202,8 @@ export const ombres = {
 export const degrades = {
   /** Fond général : bleu très pâle qui se réchauffe à peine vers le bas. */
   fond: [palette.ivoire, palette.creme, palette.sable] as const,
+  /** Couverture des écrans : bleu nuit, l'encre de la marque. */
+  couverture: ['#1A4478', '#12325B', '#0D2442'] as const,
   chrome: ['rgba(245,248,252,0.98)', 'rgba(233,240,248,0.92)'] as const,
   /** Boutons et surfaces actives : l'accent principal. */
   accent: ['#2A63A8', palette.bleu, palette.bleuFonce] as const,
@@ -288,6 +300,11 @@ export const colorsSombre = {
   or: paletteSombre.or,
   orClair: paletteSombre.orClair,
   orFonce: paletteSombre.orFonce,
+  orDoux: '#38301F',
+
+  surCouverture: '#F5F8FC',
+  surCouvertureDoux: 'rgba(245, 248, 252, 0.76)',
+  surCouvertureVoile: 'rgba(245, 248, 252, 0.14)',
 
   tendresse: paletteSombre.rose,
   tendresseDouce: paletteSombre.roseClair,
@@ -321,6 +338,7 @@ export const degradesSombre = {
     paletteSombre.creme,
     paletteSombre.ivoireOmbre,
   ] as const,
+  couverture: ['#1C3B63', '#152C4B', '#101F36'] as const,
   chrome: ['rgba(11,19,32,0.98)', 'rgba(27,39,57,0.92)'] as const,
   accent: [paletteSombre.bleuFonce, paletteSombre.bleu, '#5290CE'] as const,
   or: [paletteSombre.orClair, paletteSombre.or, paletteSombre.orFonce] as const,

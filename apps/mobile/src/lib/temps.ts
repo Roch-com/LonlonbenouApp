@@ -83,3 +83,8 @@ export function cleDuJour(iso: string): string {
   const d = new Date(iso);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
+
+/** « dans 2 jours » en titre de carte devient « Dans 2 jours ». */
+export function enTitre(texte: string): string {
+  return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1);
+}

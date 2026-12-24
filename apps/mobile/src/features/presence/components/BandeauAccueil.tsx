@@ -18,23 +18,21 @@ import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore'
 import { useAutre, useMoi } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useFilLisible } from '../hooks/useLecturesDechiffrees';
-import { CompteurCarte } from './CompteurCarte';
 import { Carrousel, type Diapositive } from './Carrousel';
 
 /**
- * Bandeau d'accueil : le compteur, puis ce qui mérite d'être vu aujourd'hui.
+ * Bandeau d'accueil : ce qui mérite d'être vu aujourd'hui.
  *
  * ## Ce qui décide de l'ordre
  *
- * Le compteur vient toujours en premier — c'est l'identité du couple, pas une
- * information passagère. Les suivantes sont classées par ce qu'elles demandent
- * d'attention : ce qui attend une réponse avant ce qui se contemple.
+ * Ce que les cartes demandent d'attention. Le compteur n'en fait plus partie :
+ * c'est l'identité du couple, il se tient en couverture, juste au-dessus.
  *
  * ## Ce qui décide de la présence
  *
  * **Une carte sans contenu n'apparaît pas.** Un « Aujourd'hui : rien de prévu »
  * qui défile chaque jour n'informe de rien et dilue les cartes qui, elles,
- * disent quelque chose. Seul le compteur est inconditionnel.
+ * disent quelque chose.
  */
 export function BandeauAccueil() {
   const moi = useMoi();
@@ -82,9 +80,7 @@ export function BandeauAccueil() {
     return scoreDuCouple(gestes, [ids[0]!, ids[1]!], maintenant);
   }, [gestes, partenaires, moi.id, autre.id, maintenant]);
 
-  const diapositives: Diapositive[] = [
-    { cle: 'compteur', contenu: <CompteurCarte enAvant /> },
-  ];
+  const diapositives: Diapositive[] = [];
 
   if (aVenir.length > 0) {
     diapositives.push({
@@ -183,9 +179,9 @@ export function BandeauAccueil() {
             {LIBELLES_BANDE[score.bande]}
           </Texte>
           <Texte variante="corpsDoux">
-            {score.joursVivants} jour{score.joursVivants > 1 ? 's' : ''} vivants sur
-            les {score.fenetreJours} derniers. C’est une mesure de l’activité, pas
-            une note de l’un ou de l’autre.
+            {score.joursVivants} jour
+            {score.joursVivants > 1 ? 's vivants' : ' vivant'} sur les{' '}
+            {score.fenetreJours} derniers. Jamais une note de l’un ou de l’autre.
           </Texte>
         </CarteLien>
       ),
@@ -198,14 +194,13 @@ export function BandeauAccueil() {
   diapositives.push({
     cle: 'promesse',
     contenu: (
-      <Carte>
+      <Carte style={styles.pleine}>
         <Texte variante="surtitre">Entre vous deux</Texte>
         <Texte variante="titre" style={styles.titre}>
           Rien ne se voit à sens unique
         </Texte>
         <Texte variante="corpsDoux">
           Ce que {autre.prenom} voit de vous, vous le voyez de {autre.prenom}.
-          Chaque partage s’active à deux et se coupe d’un seul côté.
         </Texte>
       </Carte>
     ),
@@ -216,6 +211,7 @@ export function BandeauAccueil() {
 
 const styles = stylesDynamiques((_theme: Theme) => ({
   liste: { marginTop: espacements.md, gap: espacements.md },
+  pleine: { flexGrow: 1 },
   ligne: { gap: espacements.xxs },
   titre: { marginTop: espacements.xxs, marginBottom: espacements.xxs },
 }));

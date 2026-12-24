@@ -6,7 +6,7 @@ import {
   trierProjets,
   type CategorieProjet,
 } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, Puce, Texte } from '@/components/ui';
+import { Bouton, Carte, Champ, EtatVide, Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { useSession } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
@@ -104,12 +104,10 @@ export function SectionProjets() {
       )}
 
       {tries.length === 0 ? (
-        <Carte discrete>
-          <Texte variante="corpsDoux">
-            Aucun projet pour l’instant. Un projet, c’est simplement quelque chose
-            que vous voulez faire arriver à deux.
-          </Texte>
-        </Carte>
+        <EtatVide icone="flag">
+          Aucun projet pour l’instant. Un projet, c’est simplement quelque chose que
+          vous voulez faire arriver à deux.
+        </EtatVide>
       ) : (
         tries.map((projet) => (
           <CarteProjet

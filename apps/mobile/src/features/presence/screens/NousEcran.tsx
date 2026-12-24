@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
-import { Avatar, Bouton, Carte, EnTete, Texte } from '@/components/ui';
+import { Bouton, Carte, EnTete, Texte } from '@/components/ui';
 import { EcranModale } from '@/components/chrome';
 import { espacements } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
@@ -30,7 +30,6 @@ export function NousEcran() {
   const router = useRouter();
   const moi = useMoi();
   const autre = useAutre();
-  const couple = useSession((e) => e.couple);
   const changerDePartenaire = useSession((e) => e.changerDePartenaire);
   const nomEspace = useNomEspace();
   const coupleId = useSessionServeur((e) => e.coupleId);
@@ -42,20 +41,6 @@ export function NousEcran() {
   return (
     <EcranModale section="Notre espace">
       <EnTete titre={nomEspace} />
-
-      <Carte>
-        <View style={styles.duo}>
-          {couple.partenaires.map((p) => (
-            <View key={p.id} style={styles.membre}>
-              <Avatar partenaire={p} taille={56} />
-              <Texte variante="corps">{p.prenom}</Texte>
-              {p.id === moi.id ? (
-                <Texte variante="meta">connecté·e ici</Texte>
-              ) : null}
-            </View>
-          ))}
-        </View>
-      </Carte>
 
       <CompteurCarte />
 
@@ -162,8 +147,6 @@ export function NousEcran() {
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
-  duo: { flexDirection: 'row', justifyContent: 'space-around' },
-  membre: { alignItems: 'center', gap: espacements.xs },
   partages: { marginTop: espacements.md, gap: espacements.lg },
   separateur: {
     height: StyleSheet.hairlineWidth,

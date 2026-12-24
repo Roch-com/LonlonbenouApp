@@ -27,6 +27,8 @@ interface Props {
   onRafraichir?: () => void;
   rafraichissement?: boolean;
   scrollProps?: ScrollViewProps;
+  /** Bloc de tête sur toute la largeur, avant le contenu. */
+  heros?: ReactNode;
 }
 
 /**
@@ -46,6 +48,7 @@ export function Ecran({
   onRafraichir,
   rafraichissement = false,
   scrollProps,
+  heros,
 }: Props) {
   const { degrades, colors } = useTheme();
   const marges = useSafeAreaInsets();
@@ -90,7 +93,7 @@ export function Ecran({
         style={styles.defilement}
         contentContainerStyle={[
           styles.contenu,
-          { paddingTop: hautDisponible, paddingBottom: basDisponible },
+          { paddingTop: heros ? 0 : hautDisponible, paddingBottom: basDisponible },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -108,6 +111,7 @@ export function Ecran({
           : {})}
         {...scrollProps}
       >
+        {heros ? <View style={styles.heros}>{heros}</View> : null}
         {children}
       </KeyboardAwareScrollView>
     </View>
@@ -118,6 +122,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   fond: { flex: 1, backgroundColor: colors.fond },
   defilement: { flex: 1 },
   plein: { flex: 1 },
+  heros: { marginHorizontal: -margeEcran, marginBottom: espacements.xs },
   contenu: {
     paddingHorizontal: margeEcran,
     gap: espacements.md,

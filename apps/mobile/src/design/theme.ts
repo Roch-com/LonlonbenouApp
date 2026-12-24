@@ -53,7 +53,7 @@ export const couleurParVariante = {
   corpsDoux: 'texteDoux',
   petit: 'texteDoux',
   meta: 'texteDoux',
-  surtitre: 'accent',
+  surtitre: 'accentFonce',
 } as const;
 
 /**
@@ -65,21 +65,27 @@ export const couleurParVariante = {
  * dans chaque variante. `Texte` applique la couleur à l'exécution, depuis le
  * thème actif.
  */
+/** Chiffres alignés : ceux de la serif dansent autour de la ligne. */
+const chiffres = { fontVariant: ['lining-nums' as const] };
+
 export const textes = {
   afficheXl: {
     fontFamily: polices.titre,
     fontSize: tailles.afficheXl,
     lineHeight: interlignes.afficheXl,
+    ...chiffres,
   },
   affiche: {
     fontFamily: polices.titre,
     fontSize: tailles.affiche,
     lineHeight: interlignes.affiche,
+    ...chiffres,
   },
   titre: {
     fontFamily: polices.titre,
     fontSize: tailles.titre,
     lineHeight: interlignes.titre,
+    ...chiffres,
   },
   sousTitre: {
     fontFamily: polices.corpsMoyen,
@@ -106,11 +112,11 @@ export const textes = {
     fontSize: tailles.minuscule,
     lineHeight: interlignes.minuscule,
   },
+  // Le titre d'une carte. Il était en petites capitales espacées : répétées
+  // cinq fois par écran, elles criaient toutes à la même hauteur.
   surtitre: {
     fontFamily: polices.corpsFort,
-    fontSize: tailles.minuscule,
-    lineHeight: interlignes.minuscule,
-    letterSpacing: typography.interlettrage.capitales,
-    textTransform: 'uppercase',
+    fontSize: 15,
+    lineHeight: 21,
   },
 } as const;

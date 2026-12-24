@@ -2,12 +2,11 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Children, isValidElement } from 'react';
-import { Ecran, EnTeteModale } from '@/components/ui';
-import { Apparition } from './Apparition';
+import { Ecran, EnTeteModale, RECOUVREMENT } from '@/components/ui';
+import { enCascade, separerEnTete } from './composition';
 
 interface Props {
-  /** Court libellé de contexte, affiché à gauche de la croix. */
+  /** Court libellé de contexte, au-dessus du titre. */
   section?: string;
   children: ReactNode;
   defilable?: boolean;
@@ -28,27 +27,34 @@ export function EcranModale({
   defilable = true,
   onFermer,
 }: Props) {
+  const { enTete, contenu } = separerEnTete(children);
+  const titre = enTete?.titre ?? section;
+  const surtitre = enTete ? (enTete.surtitre ?? section) : undefined;
+
   return (
     <View style={styles.cadre}>
       <EnTeteModale
-        {...(section ? { titre: section } : {})}
+        {...(titre ? { titre } : {})}
+        {...(surtitre && surtitre !== titre ? { surtitre } : {})}
         {...(onFermer ? { onFermer } : {})}
       />
-      <Ecran sousEnTete defilable={defilable}>
-        {Children.toArray(children).map((enfant, rang) =>
-          isValidElement(enfant) ? (
-            <Apparition key={enfant.key ?? rang} rang={rang}>
-              {enfant}
-            </Apparition>
-          ) : (
-            enfant
-          ),
-        )}
-      </Ecran>
+      <View style={styles.feuille}>
+        <Ecran sousEnTete defilable={defilable}>
+          {enCascade(contenu, enTete?.sousTitre)}
+        </Ecran>
+      </View>
     </View>
   );
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   cadre: { flex: 1, backgroundColor: colors.fond },
+  feuille: {
+    flex: 1,
+    marginTop: -RECOUVREMENT,
+    borderTopLeftRadius: RECOUVREMENT,
+    borderTopRightRadius: RECOUVREMENT,
+    overflow: 'hidden',
+    backgroundColor: colors.fond,
+  },
 }));

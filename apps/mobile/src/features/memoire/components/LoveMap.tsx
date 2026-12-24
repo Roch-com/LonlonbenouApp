@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import type { Souvenir, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Carte, LigneContenu, Texte } from '@/components/ui';
+import { Carte, EtatVide, LigneContenu, Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
 import { dateLongue } from '@/lib/temps';
 
@@ -56,12 +56,10 @@ export function LoveMap({ lieux }: Props) {
 
   if (!region) {
     return (
-      <Carte discrete>
-        <Texte variante="corpsDoux">
-          Aucun lieu marqué pour l’instant. Enregistrez-en un pendant que vous y
-          êtes : c’est là qu’on pense à le faire.
-        </Texte>
-      </Carte>
+      <EtatVide icone="map-pin" ton="tendresse">
+        Aucun lieu marqué pour l’instant. Enregistrez-en un pendant que vous y êtes
+        : c’est là qu’on pense à le faire.
+      </EtatVide>
     );
   }
 
