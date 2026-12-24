@@ -24,6 +24,8 @@ import {
   lirePartenaireId,
   lireRafraichissement,
 } from '../services/secretsSession';
+import { nomAppareil } from '../services/nomAppareil';
+import { effacerLesBrouillons } from '@/lib/brouillons';
 import { usePush } from './pushStore';
 
 export type EtatSessionServeur =
@@ -93,6 +95,7 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
           grant_type: 'refresh_token',
           refresh_token: refresh,
           client_id: CONFIGURATION_API.clientId,
+          appareil: nomAppareil(),
         },
       });
 
@@ -144,6 +147,7 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
         code,
         code_verifier: verificateur,
         client_id: CONFIGURATION_API.clientId,
+        appareil: nomAppareil(),
       },
     });
 
@@ -225,6 +229,7 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
       // L'inscription push suit la session : cet appareil ne doit plus être
       // annoncé comme joignable pour quelqu'un qui vient de s'en déconnecter.
       await usePush.getState().oublier();
+      effacerLesBrouillons();
 
       await effacerSession();
       set({

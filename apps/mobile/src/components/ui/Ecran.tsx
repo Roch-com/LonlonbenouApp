@@ -29,6 +29,8 @@ interface Props {
   scrollProps?: ScrollViewProps;
   /** Bloc de tête sur toute la largeur, avant le contenu. */
   heros?: ReactNode;
+  /** Place gardée en bas, pour qu'un bouton flottant ne couvre rien. */
+  reserveBas?: number;
 }
 
 /**
@@ -49,6 +51,7 @@ export function Ecran({
   rafraichissement = false,
   scrollProps,
   heros,
+  reserveBas = 0,
 }: Props) {
   const { degrades, colors } = useTheme();
   const marges = useSafeAreaInsets();
@@ -56,9 +59,11 @@ export function Ecran({
   const hautDisponible = sousEnTete ? espacements.md : marges.top + espacements.md;
   // Sous les onglets, la barre couvre déjà la zone sûre du bas : on ajoute sa
   // hauteur, pas les deux, sinon on creuse un vide de 80 px.
-  const basDisponible = dansOnglets
-    ? chrome.barreOnglets + marges.bottom + espacements.lg
-    : marges.bottom + espacements.xxl;
+  const basDisponible =
+    reserveBas +
+    (dansOnglets
+      ? chrome.barreOnglets + marges.bottom + espacements.lg
+      : marges.bottom + espacements.xxl);
 
   const fond = (
     <LinearGradient

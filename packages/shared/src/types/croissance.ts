@@ -95,6 +95,15 @@ export interface Reconnaissance {
 }
 
 /**
+ * L'un propose d'effacer ce que les deux ont écrit ; rien ne disparaît tant
+ * que l'autre n'a pas accepté. Sert aux axes comme aux parcours.
+ */
+export interface AccordDemande {
+  par: PartenaireId;
+  le: string;
+}
+
+/**
  * Les quatre statuts du §8.5.
  *
  * Dérivés plutôt que stockés : un statut qu'on pose à la main se désynchronise
@@ -121,6 +130,8 @@ export interface AxeCroissance {
   importance?: NiveauImportance;
   /** Progrès reconnus. Un axe peut en porter un de chaque côté. */
   reconnaissances?: readonly Reconnaissance[];
+  /** Suppression proposée par l'un, en attente de l'autre. */
+  suppression?: AccordDemande;
   clotureLe?: string;
 }
 

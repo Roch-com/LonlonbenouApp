@@ -14,10 +14,15 @@ import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { Carte, Texte } from '@/components/ui';
 import { enTitre } from '@/lib/temps';
-import { espacements, rayons } from '@/design/theme';
+import { chrome, espacements, rayons } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useCycle } from '@/features/intimite/stores/cycleStore';
 import { useViePratique } from '../stores/viePratiqueStore';
+
+interface Props {
+  /** Toucher une ligne du jour ouvre la fiche de l'élément. */
+  onOuvrir: (sorte: SorteMarque, reference: string) => void;
+}
 
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
@@ -43,7 +48,7 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
  * le niveau autorise — et rien du tout s'il n'y a pas de partage. Un
  * calendrier ne doit pas devenir la porte dérobée du module le plus sensible.
  */
-export function VueCalendrier() {
+export function VueCalendrier({ onOuvrir }: Props) {
   const colors = useCouleurs();
   const depuis = useSessionServeur((e) => e.depuis);
   const evenements = useViePratique((e) => e.evenements);
@@ -204,7 +209,13 @@ export function VueCalendrier() {
             </Texte>
           ) : (
             duJour.map((marque, i) => (
-              <View key={i} style={styles.ligne}>
+              <Pressable
+                key={i}
+                accessibilityRole={marque.reference ? 'button' : 'text'}
+                disabled={!marque.reference}
+                onPress={() => onOuvrir(marque.sorte, marque.reference!)}
+                style={({ pressed }) => [styles.ligne, pressed && styles.pressee]}
+              >
                 <View
                   style={[
                     styles.pastille,
@@ -215,7 +226,14 @@ export function VueCalendrier() {
                   <Texte variante="corps">{marque.titre}</Texte>
                   <Texte variante="meta">{LIBELLES[marque.sorte]}</Texte>
                 </View>
-              </View>
+                {marque.reference ? (
+                  <Feather
+                    name="chevron-right"
+                    size={18}
+                    color={colors.texteVoile}
+                  />
+                ) : null}
+              </Pressable>
             ))
           )}
         </View>
@@ -264,13 +282,13 @@ function couleurDe(sorte: SorteMarque, colors: Theme['colors']): string {
     case 'evenement':
       return colors.accent;
     case 'jalon':
-      return colors.or;
+      return colors.texteVoile;
     case 'initiative':
       return colors.accentDoux;
     case 'cycle':
       return colors.tendresse;
-    default:
-      return colors.accentFonce;
+    case 'anniversaire':
+      return colors.or;
   }
 }
 
@@ -314,7 +332,12 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     gap: espacements.sm,
   },
   vide: { marginTop: espacements.xs },
-  ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
+  ligne: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacements.sm,
+    minHeight: chrome.toucheMin,
+  },
   pastille: { width: 8, height: 8, borderRadius: 4 },
   ligneTexte: { flex: 1, minWidth: 0 },
   legende: {

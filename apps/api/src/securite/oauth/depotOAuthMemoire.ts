@@ -1,5 +1,6 @@
 import type { DemandeReinitialisation } from '@lonlonbenu/shared';
 import type {
+  ChangementCourriel,
   CodeAutorisation,
   Compte,
   DepotOAuth,
@@ -11,6 +12,7 @@ export function creerDepotOAuthMemoire(): DepotOAuth {
   const comptes = new Map<string, Compte>();
   const codes = new Map<string, CodeAutorisation>();
   const rafraichissements = new Map<string, JetonRafraichissement>();
+  const changementsCourriel = new Map<string, ChangementCourriel>();
   const revoques = new Map<string, string>();
 
   const copie = <T>(v: T): T => structuredClone(v);
@@ -32,6 +34,10 @@ export function creerDepotOAuthMemoire(): DepotOAuth {
       },
       async supprimer(id) {
         comptes.delete(id);
+        changementsCourriel.delete(id);
+        for (const [cle, jeton] of rafraichissements) {
+          if (jeton.compteId === id) rafraichissements.delete(cle);
+        }
       },
     },
     codes: {
@@ -57,6 +63,28 @@ export function creerDepotOAuthMemoire(): DepotOAuth {
             jeton.revoqueLe = quand;
         }
       },
+      async sessions(compteId, maintenant) {
+        const jetons = [...rafraichissements.values()].filter(
+          (j) => j.compteId === compteId,
+        );
+        return jetons
+          .filter(
+            (j) =>
+              !j.utiliseLe &&
+              !j.revoqueLe &&
+              Date.parse(j.expireLe) > Date.parse(maintenant),
+          )
+          .map((j) => ({
+            famille: j.famille,
+            ...(j.appareil ? { appareil: j.appareil } : {}),
+            ouverteLe: jetons
+              .filter((k) => k.famille === j.famille)
+              .map((k) => k.emisLe)
+              .sort()[0]!,
+            activeLe: j.emisLe,
+          }))
+          .sort((a, b) => b.activeLe.localeCompare(a.activeLe));
+      },
     },
     reinitialisations: {
       async parEmpreinte(empreinte) {
@@ -75,12 +103,22 @@ export function creerDepotOAuthMemoire(): DepotOAuth {
       },
     },
 
-    revocations: {
-      async revoquer(jti, expireLe) {
-        revoques.set(jti, expireLe);
+    changementsCourriel: {
+      async pour(compteId) {
+        const trouve = changementsCourriel.get(compteId);
+        return trouve ? copie(trouve) : undefined;
       },
-      async estRevoque(jti) {
-        return revoques.has(jti);
+      async enregistrer(changement) {
+        changementsCourriel.set(changement.compteId, copie(changement));
+      },
+    },
+
+    revocations: {
+      async revoquer(cle, expireLe) {
+        revoques.set(cle, expireLe);
+      },
+      async estRevoque(cles) {
+        return cles.some((cle) => revoques.has(cle));
       },
     },
   };

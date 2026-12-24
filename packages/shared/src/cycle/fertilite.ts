@@ -115,7 +115,7 @@ export interface LectureFertilite {
 }
 
 export const RESERVE_FERTILITE =
-  'Cette fenêtre est estimée à partir de vos cycles saisis : elle a une marge de plusieurs jours et ne remplace ni un avis médical, ni un suivi de fertilité.';
+  'Une estimation, avec une marge de plusieurs jours : ne remplace ni un avis médical, ni un suivi de fertilité.';
 
 /**
  * Où en est le cycle par rapport à la fenêtre.

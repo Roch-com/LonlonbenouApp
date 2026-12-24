@@ -29,6 +29,11 @@ export interface CanalTempsReel {
   detacher(partenaireId: string, socket: WebSocket): void;
   /** Pousse une charge. Rend faux si la personne n'est pas connectée. */
   pousser(partenaireId: string, charge: unknown): boolean;
+  /**
+   * Coupe la connexion d'une personne après la fermeture d'une session. Un
+   * téléphone encore autorisé se reconnecte seul ; l'autre se voit refuser.
+   */
+  couper(partenaireId: string): void;
   /** Vrai si la personne a un socket ouvert. */
   present(partenaireId: string): boolean;
 }
@@ -61,6 +66,11 @@ export function creerCanalTempsReel(): CanalTempsReel {
       } catch {
         return false;
       }
+    },
+
+    couper(partenaireId) {
+      sockets.get(partenaireId)?.close(4000, 'session_fermee');
+      sockets.delete(partenaireId);
     },
 
     present(partenaireId) {

@@ -60,11 +60,16 @@ export interface ServicePhotos {
     ids: readonly string[],
     taille: TaillePhoto,
   ): Promise<{ ok: boolean; motif?: RefusPhotos; liens?: Record<string, string> }>;
-  /** Vrai si ces photos peuvent rejoindre un nouveau souvenir de cette personne. */
+  /**
+   * Vrai si ces photos peuvent former l'image de ce souvenir : celles qu'il
+   * porte déjà, et celles que cette personne vient de déposer.
+   */
   rattachables(
     coupleId: string,
     auteurId: PartenaireId,
     ids: readonly string[],
+    /** Absent : le souvenir n'existe pas encore. */
+    souvenirId?: string,
   ): Promise<boolean>;
   /** Détruit ce qui doit l'être. Rend le nombre d'images disparues. */
   purger(maintenant?: Date): Promise<number>;
@@ -144,7 +149,7 @@ export function creerServicePhotos(
       };
     },
 
-    async rattachables(coupleId, auteurId, ids) {
+    async rattachables(coupleId, auteurId, ids, souvenirId) {
       if (ids.length === 0) return true;
       if (ids.length > PHOTOS_PAR_SOUVENIR || new Set(ids).size !== ids.length) {
         return false;
@@ -152,7 +157,9 @@ export function creerServicePhotos(
       const photos = await depot.photos.parIds(coupleId, ids);
       return (
         photos.length === ids.length &&
-        photos.every((p) => p.creePar === auteurId && !p.souvenirId)
+        photos.every((p) =>
+          p.souvenirId ? p.souvenirId === souvenirId : p.creePar === auteurId,
+        )
       );
     },
 

@@ -23,6 +23,7 @@ import {
   definirStatutServeur,
   faireUnCheckInServeur,
   lirePresence,
+  retirerDeLaPresence,
   type VuePresenceServeur,
 } from '../api/presence.api';
 import { cleDeMessages } from '../services/clesMessages';
@@ -55,6 +56,12 @@ interface EtatPresence {
     moiId: string,
     lieu: string,
     mot?: string,
+  ) => Promise<boolean>;
+  /** Statut, humeur ou check-in, les siens seulement. */
+  retirer: (
+    coupleId: string,
+    moiId: string,
+    quoi: Parameters<typeof retirerDeLaPresence>[1],
   ) => Promise<boolean>;
   declencherSos: (
     coupleId: string,
@@ -165,6 +172,9 @@ export const usePresence = create<EtatPresence>()(
               await sceller(mot),
             ),
           ),
+
+        retirer: (coupleId, moiId, quoi) =>
+          ecrire(coupleId, moiId, () => retirerDeLaPresence(coupleId, quoi)),
 
         declencherSos: (coupleId, moiId, lieu, message) =>
           ecrire(coupleId, moiId, async () =>

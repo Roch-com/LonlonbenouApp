@@ -25,7 +25,9 @@ import type {
   CoupleServeur,
   Depot,
   EpingleServeur,
+  MessageAllege,
   MessageScelle,
+  PositionMessage,
 } from '../../domaine/depot.ts';
 import { prevenirLAutre, type Expediteur } from '../notifications/expedition.ts';
 
@@ -35,6 +37,8 @@ export type RefusChat =
   | 'couple_dissocie'
   | 'enveloppe_invalide'
   | 'date_invalide'
+  | 'curseur_invalide'
+  | 'identifiant_invalide'
   | 'deja_remis'
   | 'introuvable'
   | 'cle_manquante'
@@ -54,6 +58,66 @@ export interface ClesDuCouple {
   echangePret: boolean;
 }
 
+/** Tel qu'une page le sert. `envoyeLe` y vaut la date de remise s'il y en a une. */
+export type MessageDePage = Omit<MessageAllege, 'remettreLe'>;
+
+export interface DemandeDePage {
+  limite: number;
+  /** Curseur rendu par la page précédente : la suite, vers le passé. */
+  avant?: string;
+  /** `instant` de la lecture précédente : ce qui a changé depuis. */
+  depuis?: string;
+  /** Messages hors page dont le téléphone montre un extrait. */
+  avec?: readonly string[];
+}
+
+export interface PageDeChat {
+  /** Du plus ancien au plus récent. */
+  messages: MessageDePage[];
+  /** Curseur vers les messages plus anciens. Absent : il n'y en a plus. */
+  suite?: string;
+  /** Ce qui suit n'accompagne que la page la plus récente. */
+  instant?: string;
+  nonLus?: number;
+  epingle?: EpingleServeur;
+  annexes?: MessageDePage[];
+  modifies?: MessageDePage[];
+  /** Trop de changements pour les énumérer : oublier ce qui est plus ancien. */
+  modifiesTronques?: boolean;
+}
+
+/** Une page. Au-delà, on retomberait dans ce que la pagination évite. */
+export const LIMITE_PAGE_MAX = 200;
+const LIMITE_ANNEXES = 50;
+const LIMITE_MODIFIES = 500;
+
+/**
+ * Recul de `instant` : un changement daté juste avant la lecture mais écrit
+ * juste après serait sinon manqué par celle-ci et par la suivante.
+ */
+const MARGE_INSTANT_MS = 10_000;
+
+const versCurseur = (m: MessageDePage): string => `${m.envoyeLe}_${m.id}`;
+
+function lireLeCurseur(curseur: string): PositionMessage | undefined {
+  const coupure = curseur.indexOf('_');
+  const date = curseur.slice(0, coupure);
+  const id = curseur.slice(coupure + 1);
+  if (coupure < 0 || !id || Number.isNaN(Date.parse(date))) return undefined;
+  return { date: new Date(date).toISOString(), id };
+}
+
+/**
+ * Un message programmé se lit à l'heure où il est arrivé. Laisser sa date
+ * d'écriture le ferait passer pour ancien au milieu des messages du jour.
+ */
+const pourUnePage = ({ remettreLe, ...m }: MessageAllege): MessageDePage => ({
+  ...m,
+  envoyeLe: remettreLe ?? m.envoyeLe,
+});
+
+const IDENTIFIANT_CLIENT = /^[\w-]{8,64}$/;
+
 export interface ServiceChat {
   publierClePublique(
     coupleId: string,
@@ -68,6 +132,22 @@ export interface ServiceChat {
     coupleId: string,
     lecteurId: PartenaireId,
   ): Promise<{ ok: boolean; motif?: RefusChat; messages?: MessageScelle[] }>;
+  /** Les derniers messages, ou ceux d'avant. `lister` reste entier. */
+  page(
+    coupleId: string,
+    lecteurId: PartenaireId,
+    demande: DemandeDePage,
+  ): Promise<{ ok: boolean; motif?: RefusChat; page?: PageDeChat }>;
+  parIds(
+    coupleId: string,
+    lecteurId: PartenaireId,
+    ids: readonly string[],
+  ): Promise<{ ok: boolean; motif?: RefusChat; messages?: MessageDePage[] }>;
+  audio(
+    coupleId: string,
+    lecteurId: PartenaireId,
+    messageId: string,
+  ): Promise<{ ok: boolean; motif?: RefusChat; audioScelle?: string }>;
   envoyer(
     coupleId: string,
     auteurId: PartenaireId,
@@ -79,7 +159,15 @@ export interface ServiceChat {
     remettreLe?: string,
     /** Note vocale accompagnant le message (§8.3). */
     vocal?: { audioScelle: string; dureeS: number },
-  ): Promise<{ ok: boolean; motif?: RefusChat; message?: MessageScelle }>;
+    /** Tiré par le téléphone : le même envoi repris ne crée rien. */
+    idClient?: string,
+  ): Promise<{
+    ok: boolean;
+    motif?: RefusChat;
+    message?: MessageScelle;
+    /** Déjà reçu : l'autre a été prévenu la première fois. */
+    dejaRecu?: boolean;
+  }>;
   /** Messages que j'ai programmés et qui n'ont pas encore été remis. */
   enAttente(
     coupleId: string,
@@ -188,6 +276,101 @@ export function creerServiceChat(
       return { ok: true, messages };
     },
 
+    async page(coupleId, lecteurId, { limite, avant, depuis, avec = [] }) {
+      const acces = await autoriser(depot, coupleId, lecteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const position = avant === undefined ? undefined : lireLeCurseur(avant);
+      if (avant !== undefined && !position) {
+        return { ok: false, motif: 'curseur_invalide' };
+      }
+      if (depuis !== undefined && Number.isNaN(Date.parse(depuis))) {
+        return { ok: false, motif: 'date_invalide' };
+      }
+
+      const debut = new Date();
+      const maintenant = debut.toISOString();
+      const taille = Math.min(
+        Math.max(Math.trunc(limite) || 1, 1),
+        LIMITE_PAGE_MAX,
+      );
+
+      // Un de plus que demandé : c'est lui qui dit s'il y a une suite.
+      const lus = (
+        await depot.chat.page(coupleId, {
+          limite: taille + 1,
+          maintenant,
+          ...(position ? { avant: position } : {}),
+        })
+      ).map(pourUnePage);
+      const messages = lus.slice(-taille);
+      const suite = lus.length > taille ? versCurseur(messages[0]!) : undefined;
+      if (position)
+        return { ok: true, page: { messages, ...(suite ? { suite } : {}) } };
+
+      const [nonLus, epingle, modifies] = await Promise.all([
+        depot.chat.nombreNonLus(coupleId, lecteurId, maintenant),
+        depot.chat.epingle(coupleId),
+        depuis === undefined
+          ? []
+          : depot.chat.modifiesDepuis(
+              coupleId,
+              new Date(depuis).toISOString(),
+              LIMITE_MODIFIES + 1,
+              maintenant,
+            ),
+      ]);
+
+      const presents = new Set(messages.map((m) => m.id));
+      const manquants = [
+        ...new Set([...(epingle ? [epingle.messageId] : []), ...avec]),
+      ]
+        .filter((id) => !presents.has(id))
+        .slice(0, LIMITE_ANNEXES);
+      const annexes =
+        manquants.length > 0
+          ? await depot.chat.parIds(coupleId, manquants, maintenant)
+          : [];
+
+      return {
+        ok: true,
+        page: {
+          messages,
+          ...(suite ? { suite } : {}),
+          instant: new Date(debut.getTime() - MARGE_INSTANT_MS).toISOString(),
+          nonLus,
+          ...(epingle ? { epingle } : {}),
+          annexes: annexes.map(pourUnePage),
+          modifies: modifies.slice(0, LIMITE_MODIFIES).map(pourUnePage),
+          modifiesTronques: modifies.length > LIMITE_MODIFIES,
+        },
+      };
+    },
+
+    async parIds(coupleId, lecteurId, ids) {
+      const acces = await autoriser(depot, coupleId, lecteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      const messages = await depot.chat.parIds(
+        coupleId,
+        ids.slice(0, LIMITE_ANNEXES),
+        new Date().toISOString(),
+      );
+      return { ok: true, messages: messages.map(pourUnePage) };
+    },
+
+    async audio(coupleId, lecteurId, messageId) {
+      const acces = await autoriser(depot, coupleId, lecteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      const audioScelle = await depot.chat.audio(
+        coupleId,
+        messageId,
+        new Date().toISOString(),
+      );
+      return audioScelle
+        ? { ok: true, audioScelle }
+        : { ok: false, motif: 'introuvable' };
+    },
+
     async enAttente(coupleId, auteurId) {
       const acces = await autoriser(depot, coupleId, auteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
@@ -227,7 +410,7 @@ export function creerServiceChat(
       return { ok: true };
     },
 
-    async envoyer(coupleId, auteurId, enveloppe, remettreLe, vocal) {
+    async envoyer(coupleId, auteurId, enveloppe, remettreLe, vocal, idClient) {
       const acces = await autoriser(depot, coupleId, auteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
@@ -257,6 +440,10 @@ export function creerServiceChat(
         return { ok: false, motif: 'date_invalide' };
       }
 
+      if (idClient !== undefined && !IDENTIFIANT_CLIENT.test(idClient)) {
+        return { ok: false, motif: 'identifiant_invalide' };
+      }
+
       const message: MessageScelle = {
         id: randomUUID(),
         auteurId,
@@ -266,7 +453,7 @@ export function creerServiceChat(
         // près pour rien.
         remettreLe:
           remettreLe && Date.parse(remettreLe) > Date.now()
-            ? remettreLe
+            ? new Date(remettreLe).toISOString()
             : undefined,
         envoyeLe: new Date().toISOString(),
         ...(vocal
@@ -278,7 +465,12 @@ export function creerServiceChat(
             }
           : {}),
       };
-      await depot.chat.ajouter(coupleId, message);
+      if (!(await depot.chat.ajouter(coupleId, message, idClient))) {
+        const recu = await depot.chat.parIdClient(coupleId, auteurId, idClient!);
+        return recu
+          ? { ok: true, message: recu, dejaRecu: true }
+          : { ok: false, motif: 'introuvable' };
+      }
       // Un message programmé n'existe pas encore pour l'autre.
       if (message.remettreLe) {
         surProgramme(new Date(message.remettreLe));
@@ -360,7 +552,12 @@ export function creerServiceChat(
       if (message.retireLe) return { ok: false, motif: 'deja_retire' };
 
       if (emojiScelle === undefined) {
-        await depot.chat.retirerReaction(coupleId, messageId, partenaireId);
+        await depot.chat.retirerReaction(
+          coupleId,
+          messageId,
+          partenaireId,
+          new Date().toISOString(),
+        );
       } else {
         if (!estScelleMessage(emojiScelle)) {
           return { ok: false, motif: 'enveloppe_invalide' };

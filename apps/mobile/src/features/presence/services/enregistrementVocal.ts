@@ -22,15 +22,77 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { ouvrirMessage, scellerMessage, LONGUEUR_NONCE } from '@lonlonbenu/shared';
 import * as Crypto from 'expo-crypto';
+import { estProvisoire } from '@/lib/conversation';
+import { lireAudio } from '../api/chat.api';
 
 /** Dossier des clairs temporaires, dans le cache et non dans les documents. */
 const DOSSIER_VOCAL = `${FileSystem.cacheDirectory}vocaux/`;
 
-async function assurerLeDossier(): Promise<void> {
-  const info = await FileSystem.getInfoAsync(DOSSIER_VOCAL);
+/** Notes déjà écoutées, **encore scellées**, pour les réécouter hors ligne. */
+const DOSSIER_SCELLES = `${FileSystem.cacheDirectory}vocaux-scelles/`;
+
+/**
+ * Notes pas encore parties, scellées elles aussi. Dans les documents : le
+ * système peut vider le cache, et c'est ici le seul exemplaire.
+ */
+const DOSSIER_ENVOIS = `${FileSystem.documentDirectory}envois/`;
+
+async function assurerLeDossier(dossier: string): Promise<void> {
+  const info = await FileSystem.getInfoAsync(dossier);
   if (!info.exists) {
-    await FileSystem.makeDirectoryAsync(DOSSIER_VOCAL, { intermediates: true });
+    await FileSystem.makeDirectoryAsync(dossier, { intermediates: true });
   }
+}
+
+const cheminScelle = (id: string) =>
+  `${estProvisoire(id) ? DOSSIER_ENVOIS : DOSSIER_SCELLES}${id}`;
+
+const effacer = (chemin: string) =>
+  FileSystem.deleteAsync(chemin, { idempotent: true }).catch(() => undefined);
+
+export async function garderAudioScelle(
+  id: string,
+  audioScelle: string,
+): Promise<void> {
+  await assurerLeDossier(estProvisoire(id) ? DOSSIER_ENVOIS : DOSSIER_SCELLES);
+  await FileSystem.writeAsStringAsync(cheminScelle(id), audioScelle);
+}
+
+export async function lireAudioScelle(id: string): Promise<string | undefined> {
+  try {
+    const chemin = cheminScelle(id);
+    const info = await FileSystem.getInfoAsync(chemin);
+    return info.exists ? await FileSystem.readAsStringAsync(chemin) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** L'audio scellé d'une note : celui du téléphone, sinon celui du serveur. */
+export async function chargerAudioScelle(
+  coupleId: string,
+  id: string,
+): Promise<string> {
+  const garde = await lireAudioScelle(id);
+  if (garde) return garde;
+  const recu = await lireAudio(coupleId, id);
+  // Sans place sur le disque, on écoute quand même.
+  await garderAudioScelle(id, recu).catch(() => undefined);
+  return recu;
+}
+
+/** L'envoi est confirmé : son audio suit le message sous son vrai nom. */
+export async function adopterVocal(idLocal: string, id: string): Promise<void> {
+  try {
+    await assurerLeDossier(DOSSIER_SCELLES);
+    await FileSystem.moveAsync({
+      from: cheminScelle(idLocal),
+      to: cheminScelle(id),
+    });
+  } catch {
+    // Il se rechargera du serveur à l'écoute.
+  }
+  await oublierVocal(idLocal);
 }
 
 /**
@@ -81,28 +143,27 @@ export async function ouvrirVocal(
     return undefined;
   }
 
-  await assurerLeDossier();
+  await assurerLeDossier(DOSSIER_VOCAL);
   await FileSystem.writeAsStringAsync(chemin, base64, {
     encoding: FileSystem.EncodingType.Base64,
   });
   return chemin;
 }
 
-/** Efface le clair d’une note. Utilisé quand un message est retiré. */
+/** Efface une note de ce téléphone, scellée et en clair. */
 export async function oublierVocal(messageId: string): Promise<void> {
-  await FileSystem.deleteAsync(`${DOSSIER_VOCAL}${messageId}.m4a`, {
-    idempotent: true,
-  }).catch(() => undefined);
+  await Promise.all([
+    effacer(`${DOSSIER_VOCAL}${messageId}.m4a`),
+    effacer(cheminScelle(messageId)),
+  ]);
 }
 
 /**
- * Efface tous les clairs temporaires.
+ * Efface toutes les notes de ce téléphone.
  *
  * Appelé à la dissociation : les enveloppes disparaissent du serveur, mais un
  * fichier déchiffré resté dans le cache survivrait à la séparation.
  */
 export async function oublierTousLesVocaux(): Promise<void> {
-  await FileSystem.deleteAsync(DOSSIER_VOCAL, { idempotent: true }).catch(
-    () => undefined,
-  );
+  await Promise.all([DOSSIER_VOCAL, DOSSIER_SCELLES, DOSSIER_ENVOIS].map(effacer));
 }

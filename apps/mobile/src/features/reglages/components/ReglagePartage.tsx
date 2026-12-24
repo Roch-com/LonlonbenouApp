@@ -66,7 +66,7 @@ export function ReglagePartage({ module, sansTitre }: Props) {
 export function explication(raison: RaisonAcces, prenomAutre: string): string {
   switch (raison) {
     case 'partage_actif':
-      return 'Actif des deux côtés, dans les mêmes conditions.';
+      return 'Actif pour vous deux.';
     case 'en_pause_de_mon_cote':
       return `En pause de votre côté. ${prenomAutre} ne voit rien, vous non plus.`;
     case 'en_pause_cote_partenaire':

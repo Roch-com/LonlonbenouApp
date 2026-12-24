@@ -1,251 +1,131 @@
 import { useState } from 'react';
-import { View } from 'react-native';
-import type { Theme } from '@lonlonbenu/shared';
-import { stylesDynamiques } from '@/design/stylesDynamiques';
+import { StyleSheet, View } from 'react-native';
 import {
-  CATEGORIES_SORTIE,
   definitionCategorieSortie,
   idees,
-  IDEES_SUGGEREES,
   journal,
   prevues,
   quand,
-  resumeJournal,
-  type CategorieSortie,
+  type Initiative,
 } from '@lonlonbenu/shared';
-import {
-  Bouton,
-  Carte,
-  Champ,
-  ChampDate,
-  LigneContenu,
-  Puce,
-  Texte,
-} from '@/components/ui';
+import { BoutonAjout } from '@/components/chrome';
+import { Bouton, Carte, EtatVide, FeuilleModale, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
-import { useSession } from '@/features/reglages/stores/sessionStore';
-import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
+import { dateLongue } from '@/lib/temps';
+import { usePersonnes } from '../hooks/usePersonnes';
 import { useViePratique } from '../stores/viePratiqueStore';
+import { Entree } from './Entree';
+import { FicheSortie } from './FicheSortie';
+import { FormulaireSortie } from './FormulaireSortie';
 
-/** Pôle ③ — Initiatives & sorties (P0 : création + journal). */
+const VECUES_VISIBLES = 12;
+
+/** Pôle ③ — Initiatives & sorties (§8.12) : envies, dates, journal. */
 export function SectionSorties() {
-  const coupleId = useSessionServeur((e) => e.coupleId);
-  const partenaireId = useSessionServeur((e) => e.partenaireId);
-  const couple = useSession((e) => e.couple);
+  const { prenomDe } = usePersonnes();
   const initiatives = useViePratique((e) => e.initiatives);
-  const proposer = useViePratique((e) => e.proposerInitiative);
-  const programmerInitiative = useViePratique((e) => e.programmerInitiative);
-  const vivre = useViePratique((e) => e.vivreInitiative);
-  const supprimer = useViePratique((e) => e.supprimerInitiative);
-
-  const [titre, setTitre] = useState('');
-  const [categorie, setCategorie] = useState<CategorieSortie>('restaurant');
-  const [dates, setDates] = useState<Record<string, string>>({});
-  const [souvenirs, setSouvenirs] = useState<Record<string, string>>({});
+  const [ajout, setAjout] = useState(false);
+  const [ouverte, setOuverte] = useState<string>();
+  const [toutLeJournal, setToutLeJournal] = useState(false);
 
   const maintenant = new Date().toISOString();
-  const resume = resumeJournal(initiatives, maintenant);
-  const mesIdees = idees(initiatives);
   const aVenir = prevues(initiatives);
+  const envies = idees(initiatives);
   const vecues = journal(initiatives);
+  const vecuesAffichees = toutLeJournal ? vecues : vecues.slice(0, VECUES_VISIBLES);
 
-  const ajouter = (titreChoisi: string, categorieChoisie: CategorieSortie) => {
-    void proposer(coupleId!, partenaireId!, titreChoisi, categorieChoisie);
-    setTitre('');
-  };
+  const liste = (sorties: Initiative[], detail: (i: Initiative) => string) => (
+    <View style={styles.liste}>
+      {sorties.map((sortie) => (
+        <Entree
+          key={sortie.id}
+          emoji={definitionCategorieSortie(sortie.categorie).emoji}
+          titre={sortie.titre}
+          detail={detail(sortie)}
+          onOuvrir={() => setOuverte(sortie.id)}
+        >
+          {sortie.etat === 'vecue' && sortie.souvenir ? (
+            <Texte variante="corpsDoux" numberOfLines={2} style={styles.souvenir}>
+              « {sortie.souvenir} »
+            </Texte>
+          ) : null}
+        </Entree>
+      ))}
+    </View>
+  );
 
   return (
     <View style={styles.section}>
-      <Carte>
-        <Texte variante="surtitre">Une envie</Texte>
-        <View style={styles.puces}>
-          {CATEGORIES_SORTIE.map((c) => (
-            <Puce
-              key={c.code}
-              libelle={c.libelle}
-              emoji={c.emoji}
-              active={categorie === c.code}
-              onPress={() => setCategorie(c.code)}
-            />
-          ))}
-        </View>
-        <View style={styles.champs}>
-          <Champ
-            placeholder="Ce dont vous avez envie…"
-            value={titre}
-            onChangeText={setTitre}
-          />
-          <Bouton
-            libelle="Poser l’envie"
-            onPress={() => ajouter(titre, categorie)}
-            disabled={!titre.trim()}
-          />
-        </View>
+      <BoutonAjout libelle="Ajouter une sortie" onPress={() => setAjout(true)} />
 
-        <Texte variante="meta" style={styles.mention}>
-          Ou piochez ici :
-        </Texte>
-        <View style={styles.puces}>
-          {IDEES_SUGGEREES.map((idee) => (
-            <Puce
-              key={idee.titre}
-              libelle={idee.titre}
-              onPress={() => ajouter(idee.titre, idee.categorie)}
-            />
-          ))}
-        </View>
-      </Carte>
+      {initiatives.length === 0 ? (
+        <>
+          <EtatVide icone="compass">
+            Vos envies de sorties, puis vos souvenirs.
+          </EtatVide>
+          <Bouton
+            libelle="Ajouter une sortie"
+            ton="secondaire"
+            onPress={() => setAjout(true)}
+          />
+        </>
+      ) : null}
 
       {aVenir.length > 0 ? (
         <Carte>
           <Texte variante="surtitre">Prévu</Texte>
-          <View style={styles.liste}>
-            {aVenir.map((initiative) => (
-              <View key={initiative.id} style={styles.entree}>
-                <LigneContenu
-                  emoji={definitionCategorieSortie(initiative.categorie).emoji}
-                  titre={initiative.titre}
-                  {...(initiative.prevuePour
-                    ? { detail: quand(initiative.prevuePour, maintenant) }
-                    : {})}
-                />
-                <Champ
-                  placeholder="Un mot pour le journal (facultatif)"
-                  value={souvenirs[initiative.id] ?? ''}
-                  onChangeText={(v) =>
-                    setSouvenirs((s) => ({ ...s, [initiative.id]: v }))
-                  }
-                />
-                <Bouton
-                  libelle="On l’a fait"
-                  ton="secondaire"
-                  onPress={() =>
-                    void vivre(
-                      coupleId!,
-                      partenaireId!,
-                      initiative.id,
-                      souvenirs[initiative.id],
-                    )
-                  }
-                />
-              </View>
-            ))}
-          </View>
+          {liste(aVenir, (i) =>
+            i.prevuePour ? quand(i.prevuePour, maintenant) : 'Sans date',
+          )}
         </Carte>
       ) : null}
 
-      {mesIdees.length > 0 ? (
+      {envies.length > 0 ? (
         <Carte>
-          <Texte variante="surtitre">Envies en attente</Texte>
-          <View style={styles.liste}>
-            {mesIdees.map((initiative) => {
-              const auteur = couple.partenaires.find(
-                (p) => p.id === initiative.proposeePar,
-              );
-              return (
-                <View key={initiative.id} style={styles.entree}>
-                  <LigneContenu
-                    emoji={definitionCategorieSortie(initiative.categorie).emoji}
-                    titre={initiative.titre}
-                    detail={`Proposée par ${auteur?.prenom ?? '—'}`}
-                    onRetirer={() =>
-                      void supprimer(coupleId!, partenaireId!, initiative.id)
-                    }
-                  />
-                  <ChampDate
-                    placeholder="Une date ?"
-                    valeur={dates[initiative.id] ?? ''}
-                    onChanger={(v) =>
-                      setDates((d) => ({ ...d, [initiative.id]: v }))
-                    }
-                  />
-                  {/^\d{4}-\d{2}-\d{2}$/.test(dates[initiative.id] ?? '') ? (
-                    <View style={styles.actions}>
-                      <Bouton
-                        libelle="Programmer"
-                        ton="secondaire"
-                        onPress={() => {
-                          const date = dates[initiative.id] ?? '';
-                          if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-                            void programmerInitiative(
-                              coupleId!,
-                              partenaireId!,
-                              initiative.id,
-                              date,
-                            );
-                          }
-                        }}
-                      />
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })}
-          </View>
+          <Texte variante="surtitre">Envies</Texte>
+          {liste(envies, (i) => {
+            const auteur = prenomDe(i.proposeePar);
+            return auteur ? `Proposée par ${auteur}` : 'Sans date';
+          })}
         </Carte>
       ) : null}
 
-      <Carte>
-        <Texte variante="surtitre">Journal</Texte>
-        {vecues.length === 0 ? (
-          <Texte variante="corpsDoux" style={styles.mention}>
-            Rien encore. Le journal se remplit tout seul, à mesure que vous cochez «
-            on l’a fait ».
-          </Texte>
-        ) : (
-          <>
-            <Texte variante="petit" style={styles.mention}>
-              {resume.vecues} sortie{resume.vecues > 1 ? 's' : ''} ·{' '}
-              {resume.categoriesExplorees} façon
-              {resume.categoriesExplorees > 1 ? 's' : ''} différente
-              {resume.categoriesExplorees > 1 ? 's' : ''} de vous retrouver
-              {resume.depuisDerniere !== undefined
-                ? ` · la dernière ${quand(vecues[0]!.vecueLe!.slice(0, 10), maintenant)}`
-                : ''}
-            </Texte>
-            <View style={styles.liste}>
-              {vecues.slice(0, 12).map((initiative) => (
-                <View key={initiative.id} style={styles.entree}>
-                  <LigneContenu
-                    emoji={definitionCategorieSortie(initiative.categorie).emoji}
-                    titre={initiative.titre}
-                    {...(initiative.vecueLe
-                      ? {
-                          detail: quand(
-                            initiative.vecueLe.slice(0, 10),
-                            maintenant,
-                          ),
-                        }
-                      : {})}
-                  >
-                    {initiative.souvenir ? (
-                      <Texte variante="corpsDoux" style={styles.souvenir}>
-                        « {initiative.souvenir} »
-                      </Texte>
-                    ) : null}
-                  </LigneContenu>
-                </View>
-              ))}
-            </View>
-          </>
-        )}
-      </Carte>
+      {vecues.length > 0 ? (
+        <Carte>
+          <Texte variante="surtitre">Journal</Texte>
+          {liste(vecuesAffichees, (i) => (i.vecueLe ? dateLongue(i.vecueLe) : ''))}
+          {vecues.length > vecuesAffichees.length ? (
+            <Bouton
+              libelle="Tout voir"
+              ton="discret"
+              onPress={() => setToutLeJournal(true)}
+            />
+          ) : null}
+        </Carte>
+      ) : null}
+
+      {ajout ? (
+        <FeuilleModale
+          visible
+          onFermer={() => setAjout(false)}
+          titre="Une envie de sortie"
+        >
+          <FormulaireSortie onFermer={() => setAjout(false)} />
+        </FeuilleModale>
+      ) : null}
+      {ouverte ? (
+        <FicheSortie
+          key={ouverte}
+          id={ouverte}
+          onFermer={() => setOuverte(undefined)}
+        />
+      ) : null}
     </View>
   );
 }
 
-const styles = stylesDynamiques((_theme: Theme) => ({
+const styles = StyleSheet.create({
   section: { gap: espacements.md },
-  puces: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: espacements.xs,
-    marginTop: espacements.sm,
-  },
-  champs: { gap: espacements.sm, marginTop: espacements.md },
-  mention: { marginTop: espacements.sm },
-  liste: { marginTop: espacements.md, gap: espacements.lg },
-  entree: { gap: espacements.xs },
-  actions: { gap: espacements.xs },
+  liste: { marginTop: espacements.md, gap: espacements.md },
   souvenir: { fontStyle: 'italic' },
-}));
+});

@@ -164,6 +164,10 @@ export const useNotifications = create<EtatNotifications>()(
   ),
 );
 
+export function estEnPause({ pauseJusqua }: PreferencesNotifications): boolean {
+  return pauseJusqua !== undefined && Date.now() < Date.parse(pauseJusqua);
+}
+
 /** Préférences de la personne connectée, avec repli sur les valeurs par défaut. */
 export function usePreferencesDe(
   partenaireId: PartenaireId,

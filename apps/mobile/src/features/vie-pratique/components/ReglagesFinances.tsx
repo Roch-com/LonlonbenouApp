@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import {
   DEVISES,
-  definitionDevise,
   partsEffectives,
   type ModeRepartition,
   type Theme,
@@ -10,28 +9,28 @@ import {
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { Bouton, Carte, Champ, Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
-import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import { useAutre, useMoi } from '@/features/reglages/stores/sessionStore';
+import { useIdentifiants } from '../hooks/useIdentifiants';
+import { usePersonnes } from '../hooks/usePersonnes';
 import { useFinances, useReglesPartage } from '../stores/financesStore';
 
-const MODES: readonly { code: ModeRepartition; libelle: string; detail: string }[] = [
-  {
-    code: 'egal',
-    libelle: 'Moitié-moitié',
-    detail: 'Chacun doit la moitié des dépenses communes.',
-  },
-  {
-    code: 'revenus',
-    libelle: 'Selon nos revenus',
-    detail:
-      'Chacun contribue à hauteur de ce qu’il gagne, pour qu’une dépense pèse pareil des deux côtés.',
-  },
-  {
-    code: 'personnalise',
-    libelle: 'Comme on l’a décidé',
-    detail: 'Une répartition que vous fixez vous-mêmes, pour vos raisons.',
-  },
-];
+const MODES: readonly { code: ModeRepartition; libelle: string; detail: string }[] =
+  [
+    {
+      code: 'egal',
+      libelle: 'Moitié-moitié',
+      detail: 'Chacun la moitié.',
+    },
+    {
+      code: 'revenus',
+      libelle: 'Selon nos revenus',
+      detail: 'Chacun à hauteur de ce qu’il gagne.',
+    },
+    {
+      code: 'personnalise',
+      libelle: 'Comme on l’a décidé',
+      detail: 'Une répartition que vous fixez.',
+    },
+  ];
 
 /**
  * Réglages du module (§8.11).
@@ -49,10 +48,8 @@ const MODES: readonly { code: ModeRepartition; libelle: string; detail: string }
  * serait un piège, et personne ne lit les conséquences avant de basculer.
  */
 export function ReglagesFinances() {
-  const moi = useMoi();
-  const autre = useAutre();
-  const coupleId = useSessionServeur((e) => e.coupleId);
-  const partenaireId = useSessionServeur((e) => e.partenaireId);
+  const { moi, autre } = usePersonnes();
+  const [coupleId, partenaireId] = useIdentifiants();
 
   const reglages = useFinances((e) => e.reglages);
   const definirDevise = useFinances((e) => e.definirDevise);
@@ -125,10 +122,7 @@ export function ReglagesFinances() {
             keyboardType="number-pad"
           />
           <Texte variante="meta">
-            {autre.prenom} prend le reste, soit{' '}
-            {100 - (Number(partMienne) || 0)} %. Nous ne vous demandons pas vos
-            revenus : un pourcentage suffit au calcul, et l’app n’a aucune raison
-            de savoir ce que vous gagnez.
+            {autre.prenom} prend le reste, soit {100 - (Number(partMienne) || 0)} %.
           </Texte>
           <Bouton
             libelle="Enregistrer cette répartition"
@@ -154,9 +148,7 @@ export function ReglagesFinances() {
 
       <View style={styles.champs}>
         <Texte variante="meta">
-          Éteindre ce module masque les comptes sans rien effacer : tout revient
-          si vous le rallumez. Devise actuelle :{' '}
-          {definitionDevise(reglages.devise).code}.
+          Éteindre masque les comptes sans rien effacer.
         </Texte>
         <Bouton
           libelle="Éteindre nos comptes"

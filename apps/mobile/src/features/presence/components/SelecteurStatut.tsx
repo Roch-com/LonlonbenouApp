@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { STATUTS, type CodeStatut } from '@lonlonbenu/shared';
 import { Carte, Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
@@ -18,13 +18,31 @@ export function SelecteurStatut() {
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const { mien } = usePresenceLisible();
   const definirStatut = usePresence((e) => e.definirStatut);
+  const retirer = usePresence((e) => e.retirer);
+  // Une humeur seule crée aussi une ligne : elle ne vaut pas un statut.
+  const sansStatut = usePresence((e) => e.vue?.mien?.sansStatut ?? false);
+  const code = sansStatut ? undefined : mien?.code;
 
   if (!coupleId || !partenaireId) return null;
 
   return (
     <Carte compacte>
       <View style={styles.bloc}>
-        <Texte variante="surtitre">Mon statut</Texte>
+        <View style={styles.entete}>
+          <Texte variante="surtitre" style={styles.surtitre}>
+            Mon statut
+          </Texte>
+          {code ? (
+            <Pressable
+              onPress={() => void retirer(coupleId, partenaireId, 'statut')}
+              accessibilityRole="button"
+              accessibilityLabel="Retirer mon statut"
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+            >
+              <Texte variante="petit">Retirer</Texte>
+            </Pressable>
+          ) : null}
+        </View>
         {/* Une rangée qui défile plutôt qu'un pavé de pastilles : repliées sur
             quatre lignes, elles pesaient plus lourd à l'écran que la carte de
             l'autre, juste au-dessus. */}
@@ -38,7 +56,7 @@ export function SelecteurStatut() {
               key={s.code}
               libelle={s.libelle}
               emoji={s.emoji}
-              active={mien?.code === s.code}
+              active={code === s.code}
               onPress={() =>
                 void definirStatut(
                   coupleId,
@@ -56,6 +74,8 @@ export function SelecteurStatut() {
 }
 
 const styles = StyleSheet.create({
+  entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
+  surtitre: { flex: 1, minWidth: 0 },
   bloc: { gap: espacements.sm },
   puces: { gap: espacements.xs, paddingRight: espacements.md },
 });

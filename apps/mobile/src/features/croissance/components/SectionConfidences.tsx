@@ -3,8 +3,8 @@ import { View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
-import { GRATITUDES_SUGGEREES } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, EtatVide, Puce, Texte } from '@/components/ui';
+import type { Confidence } from '@lonlonbenu/shared';
+import { Bouton, Carte, EtatVide, Texte } from '@/components/ui';
 import { QuestionDuJour } from './QuestionDuJour';
 import { espacements } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
@@ -14,6 +14,7 @@ import {
 } from '@/features/reglages/stores/sessionServeurStore';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
 import { AtelierLettre } from './AtelierLettre';
+import { EcrireConfidence } from './EcrireConfidence';
 import { CarteConfidence } from './CarteConfidence';
 import { useConfidences } from '../stores/confidencesStore';
 
@@ -50,8 +51,9 @@ export function SectionConfidences() {
   const differerLettre = useConfidences((e) => e.differerLettre);
   const marquerLue = useConfidences((e) => e.marquerLue);
   const reagir = useConfidences((e) => e.reagir);
+  const masquer = useConfidences((e) => e.masquer);
 
-  const [merci, setMerci] = useState('');
+  const [montrerMasquees, setMontrerMasquees] = useState(false);
 
   useEffect(() => {
     if (connecte && coupleId && partenaireId) {
@@ -59,21 +61,36 @@ export function SectionConfidences() {
     }
   }, [connecte, coupleId, partenaireId, charger]);
 
-  const gratitudes = confidences.filter((c) => c.type === 'gratitude');
-  const lettresEchangees = confidences.filter((c) => c.type === 'lettre');
+  const visibles = confidences.filter((c) => !c.masquee);
+  const masquees = confidences.filter((c) => c.masquee);
+  const gratitudes = visibles.filter((c) => c.type === 'gratitude');
+  const lettresEchangees = visibles.filter((c) => c.type === 'lettre');
 
-  const envoyerMerci = async (texte: string) => {
-    if (!coupleId || !partenaireId) return;
-    if (await offrirGratitude(coupleId, partenaireId, texte)) setMerci('');
-  };
+  const carte = (c: Confidence) => (
+    <CarteConfidence
+      key={c.id}
+      confidence={c}
+      moiId={partenaireId!}
+      prenomAutre={autre.prenom}
+      erreur={erreur}
+      onLue={() => void marquerLue(coupleId!, partenaireId!, c.id)}
+      {...(horsLigne
+        ? {}
+        : {
+            onReagir: (emoji?: string) =>
+              reagir(coupleId!, partenaireId!, c.id, emoji),
+            onMasquer: (masquee: boolean) =>
+              masquer(coupleId!, partenaireId!, c.id, masquee),
+          })}
+    />
+  );
 
   if (etat === 'anonyme') {
     return (
       <Carte>
-        <Texte variante="titre">Ce qui s’offre a besoin d’arriver</Texte>
+        <Texte variante="titre">Vos confidences</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Une gratitude, une lettre : ce sont des textes destinés à {autre.prenom}.
-          Il leur faut un compte pour lui parvenir.
+          Connectez-vous pour envoyer un merci ou une lettre à {autre.prenom}.
         </Texte>
         <View style={styles.action}>
           <Bouton
@@ -90,8 +107,7 @@ export function SectionConfidences() {
       <Carte>
         <Texte variante="titre">Il manque {autre.prenom}</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Votre compte n’est encore relié à personne. Vos brouillons vous attendent
-          en attendant.
+          Reliez vos comptes avec un code. Vos brouillons sont gardés.
         </Texte>
         <View style={styles.action}>
           <Bouton
@@ -112,10 +128,8 @@ export function SectionConfidences() {
       {horsLigne ? (
         <Carte discrete>
           <Texte variante="petit">
-            Sans connexion. Vous voyez ce qui avait été reçu
-            {synchroniseeLe ? ` ${ilYA(synchroniseeLe)}` : ''}. Vous pouvez
-            continuer d’écrire : vos brouillons restent sur cet appareil, et
-            partiront quand vous le déciderez.
+            Hors ligne{synchroniseeLe ? ` · à jour ${ilYA(synchroniseeLe)}` : ''}.
+            Vos brouillons restent accessibles.
           </Texte>
         </Carte>
       ) : null}
@@ -128,55 +142,20 @@ export function SectionConfidences() {
         </Carte>
       ) : null}
 
-      <Carte>
-        <Texte variante="surtitre">Gratitude</Texte>
-        <Texte variante="corpsDoux" style={styles.intro}>
-          Un merci part tout de suite. Pas de brouillon, pas de mise en scène.
-        </Texte>
-
-        <View style={styles.puces}>
-          {GRATITUDES_SUGGEREES.map((suggestion) => (
-            <Puce
-              key={suggestion}
-              libelle={suggestion}
-              onPress={horsLigne ? undefined : () => void envoyerMerci(suggestion)}
-            />
-          ))}
-        </View>
-
-        <View style={styles.champs}>
-          <Champ
-            placeholder={`Dire merci à ${autre.prenom}…`}
-            value={merci}
-            onChangeText={setMerci}
-            multiline
-          />
-          <Bouton
-            libelle="Envoyer"
-            onPress={() => void envoyerMerci(merci)}
-            disabled={!merci.trim() || horsLigne}
-          />
-        </View>
-      </Carte>
+      <EcrireConfidence
+        prenomAutre={autre.prenom}
+        horsLigne={horsLigne}
+        erreur={erreur}
+        onRemercier={async (texte) =>
+          !!coupleId &&
+          !!partenaireId &&
+          (await offrirGratitude(coupleId, partenaireId, texte))
+        }
+        onCommencerLettre={(titre, texte) => commencerLettre(titre, texte)}
+      />
 
       {gratitudes.length > 0 ? (
-        <View style={styles.liste}>
-          {gratitudes.map((c) => (
-            <CarteConfidence
-              key={c.id}
-              confidence={c}
-              moiId={partenaireId!}
-              prenomAutre={autre.prenom}
-              onLue={() => void marquerLue(coupleId!, partenaireId!, c.id)}
-              {...(horsLigne
-                ? {}
-                : {
-                    onReagir: (emoji?: string) =>
-                      reagir(coupleId!, partenaireId!, c.id, emoji),
-                  })}
-            />
-          ))}
-        </View>
+        <View style={styles.liste}>{gratitudes.map(carte)}</View>
       ) : null}
 
       <Texte variante="surtitre" style={styles.sousTitre}>
@@ -187,7 +166,6 @@ export function SectionConfidences() {
         brouillons={brouillons}
         prenomAutre={autre.prenom}
         envoiPossible={!horsLigne}
-        onCreer={(titre, texte) => commencerLettre(titre, texte)}
         onModifier={modifierLettre}
         onEnvoyer={(id) => void envoyerLettre(coupleId!, partenaireId!, id)}
         onSupprimer={supprimerBrouillon}
@@ -197,24 +175,23 @@ export function SectionConfidences() {
       {lettresEchangees.length === 0 ? (
         <EtatVide icone="feather">Aucune lettre échangée pour l’instant.</EtatVide>
       ) : (
-        <View style={styles.liste}>
-          {lettresEchangees.map((c) => (
-            <CarteConfidence
-              key={c.id}
-              confidence={c}
-              moiId={partenaireId!}
-              prenomAutre={autre.prenom}
-              onLue={() => void marquerLue(coupleId!, partenaireId!, c.id)}
-              {...(horsLigne
-                ? {}
-                : {
-                    onReagir: (emoji?: string) =>
-                      reagir(coupleId!, partenaireId!, c.id, emoji),
-                  })}
-            />
-          ))}
-        </View>
+        <View style={styles.liste}>{lettresEchangees.map(carte)}</View>
       )}
+
+      {masquees.length > 0 ? (
+        <Bouton
+          libelle={
+            montrerMasquees
+              ? 'Refermer les masquées'
+              : `Masquées chez moi (${masquees.length})`
+          }
+          ton="discret"
+          onPress={() => setMontrerMasquees((m) => !m)}
+        />
+      ) : null}
+      {masquees.length > 0 && montrerMasquees ? (
+        <View style={styles.liste}>{masquees.map(carte)}</View>
+      ) : null}
     </View>
   );
 }
@@ -223,8 +200,6 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   section: { gap: espacements.md },
   intro: { marginTop: espacements.xs, marginBottom: espacements.md },
   action: { marginTop: espacements.lg },
-  puces: { gap: espacements.xs, alignItems: 'flex-start' },
-  champs: { gap: espacements.sm, marginTop: espacements.md },
   liste: { gap: espacements.md },
   sousTitre: { marginTop: espacements.lg },
   erreur: { color: colors.tendresse },

@@ -40,7 +40,7 @@ export function ReglagesCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
       <Carte>
         <Texte variante="surtitre">Ce que voit mon partenaire</Texte>
         <Texte variante="petit" style={styles.mention}>
-          Vous seule décidez de ce niveau. En changer n’envoie aucune notification.
+          Vous seule en décidez. En changer n’envoie aucune notification.
         </Texte>
         <View accessibilityRole="radiogroup" style={styles.niveaux}>
           {niveauxDisponibles().map((niveau) => {
@@ -76,7 +76,7 @@ export function ReglagesCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
       <Carte>
         <Interrupteur
           titre="Désir d’enfant"
-          detail="Affiche la fenêtre fertile et l’ovulation estimées, et permet de noter vos tests. Votre partenaire n’en est pas informé·e : c’est à vous d’en parler."
+          detail="Affiche la fenêtre fertile et vos tests d’ovulation. Votre partenaire n’en est pas informé·e."
           valeur={!!vue.desirEnfant}
           desactive={lectureSeule}
           onChanger={(actif) => void definirDesirEnfant(coupleId, moiId, actif)}
@@ -84,7 +84,7 @@ export function ReglagesCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
         <View style={styles.separateur} />
         <Interrupteur
           titre="Rappels privés"
-          detail="Un mot discret quelques jours avant un repère. Il n’arrive que chez vous, et ne nomme jamais le cycle."
+          detail="Un mot discret, chez vous seule, qui ne nomme jamais le cycle."
           valeur={!!vue.rappels}
           desactive={lectureSeule}
           onChanger={(actif) => void definirRappels(coupleId, moiId, actif)}
@@ -95,8 +95,8 @@ export function ReglagesCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
         <Texte variante="surtitre">La durée de mon cycle</Texte>
         <Texte variante="petit" style={styles.mention}>
           {vue.dureeDeclaree
-            ? `Les prévisions partent de ${vue.dureeDeclaree} jours, parce que vous l’avez indiqué.`
-            : 'Calculée sur vos cycles saisis. Si vous connaissez la vôtre, indiquez-la.'}
+            ? `Durée indiquée par vous : ${vue.dureeDeclaree} jours.`
+            : 'Calculée sur vos cycles saisis.'}
         </Texte>
         <View style={styles.pas}>
           <Pas
@@ -144,7 +144,7 @@ export function ReglagesCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
         visible={confirmation}
         onFermer={() => setConfirmation(false)}
         titre="Arrêter le suivi ?"
-        sousTitre="Vos dates, vos notes et vos réglages seront effacés définitivement. Votre partenaire n’en sera pas notifié·e."
+        sousTitre="Tout votre carnet sera effacé définitivement. Votre partenaire n’en sera pas notifié·e."
       >
         <View style={styles.actions}>
           <Bouton

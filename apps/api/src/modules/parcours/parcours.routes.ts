@@ -14,6 +14,8 @@ const CODES: Record<string, number> = {
   deja_echangee: 409,
   reponses_incompletes: 409,
   texte_non_scelle: 400,
+  pas_encore_repondu: 409,
+  reponses_ouvertes: 409,
 };
 
 const repondre = (motif: string | undefined) => CODES[motif ?? ''] ?? 400;
@@ -120,6 +122,64 @@ export function enregistrerRoutesParcours(
       return resultat.vue;
     },
   );
+
+  app.put(
+    '/couples/:coupleId/parcours/:parcoursId/seances/:seanceId',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, parcoursId, seanceId } = requete.params as {
+        coupleId: string;
+        parcoursId: string;
+        seanceId: string;
+      };
+      const corps = requete.body as { texteScelle?: string } | undefined;
+      if (!corps?.texteScelle) {
+        return reponse.code(400).send({ motif: 'champs_manquants' });
+      }
+      const resultat = await parcours.corriger(
+        coupleId,
+        requete.identite!.partenaireId,
+        parcoursId,
+        seanceId,
+        corps.texteScelle,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return resultat.vue;
+    },
+  );
+
+  // Abandonner et poursuivre se répondent : la même proposition, retirée ou
+  // acceptée, par l'un comme par l'autre.
+  for (const [chemin, geste] of [
+    ['', parcours.abandonner],
+    ['/arret', parcours.poursuivre],
+  ] as const) {
+    app.delete(
+      `/couples/:coupleId/parcours/:parcoursId${chemin}`,
+      { preHandler: authentifier },
+      async (requete, reponse) => {
+        const { coupleId, parcoursId } = requete.params as {
+          coupleId: string;
+          parcoursId: string;
+        };
+        const resultat = await geste(
+          coupleId,
+          requete.identite!.partenaireId,
+          parcoursId,
+        );
+        if (!resultat.ok) {
+          return reponse
+            .code(repondre(resultat.motif))
+            .send({ motif: resultat.motif });
+        }
+        return resultat.vue;
+      },
+    );
+  }
 
   app.post(
     '/couples/:coupleId/parcours/:parcoursId/seances/:seanceId/echange',

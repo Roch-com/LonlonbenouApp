@@ -11,6 +11,22 @@ Ce qui existe aujourd'hui :
 
 ---
 
+## Mon compte
+
+`screens/ReglagesEcran.tsx` (route `/reglages`) est une liste : chaque ligne dit
+l'état actuel et ouvre sa page. Une page s'ouvre avec `EcranModale retour`.
+
+- **Appareils connectés** : chacun ne voit que les siens, et l'app ne dit jamais
+  rien de ceux de l'autre. Une session est une famille de jetons ; la dernière
+  activité est celle de la rotation, sans écriture de plus en base. En fermer
+  une coupe les jetons, les notifications et le canal temps réel.
+- **Changer d'adresse** : le code part à la nouvelle, l'avis à l'ancienne. Une
+  adresse déjà prise reçoit la même réponse ; seul le courriel le dit.
+- **Nous écrire** n'apparaît que si `EXPO_PUBLIC_COURRIEL_SUPPORT` est défini à
+  l'empaquetage (variables EAS pour une mise à jour à distance).
+
+---
+
 ## Chiffrement au repos
 
 ### Ce qui est chiffré
@@ -276,7 +292,7 @@ on ne cache pas l'état, on ne commente pas les changements.
 
 Logique dans `packages/shared/src/notifications/preferences.ts` (testée),
 journal et préférences dans `stores/notificationsStore.ts`, réglages dans
-`components/ReglagesNotifications.tsx`.
+`screens/NotificationsEcran.tsx` et `components/FrequencesNotifications.tsx`.
 
 **Centralisation.** Aucun pôle n'émet de notification directement : tout passe
 par `publier`, qui interroge `deciderRemise`. C'est la seule façon de tenir des

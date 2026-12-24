@@ -32,6 +32,21 @@ export async function ajouterSouvenirServeur(
   return souvenir;
 }
 
+/** `photos` absente : celles du souvenir ne bougent pas. */
+export async function modifierSouvenirServeur(
+  coupleId: string,
+  id: string,
+  jour: string,
+  contenuScelle: string,
+  photos?: readonly string[],
+): Promise<SouvenirScelle> {
+  const { souvenir } = await appeler<{ souvenir: SouvenirScelle }>(
+    `/couples/${coupleId}/souvenirs/${id}`,
+    { methode: 'PUT', corps: { jour, contenuScelle, photos } },
+  );
+  return souvenir;
+}
+
 export function supprimerSouvenirServeur(
   coupleId: string,
   id: string,

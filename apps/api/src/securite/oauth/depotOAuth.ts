@@ -31,10 +31,27 @@ export interface JetonRafraichissement {
   compteId: string;
   clientId: string;
   portee: string;
+  /** Nom lisible du téléphone, tel qu'il s'annonce. Montré à son titulaire seul. */
+  appareil?: string;
   emisLe: string;
   expireLe: string;
   utiliseLe?: string;
   revoqueLe?: string;
+}
+
+/** Une session ouverte : la dernière maille vivante d'une famille de jetons. */
+export interface SessionOuverte {
+  famille: string;
+  appareil?: string;
+  ouverteLe: string;
+  /** Dernière rotation. Rien de plus fin : cela coûterait une écriture par requête. */
+  activeLe: string;
+}
+
+/** Changement d'adresse en attente de son code. */
+export interface ChangementCourriel extends DemandeReinitialisation {
+  /** La nouvelle adresse, celle qui a reçu le code. */
+  courriel: string;
 }
 
 export interface DepotOAuth {
@@ -45,7 +62,8 @@ export interface DepotOAuth {
     /**
      * Droit à l’effacement (RGPD). Supprime la ligne plutôt que de la marquer
      * close : un compte « désactivé » garde le courriel et le vérificateur de
-     * mot de passe, ce qui n’est pas un effacement.
+     * mot de passe, ce qui n’est pas un effacement. Les jetons partent avec :
+     * ils portent le nom des téléphones.
      */
     supprimer(id: string): Promise<void>;
   };
@@ -57,6 +75,8 @@ export interface DepotOAuth {
     parEmpreinte(empreinte: string): Promise<JetonRafraichissement | undefined>;
     enregistrer(jeton: JetonRafraichissement): Promise<void>;
     revoquerLaFamille(famille: string, quand: string): Promise<void>;
+    /** Sessions encore ouvertes d'un compte, la plus récente d'abord. */
+    sessions(compteId: string, maintenant: string): Promise<SessionOuverte[]>;
   };
   reinitialisations: {
     parEmpreinte(empreinte: string): Promise<DemandeReinitialisation | undefined>;
@@ -64,8 +84,14 @@ export interface DepotOAuth {
     /** Invalide les demandes en cours d'un compte : une seule à la fois. */
     invaliderPour(compteId: string, quand: string): Promise<void>;
   };
+  /** Un seul changement en attente par compte : le suivant remplace le précédent. */
+  changementsCourriel: {
+    pour(compteId: string): Promise<ChangementCourriel | undefined>;
+    enregistrer(changement: ChangementCourriel): Promise<void>;
+  };
   revocations: {
-    revoquer(jti: string, expireLe: string): Promise<void>;
-    estRevoque(jti: string): Promise<boolean>;
+    revoquer(cle: string, expireLe: string): Promise<void>;
+    /** Vrai si l'une des clés est révoquée. Une seule lecture pour toutes. */
+    estRevoque(cles: readonly string[]): Promise<boolean>;
   };
 }

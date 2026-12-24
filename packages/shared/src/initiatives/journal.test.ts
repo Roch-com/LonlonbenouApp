@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { Initiative } from '../types/initiatives';
 import * as moduleJournal from './journal';
 import {
+  deprogrammer,
   idees,
   journal,
   marquerVecue,
   prevues,
   programmer,
   resumeJournal,
+  rouvrir,
 } from './journal';
 
 const MAINTENANT = '2026-03-15T12:00:00.000Z';
@@ -136,5 +138,21 @@ describe('aucun décompte par personne', () => {
     expect(resumeJournal(parLun, MAINTENANT)).toEqual(
       resumeJournal(parLautre, MAINTENANT),
     );
+  });
+});
+
+describe('revenir en arrière', () => {
+  it('déprogrammer rend une envie sans date', () => {
+    const rendue = deprogrammer(programmer(initiative('1'), '2026-03-20'));
+    expect(rendue.etat).toBe('idee');
+    expect(rendue).not.toHaveProperty('prevuePour');
+  });
+
+  it('rouvrir rend la date prévue, ou l’envie, et garde le mot', () => {
+    const prevue = programmer(initiative('1'), '2026-03-10');
+    const rouverte = rouvrir(marquerVecue(prevue, 'Très beau', MAINTENANT));
+    expect(rouverte).toMatchObject({ etat: 'prevue', souvenir: 'Très beau' });
+    expect(rouverte).not.toHaveProperty('vecueLe');
+    expect(rouvrir(marquerVecue(initiative('2'))).etat).toBe('idee');
   });
 });

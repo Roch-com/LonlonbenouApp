@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import { Image, View } from 'react-native';
-import type { Theme } from '@lonlonbenu/shared';
+import type { Partenaire, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
-import type { Partenaire } from '@lonlonbenu/shared';
-import { Texte } from './Texte';
 import { palette, rayons } from '@/design/theme';
+import { usePortrait } from '@/lib/portraits';
+import { Texte } from './Texte';
 
 interface Props {
   partenaire: Partenaire;
@@ -15,16 +16,22 @@ interface Props {
 
 export function Avatar({ partenaire, taille = 44, surCouverture }: Props) {
   const colors = useCouleurs();
+  const portrait = usePortrait(partenaire.id);
+  const image = partenaire.photoUrl ?? portrait;
+  const [illisible, setIllisible] = useState<string>();
   const forme = {
     width: taille,
     height: taille,
     borderRadius: rayons.rond,
   };
 
-  if (partenaire.photoUrl) {
+  if (image && image !== illisible) {
     return (
       <Image
-        source={{ uri: partenaire.photoUrl }}
+        source={{ uri: image }}
+        // Le fondu d'Android rejouerait à chaque écran, sur une image déjà là.
+        fadeDuration={0}
+        onError={() => setIllisible(image)}
         style={[forme, styles.image, surCouverture && styles.cercle]}
         accessibilityLabel={partenaire.prenom}
       />

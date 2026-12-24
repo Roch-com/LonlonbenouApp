@@ -70,3 +70,18 @@ export function marquerVecue(
 export function programmer(initiative: Initiative, prevuePour: string): Initiative {
   return { ...initiative, etat: 'prevue', prevuePour };
 }
+
+/** La sortie n'a plus de date : elle redevient une envie, sans rien perdre. */
+export function deprogrammer(initiative: Initiative): Initiative {
+  const { prevuePour: _, ...reste } = initiative;
+  return { ...reste, etat: 'idee' };
+}
+
+/**
+ * Notée comme vécue par erreur : elle retrouve sa date prévue, ou redevient une
+ * envie. Le mot écrit est gardé, il reviendra avec elle.
+ */
+export function rouvrir(initiative: Initiative): Initiative {
+  const { vecueLe: _, ...reste } = initiative;
+  return { ...reste, etat: initiative.prevuePour ? 'prevue' : 'idee' };
+}

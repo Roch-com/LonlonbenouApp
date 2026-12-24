@@ -49,13 +49,7 @@ export function definitionDevise(code: string): Devise {
 }
 
 export type CategorieDepense =
-  | 'courses'
-  | 'logement'
-  | 'transport'
-  | 'sorties'
-  | 'sante'
-  | 'projet'
-  | 'autre';
+  'courses' | 'logement' | 'transport' | 'sorties' | 'sante' | 'projet' | 'autre';
 
 export interface DefinitionCategorieDepense {
   code: CategorieDepense;
@@ -308,4 +302,24 @@ export function montantLisible(montant: number, devise: Devise): string {
     maximumFractionDigits: devise.decimales,
   });
   return `${texte} ${devise.symbole}`;
+}
+
+/**
+ * Qui a payé, sous son identité du serveur.
+ *
+ * Les premières dépenses portent l'identité locale du téléphone qui les a
+ * notées, la même des deux côtés : `locaux` la donne, soi puis l'autre. « Soi »
+ * y désigne toujours la personne qui a saisi.
+ */
+export function payeurReel(
+  depense: { payePar: PartenaireId; creePar: PartenaireId },
+  duo: readonly PartenaireId[],
+  locaux: readonly [PartenaireId, PartenaireId],
+): PartenaireId {
+  if (duo.includes(depense.payePar)) return depense.payePar;
+  if (depense.payePar === locaux[0]) return depense.creePar;
+  if (depense.payePar === locaux[1]) {
+    return duo.find((id) => id !== depense.creePar) ?? depense.payePar;
+  }
+  return depense.payePar;
 }

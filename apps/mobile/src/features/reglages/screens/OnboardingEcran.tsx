@@ -7,14 +7,23 @@ import { Bouton, Carte, Champ, Ecran, EnTete, Puce, Texte } from '@/components/u
 import { espacements, rayons } from '@/design/theme';
 import { Marque } from '@/components/chrome/Marque';
 import { useTheme } from '@/design/ThemeProvider';
+import { usePortrait } from '@/lib/portraits';
+import { ChoixPortrait } from '../components/ChoixPortrait';
 import { EtapeAppairage } from '../components/EtapeAppairage';
 import { EtapePartagesInitiaux } from '../components/EtapePartagesInitiaux';
-import { useSession } from '../stores/sessionStore';
+import { useMoi, useSession } from '../stores/sessionStore';
 import { useSessionServeur } from '../stores/sessionServeurStore';
 
-type Etape = 'prenoms' | 'invitation' | 'espace' | 'partages' | 'fin';
+type Etape = 'prenoms' | 'photo' | 'invitation' | 'espace' | 'partages' | 'fin';
 
-const ORDRE: Etape[] = ['prenoms', 'invitation', 'espace', 'partages', 'fin'];
+const ORDRE: Etape[] = [
+  'prenoms',
+  'photo',
+  'invitation',
+  'espace',
+  'partages',
+  'fin',
+];
 
 /**
  * Pôle ⑥ — Onboarding conjoint.
@@ -26,6 +35,7 @@ const ORDRE: Etape[] = ['prenoms', 'invitation', 'espace', 'partages', 'fin'];
 export function OnboardingEcran() {
   const sombre = useTheme().mode === 'sombre';
   const couple = useSession((e) => e.couple);
+  const maPhoto = usePortrait(useMoi().id);
   const definirPrenoms = useSession((e) => e.definirPrenoms);
   const definirNomEspace = useSession((e) => e.definirNomEspace);
   const renommerLEspace = useSessionServeur((e) => e.renommerLEspace);
@@ -100,10 +110,15 @@ export function OnboardingEcran() {
         </>
       ) : null}
 
-      {etape === 'invitation' ? (
+      {etape === 'photo' ? (
         <>
-          <EnTete surtitre="Étape 2" titre="Vous relier" />
-          <EtapeAppairage onAppaire={avancer} />
+          <EnTete surtitre="Étape 2" titre="Votre photo" />
+          <ChoixPortrait taille={144} />
+          <Bouton
+            libelle={maPhoto ? 'Continuer' : 'Plus tard'}
+            ton={maPhoto ? 'principal' : 'secondaire'}
+            onPress={avancer}
+          />
           <Bouton
             libelle="Retour"
             ton="discret"
@@ -112,12 +127,24 @@ export function OnboardingEcran() {
         </>
       ) : null}
 
+      {etape === 'invitation' ? (
+        <>
+          <EnTete surtitre="Étape 3" titre="Vous relier" />
+          <EtapeAppairage onAppaire={avancer} />
+          <Bouton
+            libelle="Retour"
+            ton="discret"
+            onPress={() => setEtape('photo')}
+          />
+        </>
+      ) : null}
+
       {etape === 'espace' ? (
         <>
           <EnTete
-            surtitre="Étape 3"
+            surtitre="Étape 4"
             titre="Nommer votre espace"
-            sousTitre="C’est le nom que vous verrez partout dans l’app."
+            sousTitre="Modifiable à tout moment."
           />
           <Carte>
             <Texte variante="surtitre">Quelques idées</Texte>
@@ -153,7 +180,7 @@ export function OnboardingEcran() {
       {etape === 'partages' ? (
         <>
           <EnTete
-            surtitre="Étape 4"
+            surtitre="Étape 5"
             titre="Ce que vous partagez"
             sousTitre="Rien n’est activé par défaut. Tout est réversible."
           />
@@ -167,13 +194,10 @@ export function OnboardingEcran() {
           <EnTete surtitre="C’est prêt" titre="Bonne route à vous deux" />
           <Carte>
             <Texte variante="corps">
-              Vous pourrez revenir sur chaque réglage à tout moment, depuis l’onglet
-              « Notre espace ». Rien de ce que vous avez choisi ici n’est définitif.
+              Tout se modifie à tout moment dans « Notre espace ».
             </Texte>
             <Texte variante="corpsDoux" style={styles.mention}>
-              Un dernier point : chaque fois qu’un partage change, vous serez
-              prévenus tous les deux. Il n’y a pas de réglage silencieux dans cette
-              app.
+              Quand un partage change, vous êtes prévenus tous les deux.
             </Texte>
           </Carte>
           <Bouton libelle="Entrer" onPress={terminerOnboarding} />

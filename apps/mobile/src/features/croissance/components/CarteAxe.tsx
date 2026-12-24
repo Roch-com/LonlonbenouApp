@@ -7,19 +7,45 @@ import {
   definitionTheme,
   etatAxe,
   LIBELLES_ETAT_AXE,
+  peutRetirerSaPart,
+  peutSupprimerSeul,
   type AxeVisible,
+  type NiveauImportance,
   type Partenaire,
+  type ThemeAxe,
 } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, Texte, Jeton } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  Champ,
+  FeuilleActions,
+  Jeton,
+  Texte,
+  type ActionFeuille,
+} from '@/components/ui';
+import { BoutonActions } from '@/components/ui/BoutonActions';
 import { espacements, rayons } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
+import { FormulaireAxe } from './FormulaireAxe';
+import { PropositionEnAttente } from './PropositionEnAttente';
 
 interface Props {
   axe: AxeVisible;
   autre: Partenaire;
   /** Aucune écriture possible : hors ligne, le serveur ne peut rien recevoir. */
   lectureSeule?: boolean;
-  onContribuer: (ressenti: string, besoin: string) => void;
+  /** Rend faux si rien n'est parti : la saisie reste alors en place. */
+  onContribuer: (ressenti: string, besoin: string) => Promise<boolean>;
+  onModifier: (
+    theme: ThemeAxe,
+    titre: string,
+    importance?: NiveauImportance,
+  ) => Promise<boolean>;
+  onRetirerMaPart: () => Promise<boolean>;
+  /** Supprime, ou le propose si l'autre y a laissé quelque chose. */
+  onSupprimer: () => Promise<boolean>;
+  onGarder: () => void;
+  erreur?: string | undefined;
   onCloturer: () => void;
   onRouvrir: () => void;
   /** Reconnaître le progrès de l'autre (§8.5). Absent sur ses propres axes. */
@@ -33,6 +59,11 @@ export function CarteAxe({
   autre,
   lectureSeule,
   onContribuer,
+  onModifier,
+  onRetirerMaPart,
+  onSupprimer,
+  onGarder,
+  erreur,
   onCloturer,
   onRouvrir,
   onReconnaitreProgres,
@@ -55,6 +86,9 @@ export function CarteAxe({
 
   const [ouverte, setOuverte] = useState(false);
   const [enEdition, setEnEdition] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const [feuille, setFeuille] = useState(false);
+  const [correction, setCorrection] = useState(false);
   const [ressenti, setRessenti] = useState(mienne?.ressenti ?? '');
   const [besoin, setBesoin] = useState(mienne?.besoin ?? '');
 
@@ -65,25 +99,87 @@ export function CarteAxe({
     setOuverte(true);
   };
 
-  const valider = () => {
-    onContribuer(ressenti, besoin);
-    setEnEdition(false);
+  const valider = async () => {
+    setEnvoi(true);
+    const ok = await onContribuer(ressenti, besoin);
+    setEnvoi(false);
+    if (ok) setEnEdition(false);
   };
+
+  const ouvertParMoi = axe.ouvertPar === moiId;
+  const seul = !!moiId && peutSupprimerSeul(axe, axe.lautreAContribue, moiId);
+
+  const ouvrirLaFeuille = () => {
+    setCorrection(false);
+    setFeuille(true);
+  };
+
+  const actions: ActionFeuille[] = [
+    {
+      libelle: 'Modifier',
+      icone: 'edit-2',
+      onPress: () => {
+        setCorrection(true);
+        return false;
+      },
+    },
+  ];
+  // Seulement tant que personne ne l'a lue : après, elle se corrige.
+  if (moiId && mienne && !axe.lautreAContribue && peutRetirerSaPart(axe, moiId)) {
+    actions.push({
+      libelle: 'Retirer ma part',
+      icone: 'rotate-ccw',
+      grave: true,
+      question: `Retirer votre part de « ${axe.titre} » ?`,
+      onPress: onRetirerMaPart,
+    });
+  }
+  if (!axe.suppression) {
+    actions.push(
+      seul
+        ? {
+            libelle: 'Supprimer',
+            icone: 'trash-2',
+            grave: true,
+            onPress: onSupprimer,
+          }
+        : {
+            libelle: 'Proposer de supprimer',
+            icone: 'trash-2',
+            grave: true,
+            question: `Proposer de supprimer « ${axe.titre} » ?`,
+            consequence: `Rien ne s’efface sans l’accord de ${autre.prenom}.`,
+            onPress: onSupprimer,
+          },
+    );
+  }
 
   return (
     <Carte>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: ouverte }}
-        onPress={() => setOuverte((o) => !o)}
-        style={styles.entete}
-      >
-        <View style={styles.rangeeTitre}>
+      <View style={styles.rangeeTitre}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: ouverte }}
+          onPress={() => setOuverte((o) => !o)}
+          style={styles.touche}
+        >
           <Jeton emoji={theme.emoji} />
           <Texte variante="titre" style={styles.titre}>
             {axe.titre}
           </Texte>
-        </View>
+        </Pressable>
+        {lectureSeule ? null : (
+          <BoutonActions de={axe.titre} onPress={ouvrirLaFeuille} />
+        )}
+      </View>
+
+      {/* Le titre porte déjà le bouton : un second, identique, encombrerait
+          les lecteurs d'écran. */}
+      <Pressable
+        accessible={false}
+        onPress={() => setOuverte((o) => !o)}
+        style={styles.entete}
+      >
         <Texte variante="meta">
           {theme.libelle} · ouvert {ilYA(axe.ouvertLe)}
           {axe.importance
@@ -104,6 +200,38 @@ export function CarteAxe({
           ))}
         </View>
       </Pressable>
+
+      {axe.suppression ? (
+        <PropositionEnAttente
+          demande={axe.suppression}
+          moiId={moiId}
+          prenomAutre={autre.prenom}
+          quoi="supprimer cet axe"
+          desactive={lectureSeule}
+          onAccepter={() => void onSupprimer()}
+          onGarder={onGarder}
+        />
+      ) : null}
+
+      <FeuilleActions
+        visible={feuille}
+        onFermer={() => setFeuille(false)}
+        titre={axe.titre}
+        actions={actions}
+        titreFormulaire="Modifier l’axe"
+        formulaire={
+          correction ? (
+            <FormulaireAxe
+              axe={axe}
+              avecImportance={ouvertParMoi}
+              onValider={onModifier}
+              onFermer={() => setFeuille(false)}
+              erreur={erreur}
+            />
+          ) : undefined
+        }
+        erreur={erreur}
+      />
 
       {ouverte ? (
         <View style={styles.corps}>
@@ -129,7 +257,8 @@ export function CarteAxe({
                 />
                 <Bouton
                   libelle={mienne ? 'Mettre à jour' : 'Déposer ma part'}
-                  onPress={valider}
+                  enCours={envoi}
+                  onPress={() => void valider()}
                   disabled={!ressenti.trim() && !besoin.trim()}
                 />
                 <Bouton
@@ -185,8 +314,8 @@ export function CarteAxe({
               <View style={styles.couvert}>
                 <Texte variante="corpsDoux">
                   {axe.lautreAContribue
-                    ? `${autre.prenom} a déposé sa part. Elle se découvrira en même temps que la vôtre, dès que vous aurez écrit la vôtre.`
-                    : `${autre.prenom} n’a pas encore écrit. Vous découvrirez vos deux textes au même moment.`}
+                    ? `${autre.prenom} a écrit. Vous le découvrirez dès que vous aurez écrit aussi.`
+                    : `${autre.prenom} n’a pas encore écrit.`}
                 </Texte>
               </View>
             )}
@@ -239,7 +368,14 @@ function resume(axe: AxeVisible, prenomAutre: string): string {
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
-  entete: { gap: espacements.xxs },
+  entete: { gap: espacements.xxs, marginTop: espacements.xxs },
+  touche: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacements.sm,
+  },
   rangeeTitre: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
   titre: { flex: 1, minWidth: 0 },
   badges: {

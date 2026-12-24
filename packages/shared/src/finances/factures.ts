@@ -24,7 +24,7 @@
  * février.
  */
 
-import { joursEntre } from '../temps/jours';
+import { ajouterMois, joursEntre } from '../temps/jours';
 import type { PartenaireId } from '../types/couple';
 
 export type Periodicite = 'mensuelle' | 'trimestrielle' | 'annuelle';
@@ -61,8 +61,8 @@ export interface FactureScellee {
   creePar: PartenaireId;
   creeLe: string;
   /**
-   * Facture arrêtée. On n’efface pas : les dépenses passées y renvoient, et
-   * une facture supprimée les rendrait orphelines.
+   * Facture arrêtée : un abonnement terminé, qu’on peut reprendre. Une facture
+   * saisie par erreur, elle, se supprime.
    */
   arreteeLe?: string;
 }
@@ -80,11 +80,6 @@ export interface Facture extends Omit<FactureScellee, 'contenuScelle'> {
 
 const FORMAT_JOUR = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Dernier jour d’un mois donné, années bissextiles comprises. */
-function dernierJourDuMois(annee: number, mois: number): number {
-  return new Date(Date.UTC(annee, mois + 1, 0)).getUTCDate();
-}
-
 /**
  * L’échéance à `n` périodes de la première.
  *
@@ -98,22 +93,7 @@ function echeanceNumero(
   n: number,
 ): string | undefined {
   if (!FORMAT_JOUR.test(premiereEcheance)) return undefined;
-
-  const annee = Number(premiereEcheance.slice(0, 4));
-  const mois = Number(premiereEcheance.slice(5, 7)) - 1;
-  const quantieme = Number(premiereEcheance.slice(8, 10));
-  if (!Number.isFinite(annee) || !Number.isFinite(mois)) return undefined;
-
-  const pas = definitionPeriodicite(periodicite).mois;
-  const total = mois + n * pas;
-  const anneeCible = annee + Math.floor(total / 12);
-  const moisCible = ((total % 12) + 12) % 12;
-
-  const jour = Math.min(
-    quantieme,
-    dernierJourDuMois(anneeCible, moisCible),
-  );
-  return `${String(anneeCible).padStart(4, '0')}-${String(moisCible + 1).padStart(2, '0')}-${String(jour).padStart(2, '0')}`;
+  return ajouterMois(premiereEcheance, n * definitionPeriodicite(periodicite).mois);
 }
 
 /**

@@ -64,6 +64,6 @@ export function nonLues(
   lecteurId: PartenaireId,
 ): Confidence[] {
   return confidencesVisiblesPar(confidences, lecteurId).filter(
-    (c) => c.auteurId !== lecteurId && !c.luLe,
+    (c) => c.auteurId !== lecteurId && !c.luLe && !c.masquee,
   );
 }

@@ -72,11 +72,10 @@ export function CycleEcran() {
   if (etatSession === 'anonyme') {
     return (
       <EcranModale section="Cycle">
-        <EnTete titre="Un module qui vit sur le serveur" />
+        <EnTete titre="Cycle" />
         <Carte>
           <Texte variante="corpsDoux">
-            Le cycle se suit sur son propre appareil, et c’est le serveur qui décide
-            de ce que l’autre en voit. Il a donc besoin d’un compte.
+            Connectez-vous pour suivre un cycle.
           </Texte>
           <View style={styles.actions}>
             <Bouton
@@ -96,8 +95,7 @@ export function CycleEcran() {
         <EnTete titre={`Il manque ${autre.prenom}`} />
         <Carte>
           <Texte variante="corpsDoux">
-            Votre compte n’est encore relié à personne. L’appairage se fait une
-            seule fois, avec un code à se transmettre.
+            Reliez vos comptes avec un code, une seule fois.
           </Texte>
           <View style={styles.actions}>
             <Bouton
@@ -135,21 +133,12 @@ export function CycleEcran() {
               ? 'Cycle'
               : `Le cycle de ${autre.prenom}`
         }
-        sousTitre={
-          vue?.role === 'porteuse'
-            ? 'Votre carnet. Vous seule décidez de ce qui en sort.'
-            : raison === 'non_declare'
-              ? 'Personne ne suit encore de cycle ici.'
-              : 'Ce que vous en voyez dépend entièrement de son choix.'
-        }
       />
 
       {horsLigne ? (
         <Carte discrete>
           <Texte variante="petit">
-            Sans connexion. Vous voyez l’état
-            {synchroniseeLe ? ` d’${ilYA(synchroniseeLe)}` : ' précédent'} ; rien ne
-            peut être enregistré tant que le serveur n’est pas joignable.
+            Hors ligne{synchroniseeLe ? ` · à jour ${ilYA(synchroniseeLe)}` : ''}.
           </Texte>
         </Carte>
       ) : null}
@@ -166,8 +155,7 @@ export function CycleEcran() {
         <Carte>
           <Texte variante="titre">Qui suit un cycle ?</Texte>
           <Texte variante="corpsDoux" style={styles.intro}>
-            Ce module n’est utile que si l’un de vous suit son cycle. C’est cette
-            personne, et elle seule, qui décidera ensuite de ce qui est partagé.
+            Cette personne décidera seule de ce qui est partagé.
           </Texte>
           <View style={styles.actions}>
             <Bouton
@@ -175,8 +163,7 @@ export function CycleEcran() {
               onPress={() => void declarer(coupleId!, partenaireId!, partenaireId!)}
             />
             <Texte variante="meta">
-              Si c’est {autre.prenom}, c’est à elle de le déclarer depuis son propre
-              téléphone — pas à vous de le faire à sa place.
+              Si c’est {autre.prenom}, cela se déclare depuis son téléphone.
             </Texte>
           </View>
         </Carte>
@@ -186,13 +173,7 @@ export function CycleEcran() {
         <Carte>
           <Texte variante="titre">{autre.prenom} suit son cycle ici</Texte>
           <Texte variante="corpsDoux" style={styles.intro}>
-            Elle n’a pas choisi d’en partager quelque chose pour l’instant. Ce
-            réglage n’appartient qu’à elle, et elle peut le reprendre quand elle
-            le souhaite depuis son propre téléphone.
-          </Texte>
-          <Texte variante="meta" style={styles.intro}>
-            Rien ne vous est caché sans que vous le sachiez : vous voyez ici son
-            niveau, même quand il ne montre rien.
+            Rien n’est partagé pour l’instant. Ce choix n’appartient qu’à elle.
           </Texte>
         </Carte>
       ) : null}
@@ -201,9 +182,7 @@ export function CycleEcran() {
         <Carte>
           <Texte variante="titre">Rien à afficher pour l’instant</Texte>
           <Texte variante="corpsDoux" style={styles.intro}>
-            {autre.prenom} partage son cycle, mais aucune date n’a encore été
-            saisie — il n’y a donc rien à calculer. Cet écran se remplira tout
-            seul.
+            {autre.prenom} partage son cycle. Aucune date n’est encore saisie.
           </Texte>
         </Carte>
       ) : null}

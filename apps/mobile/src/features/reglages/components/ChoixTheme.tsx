@@ -18,6 +18,11 @@ const CHOIX: {
   { code: 'sombre', libelle: 'Sombre', icone: 'moon' },
 ];
 
+/** Pour dire le choix actuel ailleurs que dans la page. */
+export const LIBELLES_THEME = Object.fromEntries(
+  CHOIX.map((c) => [c.code, c.libelle]),
+) as Record<PreferenceTheme, string>;
+
 /**
  * Choix du thème.
  *
@@ -32,11 +37,7 @@ export function ChoixTheme() {
 
   return (
     <Carte>
-      <Texte variante="surtitre">Apparence</Texte>
-      <Texte variante="petit" style={styles.intro}>
-        Le mode sombre repose les yeux le soir, et c’est souvent le soir qu’on
-        s’écrit.
-      </Texte>
+      <Texte variante="surtitre">Thème</Texte>
 
       <View style={styles.rangee}>
         {CHOIX.map((choix) => {

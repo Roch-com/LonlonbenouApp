@@ -1,8 +1,8 @@
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useCouleurs } from '@/design/ThemeProvider';
-import { Carte, Texte } from '@/components/ui';
+import { Bouton, Carte, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import {
   LIBELLES_VERROU,
@@ -10,6 +10,7 @@ import {
   type ModuleVerrouillable,
 } from '../stores/verrouModulesStore';
 import { useVerrou } from '../stores/verrouStore';
+import { LigneInterrupteur } from './LigneInterrupteur';
 
 const MODULES: ModuleVerrouillable[] = ['confidences', 'presence'];
 
@@ -23,61 +24,45 @@ const MODULES: ModuleVerrouillable[] = ['confidences', 'presence'];
  * n'est pas une protection.
  */
 export function VerrouDesModules() {
-  const colors = useCouleurs();
+  const router = useRouter();
   const codeDefini = useVerrou((e) => e.actif);
   const proteges = useVerrouModules((e) => e.proteges);
   const basculer = useVerrouModules((e) => e.basculerProtection);
 
   return (
-    <Carte>
-      <Texte variante="surtitre">Verrou renforcé</Texte>
-      <Texte variante="corps" style={styles.mention}>
-        Redemander le code avant d’ouvrir les parties les plus intimes, même
-        quand l’application est déjà déverrouillée.
-      </Texte>
+    <>
+      <Carte>
+        <Texte variante="corps">
+          Redemande le code à chaque retour dans ces parties.
+        </Texte>
+        <View style={styles.liste}>
+          {MODULES.map((module) => {
+            const { titre, detail } = LIBELLES_VERROU[module];
+            return (
+              <LigneInterrupteur
+                key={module}
+                libelle={titre}
+                detail={detail}
+                actif={proteges.includes(module)}
+                desactive={!codeDefini}
+                onChanger={(v) => basculer(module, v)}
+              />
+            );
+          })}
+        </View>
+      </Carte>
 
       {!codeDefini ? (
-        <Texte variante="meta" style={styles.mention}>
-          Définissez d’abord un code pour l’application, plus haut : c’est celui
-          qui sera demandé ici.
-        </Texte>
+        <Bouton
+          libelle="Définir d’abord un code"
+          ton="secondaire"
+          onPress={() => router.push('/verrou')}
+        />
       ) : null}
-
-      <View style={styles.liste}>
-        {MODULES.map((module) => {
-          const libelle = LIBELLES_VERROU[module];
-          const actif = proteges.includes(module);
-          return (
-            <View key={module} style={styles.ligne}>
-              <View style={styles.texte}>
-                <Texte variante="corps">{libelle.titre}</Texte>
-                <Texte variante="petit">{libelle.detail}</Texte>
-              </View>
-              <Switch
-                value={actif}
-                disabled={!codeDefini}
-                onValueChange={(v) => basculer(module, v)}
-                trackColor={{ true: colors.accentDoux, false: colors.fondNuance }}
-                thumbColor={actif ? colors.accent : undefined}
-                accessibilityLabel={libelle.titre}
-              />
-            </View>
-          );
-        })}
-      </View>
-
-      <Texte variante="meta" style={styles.mention}>
-        Ce verrou se referme dès que l’application passe en arrière-plan, sans
-        délai — c’est ce qui le distingue du verrou général.
-      </Texte>
-    </Carte>
+    </>
   );
 }
 
-const styles = stylesDynamiques(({ colors }: Theme) => ({
-  mention: { marginTop: espacements.xs },
+const styles = stylesDynamiques((_theme: Theme) => ({
   liste: { marginTop: espacements.lg, gap: espacements.lg },
-  ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
-  texte: { flex: 1, minWidth: 0, gap: espacements.xxs },
-  fond: { backgroundColor: colors.fond },
 }));

@@ -268,17 +268,16 @@ export function definitionPhase(code: CodePhase): DefinitionPhase {
  * C'est la phrase la plus importante du module.
  */
 export const RAPPEL_AU_PARTENAIRE =
-  'Ce que vous lisez ici ne dit pas comment elle va aujourd’hui. Si vous voulez ' +
-  'le savoir, demandez-lui — et n’attribuez jamais ce qu’elle ressent à son cycle.';
+  'Ceci ne dit pas comment elle va : demandez-lui. ' +
+  'N’attribuez jamais ce qu’elle ressent à son cycle.';
 
 /**
  * Affiché en permanence à la personne concernée.
  * Le module prévoit ; il ne diagnostique pas et ne protège de rien.
  */
 export const AVERTISSEMENT_MEDICAL =
-  'Ces repères sont des estimations calculées à partir de ce que vous saisissez. ' +
-  'Ce n’est ni un avis médical, ni un moyen de contraception, ni une méthode ' +
-  'fiable pour éviter ou obtenir une grossesse.';
+  'Des estimations : ni un avis médical, ni un moyen de contraception, ' +
+  'ni une méthode fiable pour éviter ou obtenir une grossesse.';
 
 export interface PartageCycle {
   /** La personne concernée, seule à pouvoir écrire ce réglage. */

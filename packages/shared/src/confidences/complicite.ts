@@ -83,6 +83,20 @@ export interface EchangeComplicite {
   reponses: readonly ReponseComplicite[];
 }
 
+/**
+ * Peut-on retirer sa réponse ?
+ *
+ * Tant qu'elle est seule, oui : personne ne l'a lue. Une fois les deux
+ * ouvertes, on la corrige sans la retirer — sinon il suffirait de répondre, de
+ * lire, puis de reprendre sa réponse.
+ */
+export function peutRetirerSaReponse(
+  reponses: readonly Pick<ReponseComplicite, 'partenaireId'>[],
+  partenaireId: PartenaireId,
+): boolean {
+  return reponses.length === 1 && reponses[0]!.partenaireId === partenaireId;
+}
+
 export type EtatEchange =
   | 'personne'
   | 'moi_seul'

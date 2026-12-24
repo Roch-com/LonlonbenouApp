@@ -1,47 +1,43 @@
 import { useMemo, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import {
-  CATEGORIES_DEPENSE,
   definitionCategorieDepense,
   definitionDevise,
   depensesDuMois,
   equilibre,
   lectureBudget,
   montantLisible,
+  NOMS_MOIS,
   parCategorie,
-  type CategorieDepense,
   type Theme,
 } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
+import { BoutonAjout } from '@/components/chrome';
+import { Bouton, Carte, EtatVide, Pictogramme, Texte } from '@/components/ui';
+import { dateLongue, enTitre, jourLocal } from '@/lib/temps';
+import { chrome, espacements, rayons } from '@/design/theme';
+import { useIdentifiants } from '../hooks/useIdentifiants';
+import { usePersonnes } from '../hooks/usePersonnes';
 import {
-  Bouton,
-  Carte,
-  Champ,
-  ChampDate,
-  LigneContenu,
-  Pictogramme,
-  Puce,
-  Texte,
-} from '@/components/ui';
-import { dateLongue } from '@/lib/temps';
-import { espacements, rayons } from '@/design/theme';
-import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import {
-  useAutre,
-  useMoi,
-  useSession,
-} from '@/features/reglages/stores/sessionStore';
-import {
+  useBudgetDuMois,
   useDepensesLisibles,
   useFinances,
   useReglesPartage,
 } from '../stores/financesStore';
+import { AjoutComptes, type SorteAjout } from './AjoutComptes';
+import { Entree } from './Entree';
+import { FicheBudget } from './FicheBudget';
+import { FicheDepense } from './FicheDepense';
 import { ReglagesFinances } from './ReglagesFinances';
 import { SectionFactures } from './SectionFactures';
 
-const aujourdhui = () => new Date().toISOString().slice(0, 10);
-const moisCourant = () => aujourdhui().slice(0, 7);
+/** « 2026-01 » décalé d'autant de mois. */
+function decalerMois(mois: string, pas: number): string {
+  const total = Number(mois.slice(0, 4)) * 12 + Number(mois.slice(5, 7)) - 1 + pas;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
 
 /**
  * Pôle ③ — Finances partagées (§8.11).
@@ -61,228 +57,167 @@ const moisCourant = () => aujourdhui().slice(0, 7);
  * c'est du même argent commun qu'il s'agit.
  */
 export function SectionFinances() {
-  const colors = useCouleurs();
-  const moi = useMoi();
-  const autre = useAutre();
-  const couple = useSession((e) => e.couple);
-  const coupleId = useSessionServeur((e) => e.coupleId);
-  const partenaireId = useSessionServeur((e) => e.partenaireId);
+  const [coupleId, moiId] = useIdentifiants();
+  const { moi, autre, tous, prenomDe } = usePersonnes();
 
   const reglages = useFinances((e) => e.reglages);
   const erreur = useFinances((e) => e.erreur);
   const basculerModule = useFinances((e) => e.basculerModule);
-  const ajouterDepense = useFinances((e) => e.ajouter);
-  const supprimerDepense = useFinances((e) => e.supprimer);
   const depenses = useDepensesLisibles();
   const regles = useReglesPartage();
+  const budget = useBudgetDuMois();
 
-  const [ouvert, setOuvert] = useState(false);
-  const [libelle, setLibelle] = useState('');
-  const [montant, setMontant] = useState('');
-  const [categorie, setCategorie] = useState<CategorieDepense>('courses');
-  const [jour, setJour] = useState(aujourdhui());
-  const [payeParMoi, setPayeParMoi] = useState(true);
-  const [budget, setBudget] = useState('');
+  const [ajout, setAjout] = useState<SorteAjout>();
+  const [ouverte, setOuverte] = useState<string>();
+  const [budgetOuvert, setBudgetOuvert] = useState(false);
+  /** Mois passés remontés depuis le mois courant. */
+  const [recul, setRecul] = useState(0);
 
   const devise = definitionDevise(reglages.devise);
-  const mois = moisCourant();
+  const mois = decalerMois(jourLocal().slice(0, 7), -recul);
 
-  const duMois = useMemo(() => depensesDuMois(depenses, mois), [depenses, mois]);
-
-  const bilan = useMemo(() => {
-    const duo = [couple.partenaires[0].id, couple.partenaires[1].id] as const;
-    return equilibre(duMois, duo, regles);
-  }, [duMois, couple, regles]);
-
+  const duMois = useMemo(
+    () =>
+      depensesDuMois(depenses, mois).sort((a, b) => b.jour.localeCompare(a.jour)),
+    [depenses, mois],
+  );
+  const bilan = useMemo(
+    () => equilibre(duMois, [tous[0].id, tous[1].id], regles),
+    [duMois, tous, regles],
+  );
   const totaux = useMemo(() => parCategorie(duMois), [duMois]);
   const totalDuMois = totaux.reduce((somme, t) => somme + t.total, 0);
-  const lecture = lectureBudget(totalDuMois, Number(budget) || undefined);
+  const lecture = recul === 0 ? lectureBudget(totalDuMois, budget) : undefined;
 
-  if (!coupleId || !partenaireId) return null;
+  if (!coupleId || !moiId) return null;
+
+  const carteErreur = erreur ? (
+    <Carte discrete>
+      <Texte variante="petit" style={styles.erreur}>
+        {erreur}
+      </Texte>
+    </Carte>
+  ) : null;
 
   if (!reglages.actif) {
     return (
-      <Carte>
-        <Texte variante="surtitre">Nos comptes</Texte>
-        <Texte variante="corpsDoux" style={styles.intro}>
-          Suivre les dépenses communes, et savoir sans y penser qui a avancé quoi.
-          Rien n’est allumé tant que vous ne le décidez pas.
-        </Texte>
-        <Texte variante="meta" style={styles.intro}>
-          Les montants sont chiffrés sur vos téléphones : le serveur ne sait ni
-          combien vous dépensez, ni en quoi.
-        </Texte>
-        <View style={styles.actions}>
-          <Bouton
-            libelle="Activer nos comptes"
-            ton="secondaire"
-            onPress={() => void basculerModule(coupleId, partenaireId, true)}
-          />
-        </View>
-      </Carte>
-    );
-  }
-
-  const valider = () => {
-    const valeur = Math.round(
-      Number(montant.replace(',', '.')) * 10 ** devise.decimales,
-    );
-    if (!libelle.trim() || !Number.isFinite(valeur) || valeur <= 0) return;
-
-    void ajouterDepense(coupleId, partenaireId, jour, {
-      libelle: libelle.trim(),
-      montant: valeur,
-      categorie,
-      payePar: payeParMoi ? moi.id : autre.id,
-    });
-    setLibelle('');
-    setMontant('');
-    setOuvert(false);
-  };
-
-  return (
-    <View style={styles.section}>
-      {/* Le solde d'abord : c'est ce qui aide, là où un tableau comparatif
-          ferait de cet écran un instrument de reproche. */}
-      <Carte>
-        <Texte variante="surtitre">Où en est l’équilibre</Texte>
-        {bilan.regularisation ? (
-          <>
-            <Texte variante="affiche" style={styles.solde}>
-              {montantLisible(bilan.regularisation.montant, devise)}
-            </Texte>
-            <Texte variante="corpsDoux">
-              L’équilibre penche un peu :{' '}
-              {bilan.regularisation.de === moi.id
-                ? `vous avez moins avancé que ${autre.prenom} ce mois-ci.`
-                : `${autre.prenom} a moins avancé que vous ce mois-ci.`}
-            </Texte>
-            <Texte variante="meta" style={styles.intro}>
-              Il s’agit d’avances faites l’un pour l’autre, pas d’une dette.
-            </Texte>
-          </>
-        ) : (
-          <Texte variante="corpsDoux" style={styles.intro}>
-            {duMois.length === 0
-              ? 'Aucune dépense notée ce mois-ci.'
-              : 'Le compte est juste : chacun a avancé sa part.'}
-          </Texte>
-        )}
-      </Carte>
-
-      {ouvert ? (
+      <View style={styles.section}>
         <Carte>
-          <Texte variante="surtitre">Une dépense commune</Texte>
-          <View style={styles.champs}>
-            <Champ etiquette="Quoi ?" value={libelle} onChangeText={setLibelle} />
-            <Champ
-              etiquette={`Combien ? (${devise.symbole})`}
-              value={montant}
-              onChangeText={setMontant}
-              keyboardType="decimal-pad"
-            />
-            <ChampDate
-              etiquette="Quand ?"
-              valeur={jour}
-              onChanger={setJour}
-              maximum={new Date()}
-            />
-
-            <Texte variante="petit">Catégorie</Texte>
-            <View style={styles.puces}>
-              {CATEGORIES_DEPENSE.map((c) => (
-                <Puce
-                  key={c.code}
-                  libelle={c.libelle}
-                  emoji={c.emoji}
-                  active={categorie === c.code}
-                  onPress={() => setCategorie(c.code)}
-                />
-              ))}
-            </View>
-
-            <View style={styles.ligne}>
-              <Texte variante="corps" style={styles.ligneTexte}>
-                {payeParMoi ? 'C’est moi qui ai payé' : `${autre.prenom} a payé`}
-              </Texte>
-              <Switch
-                value={payeParMoi}
-                onValueChange={setPayeParMoi}
-                trackColor={{ true: colors.accentDoux, false: colors.fondNuance }}
-                thumbColor={payeParMoi ? colors.accent : undefined}
-                accessibilityLabel="Qui a payé"
-              />
-            </View>
-
+          <Texte variante="surtitre">Nos comptes</Texte>
+          <Texte variante="corpsDoux" style={styles.intro}>
+            Vos dépenses communes, et qui a avancé quoi.
+          </Texte>
+          <Texte variante="meta" style={styles.intro}>
+            Montants chiffrés, lisibles de vous deux seuls.
+          </Texte>
+          <View style={styles.actions}>
             <Bouton
-              libelle="Noter cette dépense"
-              onPress={valider}
-              disabled={!libelle.trim() || !montant.trim()}
-            />
-            <Bouton
-              libelle="Annuler"
-              ton="discret"
-              onPress={() => setOuvert(false)}
+              libelle="Activer nos comptes"
+              ton="secondaire"
+              onPress={() => void basculerModule(coupleId, moiId, true)}
             />
           </View>
         </Carte>
-      ) : (
-        <Bouton
-          libelle="Noter une dépense"
-          icone="plus"
-          onPress={() => setOuvert(true)}
+        {carteErreur}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.section}>
+      <BoutonAjout
+        libelle="Ajouter à nos comptes"
+        onPress={() => setAjout('depense')}
+      />
+
+      <View style={styles.ligne}>
+        <Fleche
+          sens="left"
+          libelle="Mois précédent"
+          onPress={() => setRecul((r) => r + 1)}
         />
+        <Texte variante="sousTitre" style={styles.mois}>
+          {enTitre(`${NOMS_MOIS[Number(mois.slice(5)) - 1]} ${mois.slice(0, 4)}`)}
+        </Texte>
+        <Fleche
+          sens="right"
+          libelle="Mois suivant"
+          inactive={recul === 0}
+          onPress={() => setRecul((r) => Math.max(0, r - 1))}
+        />
+      </View>
+
+      {carteErreur}
+
+      {duMois.length === 0 ? (
+        <>
+          <EtatVide icone="credit-card">Aucune dépense notée.</EtatVide>
+          <Bouton
+            libelle="Noter une dépense"
+            ton="secondaire"
+            onPress={() => setAjout('depense')}
+          />
+        </>
+      ) : (
+        <Carte>
+          <Texte variante="surtitre">Où en est l’équilibre</Texte>
+          {bilan.regularisation ? (
+            <>
+              <Texte variante="affiche" style={styles.solde}>
+                {montantLisible(bilan.regularisation.montant, devise)}
+              </Texte>
+              <Texte variante="corpsDoux">
+                {bilan.regularisation.de === moi.id
+                  ? `Vous avez moins avancé que ${autre.prenom}.`
+                  : `${autre.prenom} a moins avancé que vous.`}
+              </Texte>
+              <Texte variante="meta" style={styles.intro}>
+                Des avances, pas une dette.
+              </Texte>
+            </>
+          ) : (
+            <Texte variante="corpsDoux" style={styles.intro}>
+              Le compte est juste.
+            </Texte>
+          )}
+        </Carte>
       )}
 
-      {erreur ? (
-        <Carte discrete>
-          <Texte variante="petit" style={styles.erreur}>
-            {erreur}
-          </Texte>
-        </Carte>
-      ) : null}
-
       <Carte>
-        <Texte variante="surtitre">Ce mois-ci</Texte>
+        <Texte variante="surtitre">Total du mois</Texte>
         <Texte variante="sousTitre" style={styles.intro}>
           {montantLisible(totalDuMois, devise)}
         </Texte>
 
-        <View style={styles.champs}>
-          <Champ
-            etiquette={`Budget du mois (facultatif, ${devise.symbole})`}
-            value={budget}
-            onChangeText={setBudget}
-            keyboardType="decimal-pad"
-          />
-        </View>
+        {recul === 0 ? (
+          <View style={styles.liste}>
+            <Entree
+              icone="target"
+              titre={budget ? 'Budget du mois' : 'Fixer un budget'}
+              {...(budget ? { valeur: montantLisible(budget, devise) } : {})}
+              onOuvrir={() => setBudgetOuvert(true)}
+            />
+          </View>
+        ) : null}
 
         {lecture ? (
           <View
-            style={[
-              styles.budget,
-              {
-                backgroundColor:
-                  lecture.etat === 'depasse'
-                    ? colors.tendresseDouce
-                    : colors.fondNuance,
-              },
-            ]}
+            style={[styles.budget, lecture.etat === 'depasse' && styles.depasse]}
           >
             <Texte variante="petit">{lecture.lecture}</Texte>
           </View>
         ) : null}
 
         {totaux.length > 0 ? (
-          <View style={styles.totaux}>
-            {totaux.map(({ categorie: code, total }) => (
-              <View key={code} style={styles.ligne}>
+          <View style={styles.liste}>
+            {totaux.map(({ categorie, total }) => (
+              <View key={categorie} style={styles.ligne}>
                 <Pictogramme
-                  emoji={definitionCategorieDepense(code).emoji}
+                  emoji={definitionCategorieDepense(categorie).emoji}
                   taille={20}
                 />
                 <Texte variante="corps" style={styles.ligneTexte}>
-                  {definitionCategorieDepense(code).libelle}
+                  {definitionCategorieDepense(categorie).libelle}
                 </Texte>
                 <Texte variante="corps">{montantLisible(total, devise)}</Texte>
               </View>
@@ -294,21 +229,19 @@ export function SectionFinances() {
       {duMois.length > 0 ? (
         <Carte>
           <Texte variante="surtitre">Le détail</Texte>
-          <View style={styles.totaux}>
+          <View style={styles.liste}>
             {duMois.map((depense) => {
-              const paye = couple.partenaires.find((p) => p.id === depense.payePar);
+              const payeur = prenomDe(depense.payePar);
               return (
-                <LigneContenu
+                <Entree
                   key={depense.id}
                   emoji={definitionCategorieDepense(depense.categorie).emoji}
                   titre={depense.libelle}
                   valeur={montantLisible(depense.montant, devise)}
                   detail={`${dateLongue(depense.jour)}${
-                    paye ? ` · avancé par ${paye.prenom}` : ''
+                    payeur ? ` · avancé par ${payeur}` : ''
                   }`}
-                  onRetirer={() =>
-                    void supprimerDepense(coupleId, partenaireId, depense.id)
-                  }
+                  onOuvrir={() => setOuverte(depense.id)}
                 />
               );
             })}
@@ -316,10 +249,54 @@ export function SectionFinances() {
         </Carte>
       ) : null}
 
-      <SectionFactures coupleId={coupleId} partenaireId={partenaireId} />
+      <SectionFactures onAjouter={() => setAjout('facture')} />
 
       <ReglagesFinances />
+
+      {ajout ? (
+        <AjoutComptes depart={ajout} onFermer={() => setAjout(undefined)} />
+      ) : null}
+      {ouverte ? (
+        <FicheDepense
+          key={ouverte}
+          id={ouverte}
+          onFermer={() => setOuverte(undefined)}
+        />
+      ) : null}
+      {budgetOuvert ? (
+        <FicheBudget onFermer={() => setBudgetOuvert(false)} />
+      ) : null}
     </View>
+  );
+}
+
+function Fleche({
+  sens,
+  libelle,
+  inactive = false,
+  onPress,
+}: {
+  sens: 'left' | 'right';
+  libelle: string;
+  inactive?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useCouleurs();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={libelle}
+      accessibilityState={{ disabled: inactive }}
+      disabled={inactive}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.fleche,
+        pressed && styles.pressee,
+        inactive && styles.inactive,
+      ]}
+    >
+      <Feather name={`chevron-${sens}`} size={20} color={colors.texte} />
+    </Pressable>
   );
 }
 
@@ -328,15 +305,25 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   intro: { marginTop: espacements.xs },
   solde: { marginTop: espacements.md },
   actions: { marginTop: espacements.lg },
-  champs: { gap: espacements.sm, marginTop: espacements.md },
-  puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
+  mois: { flex: 1, minWidth: 0, textAlign: 'center' },
+  fleche: {
+    width: chrome.toucheMin,
+    height: chrome.toucheMin,
+    borderRadius: rayons.rond,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressee: { backgroundColor: colors.effleurement },
+  inactive: { opacity: 0.3 },
   ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
   ligneTexte: { flex: 1, minWidth: 0 },
-  totaux: { marginTop: espacements.md, gap: espacements.md },
+  liste: { marginTop: espacements.md, gap: espacements.md },
   budget: {
     marginTop: espacements.md,
     padding: espacements.md,
     borderRadius: rayons.md,
+    backgroundColor: colors.fondNuance,
   },
+  depasse: { backgroundColor: colors.tendresseDouce },
   erreur: { color: colors.tendresse },
 }));

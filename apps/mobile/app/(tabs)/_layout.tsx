@@ -15,6 +15,9 @@ import { useConfidencesNonLues } from '@/features/croissance/stores/confidencesS
  * disposait d'une soixantaine de points sur un écran de 360 : les libellés se
  * tronquaient, et une barre saturée fait perdre la hiérarchie qu'elle est
  * censée donner. Cinq est la limite haute reconnue, et c'est déjà beaucoup.
+ *
+ * Confidences y tient la place de Croissance : on s'écrit chaque jour, on
+ * n'ouvre un axe ou un parcours que de temps en temps.
  */
 export default function DispositionOnglets() {
   const colors = useCouleurs();
@@ -83,6 +86,8 @@ export default function DispositionOnglets() {
         name="chat"
         options={{
           title: 'Nous deux',
+          // En position absolue, elle se poserait sur le clavier.
+          tabBarHideOnKeyboard: true,
           tabBarBadge: nonLus > 0 ? nonLus : undefined,
           tabBarIcon: (etat) => <Icone nom="chat" repos="chat-outline" {...etat} />,
         }}
@@ -97,15 +102,17 @@ export default function DispositionOnglets() {
         }}
       />
       <Tabs.Screen
-        name="croissance"
+        name="confidences"
         options={{
-          title: 'Croissance',
+          title: 'Confidences',
           tabBarBadge: confidencesNonLues > 0 ? confidencesNonLues : undefined,
           tabBarIcon: (etat) => (
-            <Icone nom="sprout" repos="sprout-outline" {...etat} />
+            <Icone nom="notebook-heart" repos="notebook-heart-outline" {...etat} />
           ),
         }}
       />
+      {/* Sans bouton, mais la barre reste : on y vient de l'accueil ou du menu. */}
+      <Tabs.Screen name="croissance" options={{ title: 'Croissance', href: null }} />
     </Tabs>
   );
 }

@@ -41,6 +41,17 @@ Les tests d'invariants sont dans `packages/shared/src/croissance/miroir.test.ts`
 dont un cas qui fabrique un axe trafiqué pour vérifier que `verifierMiroir`
 détecte bien une lecture à sens unique.
 
+## Corriger, retirer, supprimer
+
+- **Sa part se retire tant que l'autre n'a pas écrit** ; ensuite elle se corrige
+  seulement. Déposer, lire, retirer laisserait l'un lu et l'autre couvert. Même
+  règle pour la question du jour.
+- **Un axe se supprime seul** si on l'a ouvert et que l'autre n'y a rien laissé.
+  Sinon c'est une proposition, que l'autre accepte ou non, sans notification.
+  Même règle pour abandonner un parcours.
+- **Une confidence envoyée ne se reprend pas.** Chacun peut la masquer chez soi,
+  et l'afficher de nouveau ; l'autre n'en sait rien et la garde.
+
 ## Pourquoi les confidences n'ont pas d'interrupteur
 
 `confidences` est listé parmi les modules sensibles, mais il n'est **pas** dans

@@ -37,10 +37,7 @@ export function ConnexionEcran() {
 
   return (
     <EcranModale section="Compte">
-      <EnTete
-        titre={mode === 'connexion' ? 'Se connecter' : 'Créer un compte'}
-        sousTitre="Un compte par personne : c’est ce qui permet à deux appareils de se parler."
-      />
+      <EnTete titre={mode === 'connexion' ? 'Se connecter' : 'Créer un compte'} />
 
       <Carte>
         <View style={styles.champs}>
@@ -63,8 +60,7 @@ export function ConnexionEcran() {
 
           {mode === 'inscription' ? (
             <Texte variante="meta">
-              {LONGUEUR_MOT_DE_PASSE_MIN} caractères au minimum. C’est lui qui
-              protège tout ce que vous écrirez ici.
+              {LONGUEUR_MOT_DE_PASSE_MIN} caractères au minimum.
             </Texte>
           ) : null}
 

@@ -6,6 +6,8 @@ export interface Identite {
   partenaireId: string;
   jti: string;
   portee: string;
+  /** Session du jeton, pour reconnaître « cet appareil ». */
+  session?: string;
 }
 
 declare module 'fastify' {
@@ -60,6 +62,7 @@ export function creerAuthentification(
       partenaireId: charge.partenaireId,
       jti: charge.jti,
       portee: charge.portee,
+      ...(charge.session ? { session: charge.session } : {}),
     };
   };
 }

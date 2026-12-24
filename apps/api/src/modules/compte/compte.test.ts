@@ -93,6 +93,85 @@ describe('export', () => {
     expect(donnees.chat_scelle).toHaveLength(1);
     expect(donnees.chat_scelle[0].enveloppe).toMatch(/^m1\./);
   });
+
+  it('garde un message programmé pour son auteur jusqu’à son heure', async () => {
+    // L'enveloppe est scellée, mais l'autre a la clé pour l'ouvrir.
+    const { app, depot } = await monterServeur();
+    const programmer = (id: string, remettreLe: string) =>
+      depot.chat.ajouter(COUPLE_ID, {
+        id,
+        auteurId: GAELLE,
+        enveloppe: 'm1.abcdefghijklmnopqrstuvwx.charge-scellee',
+        envoyeLe: '2026-01-01T00:00:00.000Z',
+        remettreLe,
+      });
+    const futur = '11111111-1111-4111-8111-111111111111';
+    const passe = '22222222-2222-4222-8222-222222222222';
+    await programmer(futur, new Date(Date.now() + 3_600_000).toISOString());
+    await programmer(passe, '2026-01-02T00:00:00.000Z');
+
+    const ids = async (qui: string) =>
+      (await exporter(app, qui))
+        .json()
+        .chat_scelle.map((m: { id: string }) => m.id)
+        .sort();
+    expect(await ids(ROCHAMBEAU)).toEqual([passe]);
+    expect(await ids(GAELLE)).toEqual([futur, passe]);
+  });
+
+  it('ne découvre pas la part de l’autre avant la sienne', async () => {
+    const { app } = await monterServeur();
+    const partager = (qui: string, actif: boolean) =>
+      app.inject({
+        method: 'PUT',
+        url: `/couples/${COUPLE_ID}/partages/croissance`,
+        headers: entete(qui),
+        payload: { actif },
+      });
+    await partager(ROCHAMBEAU, true);
+    await partager(GAELLE, true);
+    const axe = await app.inject({
+      method: 'POST',
+      url: `/couples/${COUPLE_ID}/axes`,
+      headers: entete(GAELLE),
+      payload: { theme: 'communication', titre: 'Nos soirées' },
+    });
+    const part = await app.inject({
+      method: 'POST',
+      url: `/couples/${COUPLE_ID}/axes/${axe.json().axe.id}/contribution`,
+      headers: entete(GAELLE),
+      payload: { ressenti: 'part-encore-couverte', besoin: 'du temps' },
+    });
+    expect(part.statusCode).toBeLessThan(300);
+
+    const chezLui = await exporter(app, ROCHAMBEAU);
+    expect(chezLui.json().axes).toHaveLength(1);
+    expect(chezLui.body).not.toContain('part-encore-couverte');
+    expect((await exporter(app, GAELLE)).body).toContain('part-encore-couverte');
+
+    // Module coupé par l'un : l'écran se ferme, l'export aussi.
+    await partager(GAELLE, false);
+    expect((await exporter(app, ROCHAMBEAU)).json().axes).toHaveLength(0);
+  });
+
+  it('ne trahit pas un projet surprise', async () => {
+    const { app } = await monterServeur();
+    const cree = await app.inject({
+      method: 'POST',
+      url: `/couples/${COUPLE_ID}/vie-pratique/projets`,
+      headers: entete(GAELLE),
+      payload: {
+        titre: 'Week-end secret',
+        revelerLe: new Date(Date.now() + 30 * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+      },
+    });
+    expect(cree.statusCode).toBeLessThan(300);
+
+    expect((await exporter(app, ROCHAMBEAU)).body).not.toContain('Week-end secret');
+    expect((await exporter(app, GAELLE)).body).toContain('Week-end secret');
+  });
 });
 
 describe('suppression de compte', () => {

@@ -65,7 +65,11 @@ interface EtatLieux {
     statut?: string,
     rayonM?: number,
   ) => string;
-  renommer: (id: string, nom: string) => void;
+  /** La position, elle, ne se corrige pas : on enregistre un autre lieu. */
+  modifier: (
+    id: string,
+    lieu: { nom: string; statut?: string; rayonM: number },
+  ) => void;
   supprimer: (id: string) => void;
   /** Lieu contenant la position, le plus proche d'abord. */
   lieuPour: (position: Position) => LieuFavori | undefined;
@@ -97,11 +101,13 @@ export const useLieux = create<EtatLieux>()(
         return id;
       },
 
-      renommer(id, nom) {
+      modifier(id, { nom, statut, rayonM }) {
         const propre = nom.trim();
         if (!propre) return;
         set((e) => ({
-          lieux: e.lieux.map((l) => (l.id === id ? { ...l, nom: propre } : l)),
+          lieux: e.lieux.map((l) =>
+            l.id === id ? { ...l, nom: propre, statut, rayonM } : l,
+          ),
         }));
       },
 

@@ -8,6 +8,7 @@
 
 import { joursEntre, jourUtc } from '../temps/jours';
 import type { Evenement } from '../types/calendrier';
+import { prochaineOccurrence } from './recurrence';
 
 /** `YYYY-MM-DD` — la seule forme de jour civil acceptée ici. */
 const FORMAT_JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -79,13 +80,21 @@ export function trierParDebut(evenements: readonly Evenement[]): Evenement[] {
   return [...evenements].sort((a, b) => debutEnMs(a) - debutEnMs(b));
 }
 
-/** Événements à venir, du plus proche au plus lointain. */
+/**
+ * Événements à venir, du plus proche au plus lointain.
+ *
+ * Un événement qui revient y figure une fois, à sa prochaine date.
+ */
 export function evenementsAVenir(
   evenements: readonly Evenement[],
   maintenant: string = new Date().toISOString(),
   limite?: number,
 ): Evenement[] {
-  const aVenir = trierParDebut(evenements.filter((e) => !estPasse(e, maintenant)));
+  const aVenir = trierParDebut(
+    evenements
+      .map((e) => prochaineOccurrence(e, maintenant))
+      .filter((e) => !estPasse(e, maintenant)),
+  );
   return limite === undefined ? aVenir : aVenir.slice(0, limite);
 }
 
@@ -93,7 +102,10 @@ export function evenementsPasses(
   evenements: readonly Evenement[],
   maintenant: string = new Date().toISOString(),
 ): Evenement[] {
-  return trierParDebut(evenements.filter((e) => estPasse(e, maintenant))).reverse();
+  // Ce qui revient n'est jamais passé : sa prochaine date est dans l'agenda.
+  return trierParDebut(
+    evenements.filter((e) => !e.repetition && estPasse(e, maintenant)),
+  ).reverse();
 }
 
 export interface JourneeAgenda {

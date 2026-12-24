@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { Bouton, Carte, EnTete, Texte } from '@/components/ui';
 import { EcranModale } from '@/components/chrome';
 import { espacements } from '@/design/theme';
+import { messageLisible } from '@/lib/api/erreurs';
 import { useAutre } from '../stores/sessionStore';
 import {
   ACCES_REVOQUES,
@@ -28,12 +29,19 @@ export function DissociationEcran() {
   const autre = useAutre();
   const [etape, setEtape] = useState<Etape>('explication');
   const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string>();
 
   const dissocier = async () => {
     setEnCours(true);
-    await dissocierLeCouple();
-    setEnCours(false);
-    setEtape('faite');
+    setErreur(undefined);
+    try {
+      await dissocierLeCouple();
+      setEtape('faite');
+    } catch (cause) {
+      setErreur(messageLisible(cause));
+    } finally {
+      setEnCours(false);
+    }
   };
 
   if (etape === 'faite') {
@@ -42,9 +50,7 @@ export function DissociationEcran() {
         <EnTete surtitre="C’est fait" titre="Les accès sont coupés" />
         <Carte>
           <Texte variante="corps">
-            Plus rien n’est accessible, ni pour vous ni pour {autre.prenom}. Les
-            données de cet appareil sont devenues illisibles et les partages sont
-            tous éteints.
+            Plus rien n’est accessible, ni pour vous ni pour {autre.prenom}.
           </Texte>
           <Texte variante="corpsDoux" style={styles.espace}>
             Prenez soin de vous.
@@ -62,11 +68,8 @@ export function DissociationEcran() {
   }
 
   return (
-    <EcranModale section="Séparation">
-      <EnTete
-        titre="Séparer vos deux comptes"
-        sousTitre="Sans détour : voici exactement ce qui se passe."
-      />
+    <EcranModale section="Séparation" retour>
+      <EnTete titre="Séparer vos deux comptes" />
 
       <Carte>
         <Texte variante="surtitre">Ce qui est révoqué, dans les deux sens</Texte>
@@ -78,21 +81,19 @@ export function DissociationEcran() {
           ))}
         </View>
         <Texte variante="corpsDoux" style={styles.espace}>
-          La coupure est symétrique et immédiate. Il n’existe aucun état où l’un de
-          vous garderait un accès que l’autre a perdu.
+          La coupure est immédiate, et la même pour vous deux.
         </Texte>
       </Carte>
 
       <Carte>
         <Texte variante="surtitre">Ce qui disparaît</Texte>
         <Texte variante="corps" style={styles.espace}>
-          La clé qui protège les données de cet appareil est détruite en premier.
-          Dès cet instant, la conversation, les souvenirs, les lettres et tout le
-          reste deviennent illisibles — définitivement, y compris pour vous.
+          Conversation, souvenirs, lettres et tout le reste deviennent illisibles,
+          définitivement, y compris pour vous.
         </Texte>
         <Texte variante="corpsDoux" style={styles.espace}>
-          Il n’y a pas de sauvegarde et pas de retour en arrière. Si vous souhaitez
-          garder une trace de quelque chose, faites-le avant.
+          Aucune sauvegarde, aucun retour en arrière. Gardez avant ce qui compte
+          pour vous.
         </Texte>
       </Carte>
 
@@ -110,6 +111,11 @@ export function DissociationEcran() {
           <Texte variante="corps" style={styles.question}>
             Dissocier maintenant ?
           </Texte>
+          {erreur ? (
+            <Texte variante="petit" style={styles.question}>
+              {erreur} Ce téléphone n’a pas encore été vidé.
+            </Texte>
+          ) : null}
           <Bouton
             libelle="Dissocier nos comptes"
             ton="urgence"
@@ -119,6 +125,7 @@ export function DissociationEcran() {
           <Bouton
             libelle="Pas maintenant"
             ton="discret"
+            disabled={enCours}
             onPress={() => setEtape('explication')}
           />
         </View>

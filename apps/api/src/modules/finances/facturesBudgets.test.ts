@@ -26,11 +26,7 @@ const activer = (s: Serveur) =>
     payload: { actif: true },
   });
 
-const ajouterFacture = (
-  s: Serveur,
-  qui: string,
-  corps: Record<string, unknown>,
-) =>
+const ajouterFacture = (s: Serveur, qui: string, corps: Record<string, unknown>) =>
   s.app.inject({
     method: 'POST',
     url: `/couples/${COUPLE_ID}/finances/factures`,
@@ -44,6 +40,18 @@ const lire = (s: Serveur, qui: string) =>
     url: `/couples/${COUPLE_ID}/finances`,
     headers: entete(qui),
   });
+
+/** Une enveloppe ne se pose que sur un projet qui existe. */
+const avecProjet = async (s: Serveur) => {
+  await activer(s);
+  await s.depot.viePratique.enregistrerProjet(COUPLE_ID, {
+    id: 'projet-1',
+    titre: 'Un voyage',
+    jalons: [],
+    creePar: GAELLE,
+    creeLe: new Date().toISOString(),
+  });
+};
 
 const FACTURE = {
   premiereEcheance: '2026-09-05',
@@ -84,10 +92,12 @@ describe('factures', () => {
         .statusCode,
     ).toBe(400);
     expect(
-      (await ajouterFacture(s, GAELLE, {
-        ...FACTURE,
-        premiereEcheance: 'le 5',
-      })).statusCode,
+      (
+        await ajouterFacture(s, GAELLE, {
+          ...FACTURE,
+          premiereEcheance: 'le 5',
+        })
+      ).statusCode,
     ).toBe(400);
   });
 
@@ -118,6 +128,50 @@ describe('factures', () => {
 
     // Toujours là : des dépenses passées y renvoient.
     expect((await lire(s, GAELLE)).json().factures).toHaveLength(1);
+  });
+
+  it('se corrige, se reprend et se supprime, par l’un ou l’autre', async () => {
+    const s = await monterServeur();
+    await activer(s);
+    const id = (await ajouterFacture(s, GAELLE, FACTURE)).json().facture.id;
+    const sur = (method: 'POST' | 'PUT' | 'DELETE', suite = '', payload?: object) =>
+      s.app.inject({
+        method,
+        url: `/couples/${COUPLE_ID}/finances/factures/${id}${suite}`,
+        headers: entete(ROCHAMBEAU),
+        ...(payload ? { payload } : {}),
+      });
+
+    const corrigee = {
+      premiereEcheance: '2026-10-12',
+      periodicite: 'annuelle',
+      contenuScelle: 'm1.autre.scelle',
+    };
+    expect((await sur('PUT', '', corrigee)).json().facture).toMatchObject({
+      id,
+      creePar: GAELLE,
+      ...corrigee,
+    });
+    expect(
+      (await sur('PUT', '', { ...corrigee, contenuScelle: 'Loyer' })).statusCode,
+    ).toBe(400);
+    expect(
+      (await sur('PUT', '', { ...corrigee, premiereEcheance: '2026-02-31' }))
+        .statusCode,
+    ).toBe(400);
+
+    await sur('POST', '/arreter');
+    expect(
+      (await sur('POST', '/reprendre')).json().facture.arreteeLe,
+    ).toBeUndefined();
+    expect((await lire(s, GAELLE)).json().factures[0].arreteeLe).toBeUndefined();
+
+    expect((await sur('DELETE')).statusCode).toBe(204);
+    expect((await lire(s, GAELLE)).json().factures).toEqual([]);
+    // Supprimée : ni correction ni reprise ne la fait revenir.
+    expect((await sur('PUT', '', corrigee)).statusCode).toBe(404);
+    expect((await sur('POST', '/reprendre')).statusCode).toBe(404);
+    expect((await lire(s, GAELLE)).json().factures).toEqual([]);
   });
 
   it('disparaît de la vue quand le module s’éteint', async () => {
@@ -237,9 +291,15 @@ describe('enveloppes de projet', () => {
     expect(r.json().motif).toBe('contenu_non_scelle');
   });
 
-  it('se pose et se remplace', async () => {
+  it('refuse un projet qui n’existe pas', async () => {
     const s = await monterServeur();
     await activer(s);
+    expect((await definir(s, GAELLE, 'm1.a.a')).statusCode).toBe(404);
+  });
+
+  it('se pose et se remplace', async () => {
+    const s = await monterServeur();
+    await avecProjet(s);
     await definir(s, GAELLE, 'm1.a.a');
     await definir(s, ROCHAMBEAU, 'm1.b.b');
 
@@ -251,7 +311,7 @@ describe('enveloppes de projet', () => {
 
   it('se retire', async () => {
     const s = await monterServeur();
-    await activer(s);
+    await avecProjet(s);
     await definir(s, GAELLE, 'm1.a.a');
 
     const suppression = await s.app.inject({
@@ -267,7 +327,7 @@ describe('enveloppes de projet', () => {
 describe('dissociation', () => {
   it('emporte factures et enveloppes', async () => {
     const s = await monterServeur();
-    await activer(s);
+    await avecProjet(s);
     await ajouterFacture(s, GAELLE, FACTURE);
     await s.app.inject({
       method: 'PUT',

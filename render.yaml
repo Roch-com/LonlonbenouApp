@@ -70,6 +70,18 @@ services:
         sync: false
       - key: LONLONBENU_R2_CLE_SECRETE
         sync: false
+      # Annonce d'une nouvelle version de l'application. Vide : rien n'est
+      # montré. À remplir une fois le binaire téléchargeable, jamais avant.
+      - key: LONLONBENU_VERSION_DERNIERE
+        sync: false
+      - key: LONLONBENU_VERSION_MINIMALE
+        sync: false
+      - key: LONLONBENU_LIEN_ANDROID
+        sync: false
+      - key: LONLONBENU_LIEN_IOS
+        sync: false
+      - key: LONLONBENU_NOUVEAUTES
+        sync: false
       # Suivi des erreurs. Laisser vide tant que le compte Sentry n'existe
       # pas : le serveur démarre et l'annonce au journal.
       - key: SENTRY_DSN

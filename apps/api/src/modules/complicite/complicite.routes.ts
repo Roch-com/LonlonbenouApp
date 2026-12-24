@@ -7,6 +7,7 @@ const CODES: Record<string, number> = {
   couple_dissocie: 410,
   donnees_invalides: 400,
   texte_non_scelle: 400,
+  miroir_ouvert: 409,
 };
 
 const repondre = (motif: string | undefined) => CODES[motif ?? ''] ?? 400;
@@ -58,6 +59,26 @@ export function enregistrerRoutesComplicite(
         requete.identite!.partenaireId,
         corps.jour ?? aujourdhui(),
         corps.texteScelle,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return resultat.vue;
+    },
+  );
+
+  app.delete(
+    '/couples/:coupleId/complicite',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId } = requete.params as { coupleId: string };
+      const { jour } = requete.query as { jour?: string };
+      const resultat = await complicite.retirer(
+        coupleId,
+        requete.identite!.partenaireId,
+        jour ?? aujourdhui(),
       );
       if (!resultat.ok) {
         return reponse

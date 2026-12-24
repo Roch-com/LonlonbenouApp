@@ -18,6 +18,7 @@ import {
 } from './modules/rappels/planificateur.ts';
 import { creerTransportDepuisEnv } from './modules/notifications/transportDepuisEnv.ts';
 import { creerStockageDepuisEnv } from './modules/memoire/stockagePhotos.ts';
+import { lireAnnonceDepuisEnv } from './modules/version/version.routes.ts';
 import { creerCourrierDepuisEnv } from './modules/courrier/courrier.ts';
 
 function requis(nom: string): string {
@@ -96,6 +97,17 @@ console.log(
     : 'Stockage des photos absent : l’album n’accepte que du texte.',
 );
 
+const { annonce: annonceVersion, invalides } = lireAnnonceDepuisEnv();
+if (invalides.length > 0) {
+  console.warn(`Aucune version annoncée, à corriger : ${invalides.join(', ')}.`);
+} else {
+  console.log(
+    annonceVersion
+      ? `Version annoncée aux téléphones : ${annonceVersion.derniere}.`
+      : 'Aucune version annoncée.',
+  );
+}
+
 const { app, depot, expediteur, reveil } = await creerServeur({
   // `SELECT 1` emprunte le même pool que le reste : si la connexion est
   // refusée, la route de santé le dit avec la même erreur que les vraies
@@ -117,6 +129,7 @@ const { app, depot, expediteur, reveil } = await creerServeur({
   plateformesPush: plateformes,
   courrier,
   ...(stockagePhotos ? { stockagePhotos } : {}),
+  ...(annonceVersion ? { annonceVersion } : {}),
   ...(secretTaches ? { secretTaches } : {}),
 });
 

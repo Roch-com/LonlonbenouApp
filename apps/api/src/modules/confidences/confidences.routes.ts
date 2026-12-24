@@ -116,6 +116,31 @@ export function enregistrerRoutesConfidences(
     },
   );
 
+  // Pour soi seulement : l'autre garde la confidence et n'en sait rien.
+  app.put(
+    '/couples/:coupleId/confidences/:id/masquage',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, id } = requete.params as { coupleId: string; id: string };
+      const corps = requete.body as { masquee?: boolean } | undefined;
+      if (typeof corps?.masquee !== 'boolean') {
+        return reponse.code(400).send({ motif: 'champs_manquants' });
+      }
+      const resultat = await confidences.masquer(
+        coupleId,
+        requete.identite!.partenaireId,
+        id,
+        corps.masquee,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return reponse.code(204).send();
+    },
+  );
+
   // Ni DELETE, ni PUT sur le contenu : l'envoi est irréversible. Un texte
   // offert appartient aussi à celui qui l'a reçu.
 }

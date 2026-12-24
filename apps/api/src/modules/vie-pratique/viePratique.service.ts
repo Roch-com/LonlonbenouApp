@@ -21,9 +21,19 @@
 import { randomUUID } from 'node:crypto';
 import {
   basculerJalon,
+  CATEGORIES_EVENEMENT,
   CATEGORIES_PROJET,
+  CATEGORIES_SORTIE,
+  deplacerJalon,
+  deprogrammer,
+  encoreSecret,
+  estJourCivil,
+  jalonFait,
   marquerVecue,
+  prochainRappelAgenda,
   programmer,
+  REPETITIONS,
+  rouvrir,
   type CategorieEvenement,
   type CategorieProjet,
   type CategorieSortie,
@@ -32,6 +42,7 @@ import {
   type Jalon,
   type PartenaireId,
   type Projet,
+  type Repetition,
 } from '@lonlonbenu/shared';
 import { projetsVisiblesPar } from '@lonlonbenu/shared';
 import type { CoupleServeur, Depot } from '../../domaine/depot.ts';
@@ -41,7 +52,9 @@ export type RefusViePratique =
   | 'non_membre'
   | 'couple_dissocie'
   | 'donnees_invalides'
-  | 'introuvable';
+  | 'introuvable'
+  /** L'autre a changé l'état entre-temps : la sortie est déjà vécue, par exemple. */
+  | 'etat_incompatible';
 
 export interface VueViePratique {
   evenements: Evenement[];
@@ -53,7 +66,50 @@ type Resultat<T = undefined> = {
   ok: boolean;
   motif?: RefusViePratique;
   valeur?: T;
+  /**
+   * Le changement porte sur une surprise encore cachée : l'autre téléphone ne
+   * doit pas être prévenu, même sans dire de quoi il s'agit.
+   */
+  discret?: boolean;
 };
+
+export interface BrouillonEvenement {
+  titre: string;
+  categorie: CategorieEvenement;
+  debut: string;
+  fin?: string;
+  journeeEntiere: boolean;
+  lieu?: string;
+  note?: string;
+  rappelHeures?: number;
+  repetition?: Repetition;
+}
+
+/** Absent : inchangé. `null` : effacé. */
+export interface ModificationsProjet {
+  titre?: string;
+  categorie?: CategorieProjet | null;
+  intention?: string | null;
+  echeance?: string | null;
+  /** `null`, ou un jour déjà venu : la surprise est dévoilée. */
+  revelerLe?: string | null;
+}
+
+export interface ModificationsJalon {
+  titre?: string;
+  echeance?: string | null;
+  /** `null` : le jalon revient aux deux. */
+  assigneA?: PartenaireId | null;
+}
+
+export interface ModificationsInitiative {
+  titre?: string;
+  categorie?: CategorieSortie;
+  /** Seulement une fois vécue. */
+  souvenir?: string | null;
+  /** `YYYY-MM-DD`. */
+  vecueLe?: string;
+}
 
 export interface ServiceViePratique {
   lire(
@@ -64,16 +120,14 @@ export interface ServiceViePratique {
   ajouterEvenement(
     coupleId: string,
     moiId: PartenaireId,
-    brouillon: {
-      titre: string;
-      categorie: CategorieEvenement;
-      debut: string;
-      fin?: string;
-      journeeEntiere: boolean;
-      lieu?: string;
-      note?: string;
-      rappelHeures?: number;
-    },
+    brouillon: BrouillonEvenement,
+  ): Promise<Resultat<Evenement>>;
+  /** Remplace tous les champs. Vaut pour toute la série si l'événement revient. */
+  modifierEvenement(
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
+    brouillon: BrouillonEvenement,
   ): Promise<Resultat<Evenement>>;
   supprimerEvenement(
     coupleId: string,
@@ -92,7 +146,20 @@ export interface ServiceViePratique {
      */
     revelerLe?: string,
     categorie?: CategorieProjet,
+    echeance?: string,
   ): Promise<Resultat<Projet>>;
+  modifierProjet(
+    coupleId: string,
+    moiId: PartenaireId,
+    projetId: string,
+    modifications: ModificationsProjet,
+  ): Promise<Resultat<Projet>>;
+  /** Emporte ses jalons et son enveloppe. Les souvenirs qui le citent restent. */
+  supprimerProjet(
+    coupleId: string,
+    moiId: PartenaireId,
+    projetId: string,
+  ): Promise<Resultat>;
   ajouterJalon(
     coupleId: string,
     moiId: PartenaireId,
@@ -103,6 +170,31 @@ export interface ServiceViePratique {
     assigneA?: PartenaireId,
   ): Promise<Resultat<Projet>>;
   cocherJalon(
+    coupleId: string,
+    moiId: PartenaireId,
+    projetId: string,
+    jalonId: string,
+    /**
+     * L'état voulu. Absent, on bascule : deux personnes qui cochent la même
+     * étape au même moment la décocheraient.
+     */
+    fait?: boolean,
+  ): Promise<Resultat<Projet>>;
+  modifierJalon(
+    coupleId: string,
+    moiId: PartenaireId,
+    projetId: string,
+    jalonId: string,
+    modifications: ModificationsJalon,
+  ): Promise<Resultat<Projet>>;
+  deplacerJalon(
+    coupleId: string,
+    moiId: PartenaireId,
+    projetId: string,
+    jalonId: string,
+    sens: 'haut' | 'bas',
+  ): Promise<Resultat<Projet>>;
+  supprimerJalon(
     coupleId: string,
     moiId: PartenaireId,
     projetId: string,
@@ -133,6 +225,24 @@ export interface ServiceViePratique {
     id: string,
     souvenir?: string,
   ): Promise<Resultat<Initiative>>;
+  modifierInitiative(
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
+    modifications: ModificationsInitiative,
+  ): Promise<Resultat<Initiative>>;
+  /** Retire la date : la sortie redevient une envie. */
+  deprogrammerInitiative(
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
+  ): Promise<Resultat<Initiative>>;
+  /** Notée vécue par erreur. */
+  rouvrirInitiative(
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
+  ): Promise<Resultat<Initiative>>;
   supprimerInitiative(
     coupleId: string,
     moiId: PartenaireId,
@@ -152,8 +262,59 @@ const FORMAT_JOUR = /^\d{4}-\d{2}-\d{2}$/;
  * mettent pas à jour au même instant, et rien n'oblige un client à être à jour.
  */
 function debutValide(debut: string, journeeEntiere: boolean): boolean {
-  if (journeeEntiere) return FORMAT_JOUR.test(debut);
-  return FORMAT_JOUR.test(debut.slice(0, 10)) && !Number.isNaN(Date.parse(debut));
+  if (journeeEntiere) return estJourCivil(debut);
+  return estJourCivil(debut.slice(0, 10)) && !Number.isNaN(Date.parse(debut));
+}
+
+/** Un mois : au-delà, un rappel ne rappelle plus rien. */
+const RAPPEL_MAX_HEURES = 31 * 24;
+
+const texte = (valeur: unknown): string =>
+  typeof valeur === 'string' ? valeur.trim() : '';
+
+/**
+ * Les champs d'un événement, nettoyés, ou `undefined` si l'un d'eux ne tient
+ * pas. La même lecture sert à créer et à corriger.
+ *
+ * Une catégorie inconnue est refusée : l'écran qui la dessine lève.
+ */
+function champsEvenement(
+  b: BrouillonEvenement,
+): Omit<Evenement, 'id' | 'creePar' | 'creeLe' | 'visibilite'> | undefined {
+  const titre = texte(b.titre);
+  if (!titre || typeof b.debut !== 'string') return undefined;
+  if (!debutValide(b.debut, b.journeeEntiere)) return undefined;
+  if (!CATEGORIES_EVENEMENT.some((c) => c.code === b.categorie)) return undefined;
+  if (b.repetition && !REPETITIONS.some((r) => r.code === b.repetition)) {
+    return undefined;
+  }
+  if (
+    b.rappelHeures !== undefined &&
+    (!Number.isInteger(b.rappelHeures) ||
+      b.rappelHeures < 0 ||
+      b.rappelHeures > RAPPEL_MAX_HEURES)
+  ) {
+    return undefined;
+  }
+  if (b.fin !== undefined) {
+    if (typeof b.fin !== 'string' || !debutValide(b.fin, b.journeeEntiere)) {
+      return undefined;
+    }
+    // Finir avant d'avoir commencé le rangerait aussitôt dans le passé.
+    if (Date.parse(b.fin) < Date.parse(b.debut)) return undefined;
+  }
+
+  return {
+    titre,
+    categorie: b.categorie,
+    debut: b.debut,
+    fin: b.fin,
+    journeeEntiere: b.journeeEntiere,
+    lieu: texte(b.lieu) || undefined,
+    note: texte(b.note) || undefined,
+    rappelHeures: b.rappelHeures,
+    repetition: b.repetition || undefined,
+  };
 }
 
 async function autoriser(
@@ -197,7 +358,19 @@ function reparerHorodatage(evenement: Evenement): Evenement {
   return { ...evenement, debut: jour, fin: undefined, journeeEntiere: true };
 }
 
-export function creerServiceViePratique(depot: Depot): ServiceViePratique {
+export function creerServiceViePratique(
+  depot: Depot,
+  /**
+   * Fait repasser le serveur à l'heure d'un rappel. Un événement ajouté,
+   * déplacé ou rappelé plus tôt doit avancer ce passage.
+   */
+  armer: (quand: Date) => void = () => undefined,
+): ServiceViePratique {
+  const armerLeRappel = (evenement: Evenement) => {
+    const quand = prochainRappelAgenda([evenement]);
+    if (quand) armer(quand);
+  };
+
   /** Enchaîne le contrôle d'accès et l'opération, pour ne pas l'oublier. */
   async function avecAcces<T>(
     coupleId: string,
@@ -208,6 +381,81 @@ export function creerServiceViePratique(depot: Depot): ServiceViePratique {
     if ('motif' in acces) return { ok: false, motif: acces.motif };
     return operation();
   }
+
+  /**
+   * Toute écriture sur un projet passe par ici.
+   *
+   * Une surprise que la personne ne voit pas se comporte **exactement** comme
+   * un projet qui n'existe pas : même motif, même code. Le changement n'est
+   * appelé, et ne peut donc refuser autrement, que si elle la voit.
+   */
+  const surProjet = (
+    coupleId: string,
+    moiId: PartenaireId,
+    projetId: string,
+    changement: (projet: Projet) => Projet | RefusViePratique,
+  ): Promise<Resultat<Projet>> =>
+    avecAcces(coupleId, moiId, async () => {
+      let motif: RefusViePratique = 'introuvable';
+      const change = await depot.viePratique.changerProjet(
+        coupleId,
+        projetId,
+        (projet) => {
+          if (projetsVisiblesPar([projet], moiId).length === 0) return undefined;
+          const issue = changement(projet);
+          if (typeof issue !== 'string') return issue;
+          motif = issue;
+          return undefined;
+        },
+      );
+      return change
+        ? { ok: true, valeur: change, discret: encoreSecret(change) }
+        : { ok: false, motif };
+    });
+
+  /** Comme `surProjet`, sur une étape précise. */
+  const surJalon = (
+    coupleId: string,
+    moiId: PartenaireId,
+    projetId: string,
+    jalonId: string,
+    changement: (projet: Projet) => Projet,
+  ) =>
+    surProjet(coupleId, moiId, projetId, (projet) =>
+      projet.jalons.some((j) => j.id === jalonId)
+        ? changement(projet)
+        : 'introuvable',
+    );
+
+  const surInitiative = (
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
+    changement: (initiative: Initiative) => Initiative | RefusViePratique,
+  ): Promise<Resultat<Initiative>> =>
+    avecAcces(coupleId, moiId, async () => {
+      let motif: RefusViePratique = 'introuvable';
+      const change = await depot.viePratique.changerInitiative(
+        coupleId,
+        id,
+        (initiative) => {
+          const issue = changement(initiative);
+          if (typeof issue !== 'string') return issue;
+          motif = issue;
+          return undefined;
+        },
+      );
+      return change ? { ok: true, valeur: change } : { ok: false, motif };
+    });
+
+  /**
+   * On n'assigne qu'à quelqu'un du couple : un identifiant étranger afficherait
+   * une étape attribuée à personne.
+   */
+  const estDuCouple = async (coupleId: string, id: PartenaireId) =>
+    !!(await depot.couples.parId(coupleId))?.couple.partenaires.some(
+      (p) => p.id === id,
+    );
 
   return {
     lire: (coupleId, lecteurId) =>
@@ -231,42 +479,52 @@ export function creerServiceViePratique(depot: Depot): ServiceViePratique {
 
     ajouterEvenement: (coupleId, moiId, brouillon) =>
       avecAcces(coupleId, moiId, async () => {
-        if (!brouillon.titre.trim() || !brouillon.debut) {
-          return { ok: false, motif: 'donnees_invalides' };
-        }
-        if (!debutValide(brouillon.debut, brouillon.journeeEntiere)) {
-          return { ok: false, motif: 'donnees_invalides' };
-        }
-        if (brouillon.fin !== undefined && Number.isNaN(Date.parse(brouillon.fin))) {
-          return { ok: false, motif: 'donnees_invalides' };
-        }
+        const champs = champsEvenement(brouillon);
+        if (!champs) return { ok: false, motif: 'donnees_invalides' };
 
         const evenement: Evenement = {
+          ...champs,
           id: randomUUID(),
-          titre: brouillon.titre.trim(),
-          categorie: brouillon.categorie,
-          debut: brouillon.debut,
-          fin: brouillon.fin,
-          journeeEntiere: brouillon.journeeEntiere,
-          lieu: brouillon.lieu?.trim() || undefined,
-          note: brouillon.note?.trim() || undefined,
           creePar: moiId,
           creeLe: new Date().toISOString(),
           // Posé par le serveur, jamais reçu du client.
           visibilite: 'couple',
-          rappelHeures: brouillon.rappelHeures,
         };
         await depot.viePratique.enregistrerEvenement(coupleId, evenement);
+        armerLeRappel(evenement);
+        return { ok: true, valeur: evenement };
+      }),
+
+    modifierEvenement: (coupleId, moiId, id, brouillon) =>
+      avecAcces(coupleId, moiId, async () => {
+        const champs = champsEvenement(brouillon);
+        if (!champs) return { ok: false, motif: 'donnees_invalides' };
+
+        const evenement = await depot.viePratique.changerEvenement(
+          coupleId,
+          id,
+          (actuel) => ({ ...actuel, ...champs }),
+        );
+        if (!evenement) return { ok: false, motif: 'introuvable' };
+        armerLeRappel(evenement);
         return { ok: true, valeur: evenement };
       }),
 
     supprimerEvenement: (coupleId, moiId, id) =>
       avecAcces(coupleId, moiId, async () => {
-        await depot.viePratique.supprimerEvenement(coupleId, id);
-        return { ok: true };
+        const existait = await depot.viePratique.supprimerEvenement(coupleId, id);
+        return existait ? { ok: true } : { ok: false, motif: 'introuvable' };
       }),
 
-    creerProjet: (coupleId, moiId, titre, intention, revelerLe, categorie) =>
+    creerProjet: (
+      coupleId,
+      moiId,
+      titre,
+      intention,
+      revelerLe,
+      categorie,
+      echeance,
+    ) =>
       avecAcces(coupleId, moiId, async () => {
         const propre = titre.trim();
         if (!propre) return { ok: false, motif: 'donnees_invalides' };
@@ -279,7 +537,10 @@ export function creerServiceViePratique(depot: Depot): ServiceViePratique {
 
         // Une date de révélation mal formée ferait un projet secret pour
         // toujours — exactement ce que le module ne promet pas.
-        if (revelerLe !== undefined && !FORMAT_JOUR.test(revelerLe)) {
+        if (revelerLe !== undefined && !estJourCivil(revelerLe)) {
+          return { ok: false, motif: 'donnees_invalides' };
+        }
+        if (echeance !== undefined && !estJourCivil(echeance)) {
           return { ok: false, motif: 'donnees_invalides' };
         }
 
@@ -292,30 +553,77 @@ export function creerServiceViePratique(depot: Depot): ServiceViePratique {
           creeLe: new Date().toISOString(),
           revelerLe,
           ...(categorie ? { categorie } : {}),
+          ...(echeance ? { echeance } : {}),
         };
         await depot.viePratique.enregistrerProjet(coupleId, projet);
-        return { ok: true, valeur: projet };
+        return { ok: true, valeur: projet, discret: encoreSecret(projet) };
+      }),
+
+    async modifierProjet(coupleId, moiId, projetId, m) {
+      const invalide =
+        (m.titre !== undefined && !texte(m.titre)) ||
+        (m.categorie != null &&
+          !CATEGORIES_PROJET.some((c) => c.code === m.categorie)) ||
+        (m.echeance != null && !estJourCivil(m.echeance)) ||
+        (m.revelerLe != null && !estJourCivil(m.revelerLe));
+
+      return surProjet(coupleId, moiId, projetId, (projet) => {
+        if (invalide) return 'donnees_invalides';
+
+        const revelerLe =
+          m.revelerLe === undefined ? projet.revelerLe : (m.revelerLe ?? undefined);
+        // Ce qui est commun le reste : cacher après coup un projet que l'autre
+        // connaît ne serait plus une surprise, mais une dissimulation.
+        if (
+          revelerLe !== projet.revelerLe &&
+          !encoreSecret(projet) &&
+          encoreSecret({ revelerLe })
+        ) {
+          return 'donnees_invalides';
+        }
+
+        return {
+          ...projet,
+          ...(m.titre !== undefined ? { titre: texte(m.titre) } : {}),
+          ...(m.intention !== undefined
+            ? { intention: texte(m.intention) || undefined }
+            : {}),
+          ...(m.categorie !== undefined
+            ? { categorie: m.categorie ?? undefined }
+            : {}),
+          ...(m.echeance !== undefined
+            ? { echeance: m.echeance ?? undefined }
+            : {}),
+          revelerLe,
+        };
+      });
+    },
+
+    supprimerProjet: (coupleId, moiId, projetId) =>
+      avecAcces(coupleId, moiId, async () => {
+        const projet = await depot.viePratique.projetParId(coupleId, projetId);
+        if (!projet || projetsVisiblesPar([projet], moiId).length === 0) {
+          return { ok: false, motif: 'introuvable' };
+        }
+        const existait = await depot.viePratique.supprimerProjet(
+          coupleId,
+          projetId,
+        );
+        return existait
+          ? { ok: true, discret: encoreSecret(projet) }
+          : { ok: false, motif: 'introuvable' };
       }),
 
     ajouterJalon: (coupleId, moiId, projetId, titre, echeance, assigneA) =>
       avecAcces(coupleId, moiId, async () => {
         const propre = titre.trim();
         if (!propre) return { ok: false, motif: 'donnees_invalides' };
-        if (echeance !== undefined && !FORMAT_JOUR.test(echeance)) {
+        if (echeance !== undefined && !estJourCivil(echeance)) {
           return { ok: false, motif: 'donnees_invalides' };
         }
-        // On n'assigne qu'à quelqu'un du couple : un identifiant étranger
-        // afficherait un jalon attribué à personne.
-        if (assigneA !== undefined) {
-          const enregistrement = await depot.couples.parId(coupleId);
-          const membre = enregistrement?.couple.partenaires.some(
-            (p) => p.id === assigneA,
-          );
-          if (!membre) return { ok: false, motif: 'donnees_invalides' };
+        if (assigneA !== undefined && !(await estDuCouple(coupleId, assigneA))) {
+          return { ok: false, motif: 'donnees_invalides' };
         }
-
-        const projet = await depot.viePratique.projetParId(coupleId, projetId);
-        if (!projet) return { ok: false, motif: 'introuvable' };
 
         const jalon: Jalon = {
           id: randomUUID(),
@@ -323,40 +631,75 @@ export function creerServiceViePratique(depot: Depot): ServiceViePratique {
           echeance,
           ...(assigneA ? { assigneA } : {}),
         };
-        const misAJour = { ...projet, jalons: [...projet.jalons, jalon] };
-        await depot.viePratique.enregistrerProjet(coupleId, misAJour);
-        return { ok: true, valeur: misAJour };
+        return surProjet(coupleId, moiId, projetId, (projet) => ({
+          ...projet,
+          jalons: [...projet.jalons, jalon],
+        }));
       }),
 
-    cocherJalon: (coupleId, moiId, projetId, jalonId) =>
+    cocherJalon: (coupleId, moiId, projetId, jalonId, fait) =>
+      surJalon(coupleId, moiId, projetId, jalonId, (projet) => {
+        const jalon = projet.jalons.find((j) => j.id === jalonId)!;
+        if (fait !== undefined && fait === jalonFait(jalon)) return projet;
+        // `basculerJalon` vient du partagé : rien d'autre ne peut modifier
+        // l'état d'un jalon.
+        return basculerJalon(projet, jalonId, moiId);
+      }),
+
+    modifierJalon: (coupleId, moiId, projetId, jalonId, m) =>
       avecAcces(coupleId, moiId, async () => {
-        const projet = await depot.viePratique.projetParId(coupleId, projetId);
-        if (!projet) return { ok: false, motif: 'introuvable' };
+        if (
+          (m.titre !== undefined && !texte(m.titre)) ||
+          (m.echeance != null && !estJourCivil(m.echeance)) ||
+          (m.assigneA != null && !(await estDuCouple(coupleId, m.assigneA)))
+        ) {
+          return { ok: false, motif: 'donnees_invalides' };
+        }
 
-        // `basculerJalon` vient du partagé : recocher décoche, et rien d'autre
-        // ne peut modifier l'état d'un jalon.
-        const misAJour = basculerJalon(projet, jalonId, moiId);
-        await depot.viePratique.enregistrerProjet(coupleId, misAJour);
-        return { ok: true, valeur: misAJour };
+        return surJalon(coupleId, moiId, projetId, jalonId, (projet) => ({
+          ...projet,
+          jalons: projet.jalons.map((jalon) =>
+            jalon.id !== jalonId
+              ? jalon
+              : {
+                  ...jalon,
+                  ...(m.titre !== undefined ? { titre: texte(m.titre) } : {}),
+                  ...(m.echeance !== undefined
+                    ? { echeance: m.echeance ?? undefined }
+                    : {}),
+                  ...(m.assigneA !== undefined
+                    ? { assigneA: m.assigneA ?? undefined }
+                    : {}),
+                },
+          ),
+        }));
       }),
+
+    deplacerJalon: (coupleId, moiId, projetId, jalonId, sens) =>
+      surJalon(coupleId, moiId, projetId, jalonId, (projet) =>
+        deplacerJalon(projet, jalonId, sens),
+      ),
+
+    supprimerJalon: (coupleId, moiId, projetId, jalonId) =>
+      surJalon(coupleId, moiId, projetId, jalonId, (projet) => ({
+        ...projet,
+        jalons: projet.jalons.filter((j) => j.id !== jalonId),
+      })),
 
     archiverProjet: (coupleId, moiId, projetId, archive) =>
-      avecAcces(coupleId, moiId, async () => {
-        const projet = await depot.viePratique.projetParId(coupleId, projetId);
-        if (!projet) return { ok: false, motif: 'introuvable' };
-
-        const { archiveLe: _, ...sansArchive } = projet;
-        const misAJour = archive
-          ? { ...projet, archiveLe: new Date().toISOString() }
+      surProjet(coupleId, moiId, projetId, (projet) => {
+        const { archiveLe, ...sansArchive } = projet;
+        return archive
+          ? { ...projet, archiveLe: archiveLe ?? new Date().toISOString() }
           : sansArchive;
-        await depot.viePratique.enregistrerProjet(coupleId, misAJour);
-        return { ok: true, valeur: misAJour };
       }),
 
     proposerInitiative: (coupleId, moiId, titre, categorie) =>
       avecAcces(coupleId, moiId, async () => {
         const propre = titre.trim();
-        if (!propre) return { ok: false, motif: 'donnees_invalides' };
+        if (!propre || !CATEGORIES_SORTIE.some((c) => c.code === categorie)) {
+          return { ok: false, motif: 'donnees_invalides' };
+        }
 
         const initiative: Initiative = {
           id: randomUUID(),
@@ -371,32 +714,69 @@ export function creerServiceViePratique(depot: Depot): ServiceViePratique {
       }),
 
     programmerInitiative: (coupleId, moiId, id, prevuePour) =>
-      avecAcces(coupleId, moiId, async () => {
-        if (!FORMAT_JOUR.test(prevuePour)) {
-          return { ok: false, motif: 'donnees_invalides' };
-        }
-        const initiative = await depot.viePratique.initiativeParId(coupleId, id);
-        if (!initiative) return { ok: false, motif: 'introuvable' };
-
-        const misAJour = programmer(initiative, prevuePour);
-        await depot.viePratique.enregistrerInitiative(coupleId, misAJour);
-        return { ok: true, valeur: misAJour };
+      surInitiative(coupleId, moiId, id, (initiative) => {
+        if (!estJourCivil(prevuePour)) return 'donnees_invalides';
+        if (initiative.etat === 'vecue') return 'etat_incompatible';
+        return programmer(initiative, prevuePour);
       }),
 
     vivreInitiative: (coupleId, moiId, id, souvenir) =>
-      avecAcces(coupleId, moiId, async () => {
-        const initiative = await depot.viePratique.initiativeParId(coupleId, id);
-        if (!initiative) return { ok: false, motif: 'introuvable' };
+      surInitiative(coupleId, moiId, id, (initiative) =>
+        // Les deux l'ont notée : la première date reste la bonne.
+        marquerVecue(initiative, texte(souvenir), initiative.vecueLe),
+      ),
 
-        const misAJour = marquerVecue(initiative, souvenir);
-        await depot.viePratique.enregistrerInitiative(coupleId, misAJour);
-        return { ok: true, valeur: misAJour };
+    modifierInitiative: (coupleId, moiId, id, m) =>
+      surInitiative(coupleId, moiId, id, (initiative) => {
+        // Un jour de marge : le téléphone peut être en avance sur le serveur.
+        const demain = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+        if (
+          (m.titre !== undefined && !texte(m.titre)) ||
+          (m.categorie !== undefined &&
+            !CATEGORIES_SORTIE.some((c) => c.code === m.categorie)) ||
+          (m.vecueLe !== undefined &&
+            (!estJourCivil(m.vecueLe) || m.vecueLe > demain))
+        ) {
+          return 'donnees_invalides';
+        }
+        if (
+          initiative.etat !== 'vecue' &&
+          (m.vecueLe !== undefined || m.souvenir !== undefined)
+        ) {
+          return 'etat_incompatible';
+        }
+
+        return {
+          ...initiative,
+          ...(m.titre !== undefined ? { titre: texte(m.titre) } : {}),
+          ...(m.categorie !== undefined ? { categorie: m.categorie } : {}),
+          ...(m.souvenir !== undefined
+            ? { souvenir: texte(m.souvenir) || undefined }
+            : {}),
+          // Midi : le jour reste le même dans tous les fuseaux du couple.
+          ...(m.vecueLe !== undefined &&
+          m.vecueLe !== initiative.vecueLe?.slice(0, 10)
+            ? { vecueLe: `${m.vecueLe}T12:00:00.000Z` }
+            : {}),
+        };
       }),
+
+    deprogrammerInitiative: (coupleId, moiId, id) =>
+      surInitiative(coupleId, moiId, id, (initiative) =>
+        initiative.etat === 'vecue'
+          ? 'etat_incompatible'
+          : deprogrammer(initiative),
+      ),
+
+    rouvrirInitiative: (coupleId, moiId, id) =>
+      surInitiative(coupleId, moiId, id, (initiative) =>
+        initiative.etat === 'vecue' ? rouvrir(initiative) : initiative,
+      ),
 
     supprimerInitiative: (coupleId, moiId, id) =>
       avecAcces(coupleId, moiId, async () => {
-        await depot.viePratique.supprimerInitiative(coupleId, id);
-        return { ok: true };
+        const existait = await depot.viePratique.supprimerInitiative(coupleId, id);
+        return existait ? { ok: true } : { ok: false, motif: 'introuvable' };
       }),
   };
 }

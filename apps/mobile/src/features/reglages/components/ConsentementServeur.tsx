@@ -61,7 +61,7 @@ export function ConsentementServeur({
       <View style={styles.ligne}>
         <View style={styles.texte}>
           <Texte variante="corps">{libelle?.titre ?? module}</Texte>
-          <Texte variante="petit">{libelle?.detail}</Texte>
+          {etat?.actif ? null : <Texte variante="petit">{libelle?.detail}</Texte>}
         </View>
         <Switch
           value={!!etat?.monConsentement}
@@ -77,12 +77,12 @@ export function ConsentementServeur({
         {etat === undefined
           ? 'Lecture de l’état…'
           : etat.actif
-            ? 'Partage actif des deux côtés, dans les mêmes conditions.'
+            ? 'Actif pour vous deux.'
             : etat.monConsentement
-              ? `En attente de ${prenomAutre}. Rien n’est visible tant qu’il n’a pas activé de son côté.`
+              ? `En attente de ${prenomAutre}. Rien n’est visible d’ici là.`
               : etat.consentementDeLautre
-                ? `${prenomAutre} a activé de son côté. À vous de voir, sans empressement.`
-                : 'Aucun des deux n’a activé ce partage.'}
+                ? `${prenomAutre} a activé de son côté. À vous de voir.`
+                : 'Éteint pour vous deux.'}
       </Texte>
 
       {erreur ? (

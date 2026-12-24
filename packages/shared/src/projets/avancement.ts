@@ -98,6 +98,32 @@ export function basculerJalon(
   };
 }
 
+/**
+ * Monte ou descend une étape d'un rang. Au bord, ou si elle n'existe plus, le
+ * projet est rendu tel quel.
+ */
+export function deplacerJalon(
+  projet: Projet,
+  jalonId: string,
+  sens: 'haut' | 'bas',
+): Projet {
+  const rang = projet.jalons.findIndex((j) => j.id === jalonId);
+  const cible = sens === 'haut' ? rang - 1 : rang + 1;
+  if (rang < 0 || cible < 0 || cible >= projet.jalons.length) return projet;
+
+  const jalons = [...projet.jalons];
+  const [jalon] = jalons.splice(rang, 1);
+  jalons.splice(cible, 0, jalon!);
+  return { ...projet, jalons };
+}
+
+/** Projets rangés, du plus récemment terminé au plus ancien. */
+export function projetsTermines(projets: readonly Projet[]): Projet[] {
+  return projets
+    .filter((p) => !!p.archiveLe)
+    .sort((a, b) => b.archiveLe!.localeCompare(a.archiveLe!));
+}
+
 /** Projets vivants d'abord, terminés ensuite, archivés à la fin. */
 export function trierProjets(
   projets: readonly Projet[],

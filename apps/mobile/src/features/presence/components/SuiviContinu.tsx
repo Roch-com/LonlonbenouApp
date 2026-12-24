@@ -119,8 +119,7 @@ export function SuiviContinu() {
         <View style={styles.texte}>
           <Texte variante="corps">Continuer quand l’app est fermée</Texte>
           <Texte variante="petit">
-            Votre position se met à jour même sans ouvrir l’application, et vos
-            lieux posent leur statut à votre arrivée.
+            Position et statuts se mettent à jour sans ouvrir l’app.
           </Texte>
         </View>
         <Switch
@@ -133,31 +132,22 @@ export function SuiviContinu() {
         />
       </View>
 
-      <Texte variante="meta" style={styles.mention}>
-        Cela change ce que vous montrez, jamais ce que vous voyez : la position
-        de votre partenaire dépend de votre partage à tous les deux, pas de ce
-        réglage.
-      </Texte>
 
       {actif ? (
         <Texte variante="meta" style={styles.mention}>
-          Android affiche une notification permanente pendant ce suivi. Elle ne
-          peut pas être masquée, et c’est voulu : rien ici ne se fait en
-          silence.
+          Une notification reste affichée tant que le suivi est actif.
         </Texte>
       ) : null}
 
       {permission === 'refusee' ? (
         <Texte variante="meta" style={styles.mention}>
-          L’autorisation d’arrière-plan a été refusée pour cette application.
-          Elle se redonne dans les réglages du téléphone, si vous le souhaitez.
+          Autorisation refusée. Elle se redonne dans les réglages du téléphone.
         </Texte>
       ) : null}
 
       {actif && lieux.filter((l) => l.statut).length === 0 ? (
         <Texte variante="meta" style={styles.mention}>
-          Aucun de vos lieux ne porte de statut : le suivi publie votre position
-          mais ne posera rien automatiquement.
+          Aucun lieu n’a de statut : seule la position sera mise à jour.
         </Texte>
       ) : null}
     </Carte>

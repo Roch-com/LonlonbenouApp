@@ -35,6 +35,7 @@ import {
   envoyerConfidence,
   listerConfidences,
   marquerLueServeur,
+  masquerServeur,
   reagirServeur,
 } from '../api/confidences.api';
 
@@ -88,6 +89,13 @@ interface EtatConfidences {
     moiId: string,
     id: string,
     emoji?: string,
+  ) => Promise<boolean>;
+  /** Range une confidence hors de sa vue, ou la ressort. L'autre n'en sait rien. */
+  masquer: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    masquee: boolean,
   ) => Promise<boolean>;
   vider: () => void;
 }
@@ -309,6 +317,18 @@ export const useConfidences = create<EtatConfidences>()(
               erreur,
               'Sans connexion, votre réaction ne peut pas partir pour l’instant.',
             );
+            return false;
+          }
+        },
+
+        async masquer(coupleId, moiId, id, masquee) {
+          set({ erreur: undefined });
+          try {
+            await masquerServeur(coupleId, id, masquee);
+            await relire(coupleId, moiId);
+            return true;
+          } catch (erreur) {
+            signaler(erreur, 'Pas de connexion. Réessayez dans un instant.');
             return false;
           }
         },

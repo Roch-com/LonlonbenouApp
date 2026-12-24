@@ -78,6 +78,42 @@ export function enregistrerRoutesMemoire(
     },
   );
 
+  app.put(
+    '/couples/:coupleId/souvenirs/:id',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, id } = requete.params as { coupleId: string; id: string };
+      const corps = requete.body as
+        | { jour?: string; contenuScelle?: string; photos?: unknown }
+        | undefined;
+      const ids = corps?.photos;
+      if (
+        ids !== undefined &&
+        (!Array.isArray(ids) || !ids.every((p) => typeof p === 'string'))
+      ) {
+        return reponse.code(400).send({ motif: 'photos_invalides' });
+      }
+      if (!corps?.jour || !corps.contenuScelle) {
+        return reponse.code(400).send({ motif: 'champs_manquants' });
+      }
+
+      const resultat = await memoire.modifier(
+        coupleId,
+        requete.identite!.partenaireId,
+        id,
+        corps.jour,
+        corps.contenuScelle,
+        ids as string[] | undefined,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { souvenir: resultat.souvenir };
+    },
+  );
+
   /** Annonce une photo et rend les deux adresses où déposer l'image scellée. */
   app.post(
     '/couples/:coupleId/photos',

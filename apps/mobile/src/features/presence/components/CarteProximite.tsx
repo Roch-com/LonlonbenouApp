@@ -134,14 +134,13 @@ export function CarteProximite() {
         <Texte variante="surtitre">Où êtes-vous</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
           {permission === 'refusee'
-            ? 'La localisation est refusée pour cette application. Vous pouvez la réactiver dans les réglages du téléphone — rien ne presse.'
+            ? 'Localisation refusée. Vous pouvez la réactiver dans les réglages du téléphone.'
             : permission === 'indisponible'
               ? 'La localisation est désactivée sur ce téléphone.'
-              : `Partager votre position permet de savoir à quelle distance vous êtes l’un de l’autre, sans avoir à demander. ${autre.prenom} verra la vôtre exactement comme vous verrez la sienne — jamais autrement.`}
+              : `Voyez à quelle distance vous êtes l’un de l’autre. ${autre.prenom} verra votre position comme vous verrez la sienne.`}
         </Texte>
         <Texte variante="meta" style={styles.intro}>
-          Rien n’est relevé quand cet écran est fermé, et vos coordonnées partent
-          chiffrées : le serveur ne sait pas où vous êtes.
+          Relevée seulement quand cet écran est ouvert, et chiffrée.
         </Texte>
         {permission === 'jamais_demandee' ? (
           <View style={styles.actions}>
@@ -178,13 +177,12 @@ export function CarteProximite() {
 
       {!vue?.partageActif ? (
         <Texte variante="corpsDoux" style={styles.intro}>
-          Votre position part bien, mais elle n’est visible qu’une fois le partage
-          actif de vos deux côtés — et la sienne le sera dans les mêmes conditions.
-          Vous pouvez le régler dans « Notre espace ».
+          Visible quand vous aurez tous les deux activé le partage, dans « Notre
+          espace ».
         </Texte>
       ) : !positionAutre ? (
         <Texte variante="corpsDoux" style={styles.intro}>
-          {autre.prenom} n’a pas encore relevé sa position depuis son téléphone.
+          {autre.prenom} n’a pas encore de position.
         </Texte>
       ) : metres === undefined ? (
         <Texte variante="corpsDoux" style={styles.intro}>
@@ -202,8 +200,7 @@ export function CarteProximite() {
               : ''}
           </Texte>
           <Texte variante="meta" style={styles.intro}>
-            Relevé {ilYA(positionAutre.releveeLe)}. Distance à vol d’oiseau : le
-            trajet réel sera un peu plus long.
+            Relevé {ilYA(positionAutre.releveeLe)} · à vol d’oiseau
           </Texte>
 
           {metres > 1000 ? (
@@ -237,8 +234,7 @@ export function CarteProximite() {
                 {formaterCoordonnees(pointMilieu(mienne, positionAutre))}
               </Texte>
               <Texte variante="meta">
-                Environ {dureeApprochee(metres / 2)} min pour chacun. À vous de
-                trouver ce qu’il y a autour.
+                Environ {dureeApprochee(metres / 2)} min pour chacun.
               </Texte>
             </View>
           ) : null}

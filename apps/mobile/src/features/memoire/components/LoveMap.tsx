@@ -3,9 +3,11 @@ import { View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import type { Souvenir, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Carte, EtatVide, LigneContenu, Texte } from '@/components/ui';
+import { Carte, EtatVide, Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
 import { dateLongue } from '@/lib/temps';
+import { useCleDuCouple } from '../stores/souvenirsStore';
+import { CarteSouvenir } from './CarteSouvenir';
 
 interface Props {
   lieux: readonly Souvenir[];
@@ -33,6 +35,7 @@ interface Props {
  */
 export function LoveMap({ lieux }: Props) {
   const carte = useRef<MapView>(null);
+  const cle = useCleDuCouple();
 
   const region = useMemo(() => {
     if (lieux.length === 0) return undefined;
@@ -57,8 +60,7 @@ export function LoveMap({ lieux }: Props) {
   if (!region) {
     return (
       <EtatVide icone="map-pin" ton="tendresse">
-        Aucun lieu marqué pour l’instant. Enregistrez-en un pendant que vous y êtes
-        : c’est là qu’on pense à le faire.
+        Enregistrez un lieu quand vous y êtes.
       </EtatVide>
     );
   }
@@ -94,26 +96,14 @@ export function LoveMap({ lieux }: Props) {
       <Carte discrete>
         <Texte variante="petit">
           {lieux.length} lieu{lieux.length > 1 ? 'x' : ''} marqué
-          {lieux.length > 1 ? 's' : ''}. Ils viennent de ce que vous avez choisi
-          d’enregistrer — l’application ne trace pas vos déplacements pour remplir
-          cette carte.
+          {lieux.length > 1 ? 's' : ''}, enregistrés par vous. Vos déplacements ne
+          sont pas suivis.
         </Texte>
       </Carte>
 
       <View style={styles.liste}>
         {lieux.map((lieu) => (
-          <Carte key={lieu.id}>
-            <LigneContenu
-              icone="map-pin"
-              titre={lieu.contenu.titre}
-              detail={dateLongue(lieu.jour)}
-            />
-            {lieu.contenu.note ? (
-              <Texte variante="corpsDoux" style={styles.note}>
-                {lieu.contenu.note}
-              </Texte>
-            ) : null}
-          </Carte>
+          <CarteSouvenir key={lieu.id} souvenir={lieu} cle={cle} />
         ))}
       </View>
     </View>
@@ -139,5 +129,4 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     borderColor: colors.fondEleve,
   },
   liste: { gap: espacements.md },
-  note: { marginTop: espacements.sm },
 }));

@@ -47,6 +47,8 @@ export interface ChargeAcces {
   coupleId?: string;
   jti: string;
   portee: string;
+  /** Famille de jetons. Absente des jetons émis avant qu'elle n'y figure. */
+  session?: string;
 }
 
 export type MotifOAuth =
@@ -73,11 +75,20 @@ export interface ServeurAutorisation {
   /** Vrai si un compte porte déjà ce courriel, normalisation comprise. */
   compteExiste(courriel: string): Promise<boolean>;
   /**
-   * Remplace le mot de passe d'un compte et **révoque toutes ses sessions**.
-   * Réinitialiser sans couper les sessions ouvertes laisserait un intrus déjà
-   * connecté à l'intérieur, ce qui vide l'opération de son sens.
+   * Remplace le mot de passe d'un compte. **L'appelant ferme ensuite les
+   * sessions** (`ServiceSessions`) : sans cela, un intrus déjà connecté le
+   * resterait, ce qui viderait l'opération de son sens.
    */
   remplacerLeMotDePasse(compteId: string, motDePasse: string): Promise<boolean>;
+  /** Vérifie le mot de passe d'une personne déjà connectée. */
+  motDePasseCorrect(compteId: string, motDePasse: string): Promise<boolean>;
+  /** Change l'adresse de connexion. L'appelant a déjà prouvé qu'elle est lue. */
+  remplacerLeCourriel(compteId: string, courriel: string): Promise<boolean>;
+  /**
+   * Ferme une session : ses jetons de rafraîchissement, et ses jetons d'accès
+   * en circulation. Attendre leurs dix minutes ne serait pas une déconnexion.
+   */
+  fermerLaSession(session: string): Promise<void>;
   /** Étape 1 : authentifier, puis rendre un code lié au défi PKCE. */
   autoriser(demande: {
     courriel: string;
@@ -92,10 +103,12 @@ export interface ServeurAutorisation {
     verificateurPkce: string;
     clientId: string;
     coupleId?: string;
+    appareil?: string;
   }): Promise<{ ok: true; jetons: Jetons } | { ok: false; motif: MotifOAuth }>;
   rafraichir(demande: {
     refreshToken: string;
     clientId: string;
+    appareil?: string;
     coupleId?: string;
   }): Promise<{ ok: true; jetons: Jetons } | { ok: false; motif: MotifOAuth }>;
   /** Révoque le jeton d'accès courant et la famille de rafraîchissement. */
@@ -123,8 +136,19 @@ function memeChaine(a: string, b: string): boolean {
  * de bordure. La normaliser en un seul endroit évite qu'une comparaison
  * l'oublie, et qu'on se retrouve avec deux comptes pour une même personne.
  */
-function normaliser(courriel: string): string {
+export function normaliserCourriel(courriel: string): string {
   return courriel.trim().toLowerCase();
+}
+
+/** Clé de révocation d'une session entière, dans la même table que les `jti`. */
+const cleDeSession = (session: string) => `session:${session}`;
+
+function deriver(
+  motDePasse: string,
+  sel: Uint8Array,
+  { n, r, p }: { n: number; r: number; p: number },
+): string {
+  return encoderBase64(scrypt(motDePasse, sel, { N: n, r, p, dkLen: 32 }));
 }
 
 export function creerServeurAutorisation(
@@ -140,11 +164,16 @@ export function creerServeurAutorisation(
     portee: string,
     coupleId: string | undefined,
     famille: string,
+    appareil: string | undefined,
   ): Promise<Jetons> {
     const maintenant = Date.now();
     const jti = randomUUID();
 
-    const access = await new SignJWT({ portee, ...(coupleId ? { coupleId } : {}) })
+    const access = await new SignJWT({
+      portee,
+      sid: famille,
+      ...(coupleId ? { coupleId } : {}),
+    })
       .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
       .setIssuer(config.emetteur)
       .setAudience(config.audience)
@@ -161,6 +190,7 @@ export function creerServeurAutorisation(
       compteId: compte.id,
       clientId,
       portee,
+      ...(appareil ? { appareil } : {}),
       emisLe: new Date(maintenant).toISOString(),
       expireLe: new Date(maintenant + DUREE_RAFRAICHISSEMENT_MS).toISOString(),
     });
@@ -176,7 +206,39 @@ export function creerServeurAutorisation(
 
   return {
     async compteExiste(courriel) {
-      return !!(await depot.comptes.parCourriel(normaliser(courriel)));
+      return !!(await depot.comptes.parCourriel(normaliserCourriel(courriel)));
+    },
+
+    async motDePasseCorrect(compteId, motDePasse) {
+      const compte = await depot.comptes.parId(compteId);
+      if (!compte) return false;
+      const { sel, empreinte: attendue } = compte.verificateur;
+      return memeChaine(
+        deriver(motDePasse, decoderBase64(sel), compte.verificateur),
+        attendue,
+      );
+    },
+
+    async remplacerLeCourriel(compteId, courriel) {
+      const compte = await depot.comptes.parId(compteId);
+      if (!compte) return false;
+      await depot.comptes.enregistrer({
+        ...compte,
+        courriel: normaliserCourriel(courriel),
+      });
+      return true;
+    },
+
+    async fermerLaSession(session) {
+      // Les jetons d'accès d'abord : c'est eux qui servent en ce moment.
+      await depot.revocations.revoquer(
+        cleDeSession(session),
+        new Date(Date.now() + DUREE_ACCES_MS).toISOString(),
+      );
+      await depot.rafraichissements.revoquerLaFamille(
+        session,
+        new Date().toISOString(),
+      );
     },
 
     async remplacerLeMotDePasse(compteId, motDePasse) {
@@ -203,7 +265,7 @@ export function creerServeurAutorisation(
       const derive = scrypt(motDePasse, sel, SCRYPT);
       const compte: Compte = {
         id: randomUUID(),
-        courriel: normaliser(courriel),
+        courriel: normaliserCourriel(courriel),
         verificateur: {
           sel: encoderBase64(sel),
           empreinte: encoderBase64(derive),
@@ -225,7 +287,7 @@ export function creerServeurAutorisation(
     }) {
       if (!clientConnu(clientId)) return { ok: false, motif: 'client_inconnu' };
 
-      const compte = await depot.comptes.parCourriel(normaliser(courriel));
+      const compte = await depot.comptes.parCourriel(normaliserCourriel(courriel));
       if (!compte) {
         // Dérivation malgré tout : sans elle, l'écart de durée révélerait
         // quels courriels existent.
@@ -233,13 +295,12 @@ export function creerServeurAutorisation(
         return { ok: false, motif: 'identifiants_invalides' };
       }
 
-      const derive = scrypt(motDePasse, decoderBase64(compte.verificateur.sel), {
-        N: compte.verificateur.n,
-        r: compte.verificateur.r,
-        p: compte.verificateur.p,
-        dkLen: 32,
-      });
-      if (!memeChaine(encoderBase64(derive), compte.verificateur.empreinte)) {
+      const derive = deriver(
+        motDePasse,
+        decoderBase64(compte.verificateur.sel),
+        compte.verificateur,
+      );
+      if (!memeChaine(derive, compte.verificateur.empreinte)) {
         return { ok: false, motif: 'identifiants_invalides' };
       }
 
@@ -255,7 +316,7 @@ export function creerServeurAutorisation(
       return { ok: true, code };
     },
 
-    async echangerLeCode({ code, verificateurPkce, clientId, coupleId }) {
+    async echangerLeCode({ code, verificateurPkce, clientId, coupleId, appareil }) {
       const enregistre = await depot.codes.parCode(code);
       if (!enregistre || enregistre.clientId !== clientId) {
         return { ok: false, motif: 'code_invalide' };
@@ -286,11 +347,12 @@ export function creerServeurAutorisation(
           enregistre.portee,
           coupleId,
           randomUUID(),
+          appareil,
         ),
       };
     },
 
-    async rafraichir({ refreshToken, clientId, coupleId }) {
+    async rafraichir({ refreshToken, clientId, coupleId, appareil }) {
       const enregistre = await depot.rafraichissements.parEmpreinte(
         empreinte(refreshToken),
       );
@@ -329,6 +391,7 @@ export function creerServeurAutorisation(
           enregistre.portee,
           coupleId,
           enregistre.famille,
+          appareil ?? enregistre.appareil,
         ),
       };
     },
@@ -360,13 +423,19 @@ export function creerServeurAutorisation(
         });
 
         const jti = payload.jti;
-        if (!jti || (await depot.revocations.estRevoque(jti))) return undefined;
+        const session = payload['sid'] as string | undefined;
+        const cles = [
+          ...(jti ? [jti] : []),
+          ...(session ? [cleDeSession(session)] : []),
+        ];
+        if (!jti || (await depot.revocations.estRevoque(cles))) return undefined;
 
         return {
           partenaireId: String(payload.sub),
           coupleId: payload['coupleId'] as string | undefined,
           jti,
           portee: String(payload['portee'] ?? ''),
+          ...(session ? { session } : {}),
         };
       } catch {
         return undefined;

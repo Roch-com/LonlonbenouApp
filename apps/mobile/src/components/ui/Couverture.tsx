@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, View, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { MONO_DROITE, MONO_GAUCHE } from '@/components/chrome/traces';
@@ -15,7 +15,12 @@ interface Props {
    * `suite` : cette autre couverture, qui repart de la même teinte.
    */
   raccord?: 'barre' | 'suite';
+  /** Photo posée sous un voile bleu nuit, assez dense pour qu'on lise dessus. */
+  photo?: string | undefined;
 }
+
+/** Le voile : plein en haut, où la barre se raccorde, et dense sous le texte. */
+const VOILE = ['ff', '73', 'a6', 'd9'] as const;
 
 /**
  * La matière bleu nuit des en-têtes et du compteur.
@@ -23,13 +28,32 @@ interface Props {
  * Elle reste sombre dans les deux thèmes. Le sceau déborde du cadre exprès :
  * entier, il se lirait comme un bouton.
  */
-export function Couverture({ children, style, filigrane, raccord }: Props) {
+export function Couverture({ children, style, filigrane, raccord, photo }: Props) {
   const { degrades, colors } = useTheme();
+  const teinte = degrades.couverture[0];
   return (
-    <View
-      style={[styles.cadre, { backgroundColor: degrades.couverture[0] }, style]}
-    >
-      {raccord === 'barre' ? null : (
+    <View style={[styles.cadre, { backgroundColor: teinte }, style]}>
+      {photo ? (
+        <>
+          <Image
+            source={{ uri: photo }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            accessible={false}
+          />
+          <LinearGradient
+            colors={[
+              `${teinte}${VOILE[0]}`,
+              `${teinte}${VOILE[1]}`,
+              `${degrades.couverture[1]}${VOILE[2]}`,
+              `${degrades.couverture[2]}${VOILE[3]}`,
+            ]}
+            locations={[0, 0.25, 0.55, 1]}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        </>
+      ) : raccord === 'barre' ? null : (
         <LinearGradient
           colors={[...degrades.couverture]}
           start={{ x: 0, y: 0 }}
@@ -38,7 +62,7 @@ export function Couverture({ children, style, filigrane, raccord }: Props) {
           pointerEvents="none"
         />
       )}
-      {filigrane ? (
+      {filigrane && !photo ? (
         <View
           pointerEvents="none"
           style={[

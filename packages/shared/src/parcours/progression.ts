@@ -18,6 +18,7 @@
  */
 
 import type { PartenaireId } from '../types/couple';
+import type { AccordDemande } from '../types/croissance';
 import type { Parcours, Seance } from './catalogue';
 
 export interface ReponseSeance {
@@ -41,6 +42,8 @@ export interface ParcoursEngage {
   avancees: readonly AvanceeSeance[];
   /** Posé quand la dernière séance a été échangée. */
   termineLe?: string;
+  /** Abandon proposé par l'un, en attente de l'autre. */
+  arret?: AccordDemande;
 }
 
 export type EtatSeance =
@@ -77,6 +80,25 @@ export interface VueParcours {
   courante?: VueSeance;
   termine: boolean;
   lecture: string;
+  /** Abandon proposé. Les deux voient la même chose. */
+  arret?: AccordDemande;
+  /** L'autre n'a encore rien écrit : on peut abandonner sans demander. */
+  abandonLibre?: boolean;
+}
+
+/**
+ * Peut-on abandonner le parcours sans demander ?
+ *
+ * Tant que l'autre n'y a rien écrit : au-delà, ce sont aussi ses mots qui
+ * disparaîtraient, et il faut l'accord des deux.
+ */
+export function peutAbandonnerSeul(
+  engage: ParcoursEngage,
+  moiId: PartenaireId,
+): boolean {
+  return !engage.avancees.some((a) =>
+    a.reponses.some((r) => r.partenaireId !== moiId),
+  );
 }
 
 const avanceeDe = (
@@ -180,22 +202,29 @@ export function vueParcours(
       seancesFaites: 0,
       total,
       termine: false,
-      lecture: `${total} séances de cinq minutes, chacun de son côté puis ensemble.`,
+      lecture: `${total} séances de 5 minutes`,
     };
   }
+  const abandon = {
+    ...(engage.arret ? { arret: engage.arret } : {}),
+    abandonLibre: peutAbandonnerSeul(engage, moiId),
+  };
+
   if (termine) {
     return {
+      ...abandon,
       parcours,
       engage: true,
       seancesFaites: faites,
       total,
       termine: true,
-      lecture: 'Parcours terminé. Vous pouvez y revenir quand vous voulez.',
+      lecture: 'Parcours terminé.',
     };
   }
 
   const seance = parcours.seances[index]!;
   return {
+    ...abandon,
     parcours,
     engage: true,
     seancesFaites: faites,
@@ -262,11 +291,54 @@ export function repondreSeance(
   return {
     ok: true,
     engage: {
-      ...engage,
+      ...sansArret(engage),
       avancees: [
         ...engage.avancees.filter((a) => a.seanceId !== seanceId),
         misAJour,
       ],
+    },
+  };
+}
+
+/** Continuer répond à la proposition d'abandon : elle tombe. */
+function sansArret(engage: ParcoursEngage): ParcoursEngage {
+  const { arret: _, ...reste } = engage;
+  return reste;
+}
+
+/**
+ * Corrige sa réponse à la séance en cours, tant qu'elle est encore couverte.
+ *
+ * Dès que l'autre a écrit, les deux réponses sont ouvertes : corriger
+ * reviendrait à répondre à ce qu'on vient de lire.
+ */
+export function corrigerReponse(
+  engage: ParcoursEngage,
+  seanceId: string,
+  moiId: PartenaireId,
+  texteScelle: string,
+  maintenant: string,
+):
+  | { ok: true; engage: ParcoursEngage }
+  | { ok: false; motif: 'pas_encore_repondu' | 'reponses_ouvertes' } {
+  const reponses = avanceeDe(engage, seanceId)?.reponses ?? [];
+  if (!reponses.some((r) => r.partenaireId === moiId)) {
+    return { ok: false, motif: 'pas_encore_repondu' };
+  }
+  if (reponses.length > 1) return { ok: false, motif: 'reponses_ouvertes' };
+
+  return {
+    ok: true,
+    engage: {
+      ...engage,
+      avancees: engage.avancees.map((a) =>
+        a.seanceId === seanceId
+          ? {
+              ...a,
+              reponses: [{ partenaireId: moiId, texteScelle, faitLe: maintenant }],
+            }
+          : a,
+      ),
     },
   };
 }
@@ -309,7 +381,7 @@ export function marquerEchangee(
   return {
     ok: true,
     engage: {
-      ...engage,
+      ...sansArret(engage),
       avancees,
       ...(toutesFaites ? { termineLe: maintenant } : {}),
     },

@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import type { Confidence } from '@lonlonbenu/shared';
-import { Carte, Texte } from '@/components/ui';
+import { Carte, FeuilleActions, Texte } from '@/components/ui';
+import { BoutonActions } from '@/components/ui/BoutonActions';
 import { espacements, rayons } from '@/design/theme';
 import { ilYA } from '@/lib/temps';
 
@@ -15,6 +16,9 @@ interface Props {
   onLue: () => void;
   /** Sans emoji : retire la réaction. Absent hors ligne. */
   onReagir?: (emoji?: string) => Promise<boolean>;
+  /** Chez soi seulement. Absent hors ligne. */
+  onMasquer?: (masquee: boolean) => Promise<boolean>;
+  erreur?: string | undefined;
 }
 
 /** Peu de choix, à dessein : une réaction accuse réception, elle ne répond pas. */
@@ -26,10 +30,16 @@ export function CarteConfidence({
   prenomAutre,
   onLue,
   onReagir,
+  onMasquer,
+  erreur,
 }: Props) {
+  const [feuille, setFeuille] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const deMoi = confidence.auteurId === moiId;
   const nonLue = !deMoi && !confidence.luLe;
+  const nom =
+    confidence.titre ??
+    (confidence.type === 'gratitude' ? 'Ce merci' : 'Cette lettre');
 
   useEffect(() => {
     if (nonLue) onLue();
@@ -45,7 +55,7 @@ export function CarteConfidence({
   return (
     <Carte style={deMoi ? undefined : styles.recue}>
       <View style={styles.entete}>
-        <Texte variante="surtitre">
+        <Texte variante="surtitre" style={styles.qui}>
           {deMoi ? `À ${prenomAutre}` : `De ${prenomAutre}`}
         </Texte>
         {nonLue ? (
@@ -55,7 +65,34 @@ export function CarteConfidence({
             </Texte>
           </View>
         ) : null}
+        {onMasquer ? (
+          <BoutonActions de={nom} onPress={() => setFeuille(true)} />
+        ) : null}
       </View>
+
+      {onMasquer ? (
+        <FeuilleActions
+          visible={feuille}
+          onFermer={() => setFeuille(false)}
+          titre={nom}
+          // L'envoi reste définitif : on range chez soi, on ne reprend pas.
+          sousTitre={`Toujours visible chez ${prenomAutre}`}
+          actions={[
+            confidence.masquee
+              ? {
+                  libelle: 'Afficher de nouveau',
+                  icone: 'eye',
+                  onPress: () => onMasquer(false),
+                }
+              : {
+                  libelle: 'Masquer chez moi',
+                  icone: 'eye-off',
+                  onPress: () => onMasquer(true),
+                },
+          ]}
+          erreur={erreur}
+        />
+      ) : null}
 
       {confidence.titre ? (
         <Texte variante="titre" style={styles.titre}>
@@ -125,6 +162,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     justifyContent: 'space-between',
     gap: espacements.sm,
   },
+  qui: { flex: 1, minWidth: 0 },
   pastille: {
     paddingVertical: 2,
     paddingHorizontal: espacements.xs,

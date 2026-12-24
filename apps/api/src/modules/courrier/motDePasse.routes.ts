@@ -9,21 +9,31 @@ import {
   motDePasseAcceptable,
   normaliserCode,
   verifierLaDemande,
+  type MotifRefusReinitialisation,
 } from '@lonlonbenu/shared';
 import type { DepotOAuth } from '../../securite/oauth/depotOAuth.ts';
 import type { ServeurAutorisation } from '../../securite/oauth/serveurAutorisation.ts';
+import type { ServiceSessions } from '../compte/sessions.service.ts';
 import type { Courrier } from './courrier.ts';
 
 /** Le code n'est jamais conservé : seule son empreinte l'est. */
-function empreinteDe(code: string): string {
+export function empreinteDe(code: string): string {
   return createHash('sha256').update(code).digest('hex');
 }
 
 /** Comparaison à temps constant, pour ne rien apprendre par la durée. */
-function memeEmpreinte(a: string, b: string): boolean {
+export function memeEmpreinte(a: string, b: string): boolean {
   const x = Buffer.from(a, 'hex');
   const y = Buffer.from(b, 'hex');
   return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** Ce qu'on dit d'un code refusé, sans aider à le deviner. */
+export function messageDeRefus(motif: MotifRefusReinitialisation): string {
+  if (motif === 'expiree') return 'Ce code a expiré. Demandez-en un nouveau.';
+  if (motif === 'trop_d_essais')
+    return 'Trop de tentatives sur ce code. Demandez-en un nouveau.';
+  return 'Ce code ne correspond pas. Vérifiez-le, ou demandez-en un nouveau.';
 }
 
 function corpsDuCourriel(code: string): string {
@@ -45,6 +55,7 @@ export function enregistrerRoutesMotDePasse(
   autorisation: ServeurAutorisation,
   depotOAuth: DepotOAuth,
   courrier: Courrier,
+  sessions: ServiceSessions,
 ): void {
   /**
    * Demande de réinitialisation.
@@ -133,12 +144,7 @@ export function enregistrerRoutesMotDePasse(
       }
       return reponse.code(400).send({
         motif: verdict.motif,
-        message:
-          verdict.motif === 'expiree'
-            ? 'Ce code a expiré. Demandez-en un nouveau.'
-            : verdict.motif === 'trop_d_essais'
-              ? 'Trop de tentatives sur ce code. Demandez-en un nouveau.'
-              : 'Ce code ne correspond pas. Vérifiez-le, ou demandez-en un nouveau.',
+        message: messageDeRefus(verdict.motif),
       });
     }
 
@@ -154,6 +160,8 @@ export function enregistrerRoutesMotDePasse(
       ...demande!,
       utiliseeLe: new Date().toISOString(),
     });
+    // Toutes : un intrus déjà connecté ne doit pas survivre au changement.
+    await sessions.fermerLesAutres(demande!.compteId);
 
     return reponse.code(200).send({
       message: 'Mot de passe changé. Vous pouvez vous connecter.',

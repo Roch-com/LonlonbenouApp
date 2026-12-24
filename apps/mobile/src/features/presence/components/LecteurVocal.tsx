@@ -7,13 +7,13 @@ import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
+import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useChat } from '../stores/chatStore';
 import { cleDeMessages } from '../services/clesMessages';
-import { ouvrirVocal } from '../services/enregistrementVocal';
+import { chargerAudioScelle, ouvrirVocal } from '../services/enregistrementVocal';
 
 interface Props {
   messageId: string;
-  audioScelle: string;
   dureeS: number;
   /** Sur ses propres messages : les couleurs s'inversent. */
   deMoi: boolean;
@@ -22,24 +22,26 @@ interface Props {
 /**
  * Lecture d’une note vocale.
  *
- * ## Le déchiffrement est différé
+ * ## Tout attend le premier appui
  *
- * L’audio n’est ouvert qu’au premier appui sur « écouter ». Déchiffrer à
- * l’affichage écrirait sur le disque autant de fichiers qu’il y a de notes
- * dans le fil, y compris celles qu’on ne va jamais écouter.
+ * L’audio n’est ni téléchargé ni ouvert avant : le fil descendrait sinon des
+ * mégaoctets de notes que personne ne va réécouter.
  *
  * ## Une note illisible le dit
  *
  * Une enveloppe qu’on ne sait plus ouvrir — après un changement de clés —
  * affiche un message plutôt qu’un bouton qui ne démarrerait jamais.
  */
-export function LecteurVocal({ messageId, audioScelle, dureeS, deMoi }: Props) {
+export function LecteurVocal({ messageId, dureeS, deMoi }: Props) {
   const colors = useCouleurs();
   const clePubliqueAutre = useChat((e) => e.cles?.autre);
+  const coupleId = useSessionServeur((e) => e.coupleId);
 
   const [chemin, setChemin] = useState<string>();
   const [ouverture, setOuverture] = useState(false);
   const [illisible, setIllisible] = useState(false);
+  /** L'audio n'est pas arrivé : un nouvel appui réessaie. */
+  const [manque, setManque] = useState(false);
 
   const lecteur = useAudioPlayer(chemin ?? null);
   const etat = useAudioPlayerStatus(lecteur);
@@ -68,15 +70,19 @@ export function LecteurVocal({ messageId, audioScelle, dureeS, deMoi }: Props) {
       return;
     }
 
-    if (!clePubliqueAutre) return;
+    if (!clePubliqueAutre || !coupleId || ouverture) return;
+    setManque(false);
     setOuverture(true);
-    const cle = await cleDeMessages(clePubliqueAutre);
-    const pret = await ouvrirVocal(cle, messageId, audioScelle);
-    if (pret) setChemin(pret);
-    else {
-      setOuverture(false);
+    try {
+      const audioScelle = await chargerAudioScelle(coupleId, messageId);
+      const cle = await cleDeMessages(clePubliqueAutre);
+      const pret = await ouvrirVocal(cle, messageId, audioScelle);
+      if (pret) return setChemin(pret);
       setIllisible(true);
+    } catch {
+      setManque(true);
     }
+    setOuverture(false);
   };
 
   if (illisible) {
@@ -124,7 +130,7 @@ export function LecteurVocal({ messageId, audioScelle, dureeS, deMoi }: Props) {
         variante="meta"
         style={deMoi ? { color: colors.texteInverse } : undefined}
       >
-        {dureeLisible(compteur)}
+        {manque ? 'Réessayer' : dureeLisible(compteur)}
       </Texte>
     </View>
   );

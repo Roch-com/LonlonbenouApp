@@ -1,15 +1,21 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import {
-  AVERTISSEMENT,
-  type Theme,
-  type VueParcours,
-} from '@lonlonbenu/shared';
+import { AVERTISSEMENT, type Theme, type VueParcours } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Bouton, Carte, Champ, Texte } from '@/components/ui';
+import {
+  Bouton,
+  Carte,
+  Champ,
+  FeuilleActions,
+  Texte,
+  type ActionFeuille,
+} from '@/components/ui';
+import { BoutonActions } from '@/components/ui/BoutonActions';
 import { espacements, rayons } from '@/design/theme';
+import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
 import { useParcours, useSeanceLisible } from '../stores/parcoursStore';
+import { PropositionEnAttente } from './PropositionEnAttente';
 
 interface Props {
   vue: VueParcours;
@@ -42,31 +48,90 @@ export function SeanceEnCours({ vue, coupleId, onRetour }: Props) {
   const erreur = useParcours((e) => e.erreur);
   const lisible = useSeanceLisible();
 
+  const moiId = useSessionServeur((e) => e.partenaireId);
+  const abandonner = useParcours((e) => e.abandonner);
+  const poursuivre = useParcours((e) => e.poursuivre);
+  const recommencer = useParcours((e) => e.recommencer);
+
   const [brouillon, setBrouillon] = useState('');
+  const [correction, setCorrection] = useState(false);
+  const [feuille, setFeuille] = useState(false);
 
   const parcoursId = vue.parcours.id;
   const courante = vue.courante;
+  const titre = vue.parcours.titre;
+
+  // Tant que l'autre n'a rien écrit, on décide seul. Ensuite, ce sont aussi ses
+  // réponses qui s'effaceraient.
+  const actions: ActionFeuille[] = vue.abandonLibre
+    ? [
+        {
+          libelle: 'Recommencer',
+          icone: 'rotate-ccw',
+          grave: true,
+          question: `Recommencer « ${titre} » depuis le début ?`,
+          onPress: () => recommencer(coupleId, parcoursId),
+        },
+        {
+          libelle: 'Abandonner',
+          icone: 'trash-2',
+          grave: true,
+          onPress: () => abandonner(coupleId, parcoursId),
+        },
+      ]
+    : [
+        {
+          libelle: vue.termine ? 'Proposer d’effacer' : 'Proposer d’abandonner',
+          icone: 'trash-2',
+          grave: true,
+          consequence: `Rien ne s’efface sans l’accord de ${autre.prenom}.`,
+          onPress: () => abandonner(coupleId, parcoursId),
+        },
+      ];
 
   return (
     <View style={styles.pile}>
       <Bouton libelle="← Tous les parcours" ton="discret" onPress={onRetour} />
 
       <Carte>
-        <Texte variante="surtitre">{vue.parcours.titre}</Texte>
+        <View style={styles.entete}>
+          <Texte variante="surtitre" style={styles.surtitre}>
+            {titre}
+          </Texte>
+          {vue.engage && !vue.arret ? (
+            <BoutonActions de={titre} onPress={() => setFeuille(true)} />
+          ) : null}
+        </View>
         <Texte variante="corps" style={styles.espace}>
           {vue.parcours.promesse}
         </Texte>
         <Texte variante="meta" style={styles.espace}>
           {vue.lecture}
         </Texte>
+        {vue.arret ? (
+          <PropositionEnAttente
+            demande={vue.arret}
+            moiId={moiId}
+            prenomAutre={autre.prenom}
+            quoi={vue.termine ? 'effacer ce parcours' : 'abandonner ce parcours'}
+            desactive={envoi}
+            onAccepter={() => void abandonner(coupleId, parcoursId)}
+            onGarder={() => void poursuivre(coupleId, parcoursId)}
+          />
+        ) : null}
       </Carte>
+
+      <FeuilleActions
+        visible={feuille}
+        onFermer={() => setFeuille(false)}
+        titre={titre}
+        actions={actions}
+        erreur={erreur}
+      />
 
       {!vue.engage ? (
         <Carte>
-          <Texte variante="corps">
-            À commencer quand vous voulez, tous les deux. Une séance dure cinq
-            minutes.
-          </Texte>
+          <Texte variante="corps">À commencer quand vous voulez.</Texte>
           <View style={styles.espace}>
             <Bouton
               libelle="Commencer ce parcours"
@@ -120,7 +185,23 @@ export function SeanceEnCours({ vue, coupleId, onRetour }: Props) {
             {courante.lecture}
           </Texte>
 
-          {courante.etat === 'a_faire' || courante.etat === 'lui_seul' ? (
+          {/* Encore couverte pour l'autre : la corriger ne fausse rien. */}
+          {courante.etat === 'moi_seul' && !correction ? (
+            <View style={styles.champs}>
+              <Bouton
+                libelle="Modifier ma réponse"
+                ton="discret"
+                onPress={() => {
+                  setBrouillon(lisible.mienne ?? '');
+                  setCorrection(true);
+                }}
+              />
+            </View>
+          ) : null}
+
+          {courante.etat === 'a_faire' ||
+          courante.etat === 'lui_seul' ||
+          (courante.etat === 'moi_seul' && correction) ? (
             <View style={styles.champs}>
               <Champ
                 etiquette="Ma réponse"
@@ -138,11 +219,24 @@ export function SeanceEnCours({ vue, coupleId, onRetour }: Props) {
                     parcoursId,
                     courante.seance.id,
                     brouillon,
+                    courante.etat === 'moi_seul',
                   ).then((ok) => {
-                    if (ok) setBrouillon('');
+                    if (!ok) return;
+                    setBrouillon('');
+                    setCorrection(false);
                   });
                 }}
               />
+              {correction ? (
+                <Bouton
+                  libelle="Annuler"
+                  ton="discret"
+                  onPress={() => {
+                    setBrouillon('');
+                    setCorrection(false);
+                  }}
+                />
+              ) : null}
             </View>
           ) : null}
 
@@ -164,8 +258,7 @@ export function SeanceEnCours({ vue, coupleId, onRetour }: Props) {
         <Carte>
           <Texte variante="titre">Parcours terminé</Texte>
           <Texte variante="corps" style={styles.espace}>
-            Les {vue.total} séances ont été faites toutes les deux. Vous pouvez
-            y revenir quand vous voulez.
+            Les {vue.total} séances sont faites, à deux.
           </Texte>
         </Carte>
       ) : null}
@@ -186,6 +279,8 @@ export function SeanceEnCours({ vue, coupleId, onRetour }: Props) {
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   pile: { gap: espacements.md },
   espace: { marginTop: espacements.xs },
+  entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
+  surtitre: { flex: 1, minWidth: 0 },
   consigne: {
     marginTop: espacements.md,
     padding: espacements.md,

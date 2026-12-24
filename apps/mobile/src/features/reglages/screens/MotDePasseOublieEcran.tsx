@@ -134,8 +134,7 @@ export function MotDePasseOublieEcran() {
           </View>
 
           <Texte variante="meta" style={styles.mention}>
-            Le code est valable trente minutes et ne sert qu’une fois. Après cinq
-            tentatives, il faut en demander un nouveau.
+            Valable trente minutes, une seule fois.
           </Texte>
         </Carte>
       )}

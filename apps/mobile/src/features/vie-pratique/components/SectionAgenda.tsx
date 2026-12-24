@@ -1,203 +1,72 @@
 import { useState } from 'react';
-import { Switch, View } from 'react-native';
-import type { Theme } from '@lonlonbenu/shared';
-import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useCouleurs } from '@/design/ThemeProvider';
+import { StyleSheet, View } from 'react-native';
 import {
-  CATEGORIES_EVENEMENT,
   definitionCategorieEvenement,
-  DELAIS_RAPPEL,
   evenementsAVenir,
   evenementsPasses,
   grouperParJour,
-  horodatage,
-  normaliserHeure,
   quand,
-  type CategorieEvenement,
+  type SorteMarque,
 } from '@lonlonbenu/shared';
-import {
-  Bouton,
-  Carte,
-  Champ,
-  ChampDate,
-  EtatVide,
-  LigneContenu,
-  Pictogramme,
-  Puce,
-  Texte,
-} from '@/components/ui';
+import { BoutonAjout } from '@/components/chrome';
+import { Bouton, Carte, EtatVide, FeuilleModale, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { enTitre, heure } from '@/lib/temps';
-import { useSession } from '@/features/reglages/stores/sessionStore';
-import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
+import { usePersonnes } from '../hooks/usePersonnes';
 import { useViePratique } from '../stores/viePratiqueStore';
+import { Entree } from './Entree';
+import { FicheEvenement } from './FicheEvenement';
+import { FicheProjet } from './FicheProjet';
+import { FicheSortie } from './FicheSortie';
+import { FormulaireEvenement } from './FormulaireEvenement';
 import { VueCalendrier } from './VueCalendrier';
+
+const PASSES_VISIBLES = 5;
 
 /** Pôle ③ — Calendrier partagé (P0). */
 export function SectionAgenda() {
-  const colors = useCouleurs();
-  const coupleId = useSessionServeur((e) => e.coupleId);
-  const partenaireId = useSessionServeur((e) => e.partenaireId);
-  const couple = useSession((e) => e.couple);
+  const { prenomDe } = usePersonnes();
   const evenements = useViePratique((e) => e.evenements);
-  const ajouterEvenement = useViePratique((e) => e.ajouterEvenement);
-  const supprimerEvenement = useViePratique((e) => e.supprimerEvenement);
 
-  const [ouvert, setOuvert] = useState(false);
-  const [titre, setTitre] = useState('');
-  const [categorie, setCategorie] = useState<CategorieEvenement>('a_deux');
-  const [date, setDate] = useState('');
-  const [heureSaisie, setHeureSaisie] = useState('');
-  const [journeeEntiere, setJourneeEntiere] = useState(false);
-  const [lieu, setLieu] = useState('');
-  const [rappelHeures, setRappelHeures] = useState<number | undefined>(24);
+  const [ajout, setAjout] = useState(false);
+  const [ouvert, setOuvert] = useState<{ sorte: SorteMarque; id: string }>();
+  const fermer = () => setOuvert(undefined);
+  const ouvrirEvenement = (id: string) => setOuvert({ sorte: 'evenement', id });
+  const [tousLesPasses, setTousLesPasses] = useState(false);
 
   const maintenant = new Date().toISOString();
   const aVenir = grouperParJour(evenementsAVenir(evenements, maintenant));
-  const passes = evenementsPasses(evenements, maintenant).slice(0, 5);
-
-  // À vide, l'heure vaut 19:00 ; sinon elle doit être lisible. `padStart`
-  // complétait « 9 » en « 00009 » et fabriquait une date que l'affichage ne
-  // savait plus relire — l'application se fermait à chaque ouverture ensuite.
-  const heureNormalisee = heureSaisie.trim()
-    ? normaliserHeure(heureSaisie)
-    : '19:00';
-  const heureLisible = journeeEntiere || heureNormalisee !== undefined;
-  const dateLisible = /^\d{4}-\d{2}-\d{2}$/.test(date);
-  const complet = !!titre.trim() && dateLisible && heureLisible;
-
-  const valider = () => {
-    if (!complet) return;
-    const debut = journeeEntiere ? date : horodatage(date, heureNormalisee);
-    // Ceinture et bretelles : rien de douteux ne part vers le serveur.
-    if (!debut) return;
-
-    void ajouterEvenement(coupleId!, partenaireId!, {
-      titre,
-      categorie,
-      debut,
-      journeeEntiere,
-      lieu,
-      rappelHeures,
-    });
-
-    setTitre('');
-    setLieu('');
-    setOuvert(false);
-  };
+  const passes = evenementsPasses(evenements, maintenant);
+  const passesAffiches = tousLesPasses ? passes : passes.slice(0, PASSES_VISIBLES);
 
   return (
     <View style={styles.section}>
+      <BoutonAjout libelle="Ajouter un événement" onPress={() => setAjout(true)} />
+
       {/* La vue mensuelle d’abord : c’est elle qui réunit ce que les trois
           sections tiennent séparément, et la liste qui suit détaille. */}
-      <VueCalendrier />
-
-      {ouvert ? (
-        <Carte>
-          <Texte variante="surtitre">Nouvel événement</Texte>
-
-          <View style={styles.puces}>
-            {CATEGORIES_EVENEMENT.map((c) => (
-              <Puce
-                key={c.code}
-                libelle={c.libelle}
-                emoji={c.emoji}
-                active={categorie === c.code}
-                onPress={() => setCategorie(c.code)}
-              />
-            ))}
-          </View>
-
-          <View style={styles.champs}>
-            <Champ etiquette="Quoi ?" value={titre} onChangeText={setTitre} />
-            <ChampDate
-              etiquette="Quand ?"
-              valeur={date}
-              onChanger={setDate}
-              placeholder="Choisir une date"
-            />
-
-            <View style={styles.ligne}>
-              <Texte variante="corps" style={styles.ligneTexte}>
-                Toute la journée
-              </Texte>
-              <Switch
-                value={journeeEntiere}
-                onValueChange={setJourneeEntiere}
-                trackColor={{ true: colors.accentDoux, false: colors.fondNuance }}
-                thumbColor={journeeEntiere ? colors.accent : undefined}
-              />
-            </View>
-
-            {!journeeEntiere ? (
-              <>
-                <ChampDate
-                  etiquette="À quelle heure ?"
-                  mode="heure"
-                  valeur={heureSaisie}
-                  onChanger={setHeureSaisie}
-                  placeholder="19:00"
-                />
-              </>
-            ) : null}
-
-            <Champ
-              etiquette="Où ? (facultatif)"
-              value={lieu}
-              onChangeText={setLieu}
-            />
-
-            <Texte variante="petit">Rappel</Texte>
-            <View style={styles.puces}>
-              {DELAIS_RAPPEL.map((delai) => (
-                <Puce
-                  key={delai.heures}
-                  libelle={delai.libelle}
-                  active={rappelHeures === delai.heures}
-                  onPress={() => setRappelHeures(delai.heures)}
-                />
-              ))}
-              <Puce
-                libelle="Aucun"
-                active={rappelHeures === undefined}
-                onPress={() => setRappelHeures(undefined)}
-              />
-            </View>
-
-            <Bouton
-              libelle="Ajouter à notre agenda"
-              onPress={valider}
-              disabled={!complet}
-            />
-            <Bouton
-              libelle="Annuler"
-              ton="discret"
-              onPress={() => setOuvert(false)}
-            />
-          </View>
-        </Carte>
-      ) : (
-        <Bouton libelle="Ajouter un événement" onPress={() => setOuvert(true)} />
-      )}
+      <VueCalendrier onOuvrir={(sorte, id) => setOuvert({ sorte, id })} />
 
       {aVenir.length === 0 ? (
-        <EtatVide icone="calendar">
-          Rien de prévu pour l’instant. Ce que l’un ajoute, l’autre le voit — c’est
-          le principe d’un agenda commun.
-        </EtatVide>
+        <>
+          <EtatVide icone="calendar">Rien de prévu pour l’instant.</EtatVide>
+          <Bouton
+            libelle="Ajouter un événement"
+            ton="secondaire"
+            onPress={() => setAjout(true)}
+          />
+        </>
       ) : (
         aVenir.map((journee) => (
           <Carte key={journee.jour}>
             <Texte variante="surtitre">
               {enTitre(quand(journee.jour, maintenant))}
             </Texte>
-            <View style={styles.journee}>
+            <View style={styles.liste}>
               {journee.evenements.map((evenement) => {
-                const auteur = couple.partenaires.find(
-                  (p) => p.id === evenement.creePar,
-                );
+                const auteur = prenomDe(evenement.creePar);
                 return (
-                  <LigneContenu
+                  <Entree
                     key={evenement.id}
                     emoji={definitionCategorieEvenement(evenement.categorie).emoji}
                     titre={evenement.titre}
@@ -206,18 +75,12 @@ export function SectionAgenda() {
                         ? 'Toute la journée'
                         : heure(evenement.debut),
                       evenement.lieu,
-                      auteur && `ajouté par ${auteur.prenom}`,
+                      auteur && `par ${auteur}`,
                       evenement.rappelHeures !== undefined && 'rappel',
                     ]
                       .filter(Boolean)
                       .join(' · ')}
-                    onRetirer={() =>
-                      void supprimerEvenement(
-                        coupleId!,
-                        partenaireId!,
-                        evenement.id,
-                      )
-                    }
+                    onOuvrir={() => ouvrirEvenement(evenement.id)}
                   />
                 );
               })}
@@ -229,35 +92,50 @@ export function SectionAgenda() {
       {passes.length > 0 ? (
         <Carte discrete>
           <Texte variante="surtitre">Derniers passés</Texte>
-          <View style={styles.journee}>
-            {passes.map((evenement) => (
-              <View key={evenement.id} style={styles.ligne}>
-                <Pictogramme
-                  emoji={definitionCategorieEvenement(evenement.categorie).emoji}
-                />
-                <Texte variante="petit" style={styles.ligneTexte}>
-                  {evenement.titre} ·{' '}
-                  {quand(evenement.debut.slice(0, 10), maintenant)}
-                </Texte>
-              </View>
+          <View style={styles.liste}>
+            {passesAffiches.map((evenement) => (
+              <Entree
+                key={evenement.id}
+                emoji={definitionCategorieEvenement(evenement.categorie).emoji}
+                titre={evenement.titre}
+                detail={quand(evenement.debut.slice(0, 10), maintenant)}
+                onOuvrir={() => ouvrirEvenement(evenement.id)}
+              />
             ))}
           </View>
+          {passes.length > passesAffiches.length ? (
+            <Bouton
+              libelle="Tout voir"
+              ton="discret"
+              onPress={() => setTousLesPasses(true)}
+            />
+          ) : null}
         </Carte>
+      ) : null}
+
+      {ajout ? (
+        <FeuilleModale
+          visible
+          onFermer={() => setAjout(false)}
+          titre="Nouvel événement"
+        >
+          <FormulaireEvenement onFermer={() => setAjout(false)} />
+        </FeuilleModale>
+      ) : null}
+      {ouvert?.sorte === 'evenement' ? (
+        <FicheEvenement key={ouvert.id} id={ouvert.id} onFermer={fermer} />
+      ) : null}
+      {ouvert?.sorte === 'jalon' ? (
+        <FicheProjet key={ouvert.id} id={ouvert.id} onFermer={fermer} />
+      ) : null}
+      {ouvert?.sorte === 'initiative' ? (
+        <FicheSortie key={ouvert.id} id={ouvert.id} onFermer={fermer} />
       ) : null}
     </View>
   );
 }
 
-const styles = stylesDynamiques((_theme: Theme) => ({
+const styles = StyleSheet.create({
   section: { gap: espacements.md },
-  puces: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: espacements.xs,
-    marginTop: espacements.sm,
-  },
-  champs: { gap: espacements.sm, marginTop: espacements.md },
-  ligne: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
-  ligneTexte: { flex: 1 },
-  journee: { marginTop: espacements.md, gap: espacements.md },
-}));
+  liste: { marginTop: espacements.md, gap: espacements.md },
+});

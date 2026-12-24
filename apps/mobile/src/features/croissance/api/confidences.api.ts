@@ -42,6 +42,18 @@ export async function marquerLueServeur(
   return confidence;
 }
 
+/** Chez soi seulement : l'autre garde la confidence et n'en sait rien. */
+export function masquerServeur(
+  coupleId: string,
+  id: string,
+  masquee: boolean,
+): Promise<void> {
+  return appeler<void>(`/couples/${coupleId}/confidences/${id}/masquage`, {
+    methode: 'PUT',
+    corps: { masquee },
+  });
+}
+
 /** Sans réaction, retire celle qui était posée. */
 export async function reagirServeur(
   coupleId: string,

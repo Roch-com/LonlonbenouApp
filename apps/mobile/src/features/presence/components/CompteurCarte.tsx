@@ -1,12 +1,14 @@
 import { useCallback } from 'react';
-import { View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import { formaterJours, joursEnsemble, prochainJalon } from '@lonlonbenu/shared';
 import { Avatar, Couverture, Texte } from '@/components/ui';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { espacements, margeEcran, palette, rayons } from '@/design/theme';
+import { usePhotoDuCouple } from '@/lib/portraits';
 import { dateLongue } from '@/lib/temps';
+import { BoutonPhotoDuCouple } from '@/features/reglages/components/BoutonPhotoDuCouple';
 import { useSession } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 
@@ -35,7 +37,9 @@ interface Props {
  * « 2 470, et la barre aux neuf dixièmes » raconte quelque chose en cours.
  */
 export function CompteurCarte({ enTete }: Props) {
+  const router = useRouter();
   const partenaires = useSession((e) => e.couple.partenaires);
+  const moiId = useSession((e) => e.moiId);
 
   /**
    * **Seule la date du serveur compte.**
@@ -62,15 +66,32 @@ export function CompteurCarte({ enTete }: Props) {
     }, [connecte, rafraichirLeCouple]),
   );
   const maintenant = new Date().toISOString();
+  const photo = usePhotoDuCouple();
 
-  const forme = [styles.surface, enTete ? styles.enTete : styles.carte];
-  const raccord = enTete ? { raccord: 'suite' as const } : {};
+  const forme = [
+    styles.surface,
+    enTete ? styles.enTete : styles.carte,
+    // De quoi voir la photo avant le texte.
+    ...(enTete && photo ? [styles.avecPhoto] : []),
+  ];
+  const raccord = enTete ? { raccord: 'suite' as const, photo } : {};
+  const changerLaPhoto = enTete ? <BoutonPhotoDuCouple /> : null;
   const portraits = (
     <View style={styles.portraits}>
       {partenaires.map((p, rang) => (
-        <View key={p.id} style={rang > 0 && styles.second}>
+        <Pressable
+          key={p.id}
+          onPress={() =>
+            router.push(p.id === moiId ? '/profil' : '/profil?de=autre')
+          }
+          accessibilityRole="button"
+          accessibilityLabel={
+            p.id === moiId ? 'Mon profil' : `Profil de ${p.prenom}`
+          }
+          style={rang > 0 && styles.second}
+        >
           <Avatar partenaire={p} taille={58} surCouverture />
-        </View>
+        </Pressable>
       ))}
     </View>
   );
@@ -79,10 +100,10 @@ export function CompteurCarte({ enTete }: Props) {
   if (!depuis) {
     return (
       <Couverture style={forme} filigrane={250} {...raccord}>
+        {changerLaPhoto}
         {portraits}
         <Texte variante="corps" style={styles.attente}>
-          Indiquez votre date d’origine dans « Notre espace » pour que le compteur
-          ait un sens.
+          Ajoutez votre date dans « Notre espace » pour lancer le compteur.
         </Texte>
       </Couverture>
     );
@@ -97,6 +118,7 @@ export function CompteurCarte({ enTete }: Props) {
 
   return (
     <Couverture style={forme} filigrane={250} {...raccord}>
+      {changerLaPhoto}
       {portraits}
 
       <Texte
@@ -142,6 +164,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     borderBottomLeftRadius: rayons.xl,
     borderBottomRightRadius: rayons.xl,
   },
+  avecPhoto: { paddingTop: 88 },
   carte: { paddingTop: espacements.lg, borderRadius: rayons.lg },
   portraits: { flexDirection: 'row' },
   // Les deux portraits se touchent, comme les deux moitiés du sceau.

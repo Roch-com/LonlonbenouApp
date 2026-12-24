@@ -6,6 +6,7 @@ import {
   useServeurFaitAutorite,
   useSessionServeur,
 } from '@/features/reglages/stores/sessionServeurStore';
+import { usePartagesServeur } from '@/features/reglages/stores/partagesServeurStore';
 import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore';
 import { useChat } from '../stores/chatStore';
 
@@ -16,7 +17,7 @@ let derniere = { couple: '', le: 0 };
 /**
  * Relit ce que l'accueil annonce, quand on le regarde.
  *
- * Messages, confidences et agenda ne se chargeaient qu'à l'ouverture de leur
+ * Messages, confidences, agenda et partages ne se chargeaient qu'à l'ouverture de leur
  * propre écran : l'accueil affichait donc l'état de la dernière visite.
  */
 export function useRelectureAccueil(): void {
@@ -38,6 +39,7 @@ export function useRelectureAccueil(): void {
         void useChat.getState().charger(coupleId, partenaireId);
         void useConfidences.getState().charger(coupleId, partenaireId);
         void useViePratique.getState().charger(coupleId, partenaireId);
+        void usePartagesServeur.getState().charger(coupleId);
       };
 
       relire();

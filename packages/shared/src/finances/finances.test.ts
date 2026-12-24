@@ -7,6 +7,7 @@ import {
   montantLisible,
   parCategorie,
   partsEffectives,
+  payeurReel,
   type ContenuDepense,
 } from './finances';
 
@@ -14,12 +15,32 @@ const A = 'rochambeau';
 const B = 'gaelle';
 const DUO: readonly [string, string] = [A, B];
 
-const d = (montant: number, payePar: string, partiel: Partial<ContenuDepense> = {}): ContenuDepense => ({
+const d = (
+  montant: number,
+  payePar: string,
+  partiel: Partial<ContenuDepense> = {},
+): ContenuDepense => ({
   libelle: 'Courses',
   montant,
   categorie: 'courses',
   payePar,
   ...partiel,
+});
+
+describe('qui a payé', () => {
+  const LOCAUX: readonly [string, string] = ['soi', 'autre'];
+  const duo = ['u1', 'u2'];
+
+  it('garde une identité du serveur', () => {
+    expect(payeurReel({ payePar: 'u2', creePar: 'u1' }, duo, LOCAUX)).toBe('u2');
+  });
+
+  it('retraduit une identité locale selon qui a saisi', () => {
+    // La même étiquette locale désigne deux personnes selon le téléphone.
+    expect(payeurReel({ payePar: 'soi', creePar: 'u2' }, duo, LOCAUX)).toBe('u2');
+    expect(payeurReel({ payePar: 'soi', creePar: 'u1' }, duo, LOCAUX)).toBe('u1');
+    expect(payeurReel({ payePar: 'autre', creePar: 'u2' }, duo, LOCAUX)).toBe('u1');
+  });
 });
 
 describe('parts', () => {

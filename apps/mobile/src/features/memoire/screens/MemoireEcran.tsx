@@ -80,8 +80,7 @@ export function MemoireEcran() {
         <EnTete titre="Ce qui reste" />
         <Carte>
           <Texte variante="corpsDoux">
-            Un album se construit à deux : il faut vos deux comptes reliés pour que
-            ce que l’un ajoute parvienne à {autre.prenom}.
+            Reliez vos deux comptes pour construire votre album avec {autre.prenom}.
           </Texte>
           <View style={styles.action}>
             <Bouton
@@ -98,14 +97,7 @@ export function MemoireEcran() {
 
   return (
     <EcranModale section="Mémoire">
-      <EnTete
-        titre="Ce qui reste"
-        sousTitre={
-          onglet === 'journal'
-            ? 'Ce que vous avez mené au bout, remis dans l’ordre du temps.'
-            : 'Vos moments et vos lieux, gardés à deux.'
-        }
-      />
+      <EnTete titre="Ce qui reste" />
 
       {/* « Il y a un an » en premier, et seulement s'il y a quelque chose :
           une section vide qui rappelle chaque jour qu'il n'y a rien à se
@@ -134,9 +126,7 @@ export function MemoireEcran() {
       {horsLigne ? (
         <Carte discrete>
           <Texte variante="petit">
-            Sans connexion. Vous voyez l’album tel qu’il était
-            {synchroniseeLe ? ` d’${ilYA(synchroniseeLe)}` : ''} ; rien ne peut être
-            ajouté pour l’instant.
+            Hors ligne{synchroniseeLe ? ` · à jour ${ilYA(synchroniseeLe)}` : ''}.
           </Texte>
         </Carte>
       ) : null}

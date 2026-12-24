@@ -43,11 +43,13 @@ import {
 import type {
   AlerteServeur,
   Appareil,
+  Changer,
   CoupleServeur,
   DepenseScellee,
   Depot,
   InvitationServeur,
-  NoteVocaleScellee,
+  MessageAllege,
+  MessageScelle,
   NotificationServeur,
   ReactionScellee,
 } from './depot.ts';
@@ -116,6 +118,105 @@ function iso(valeur: Date | string | null): string | undefined {
 
 function isoRequis(valeur: Date | string): string {
   return iso(valeur)!;
+}
+
+/** Un message programmé n'existe qu'à partir de son heure (`$2`). */
+const REMIS = '(remettre_le IS NULL OR remettre_le <= $2)';
+
+/** Même expression que l'index `messages_pages` : sans quoi il ne sert pas. */
+const PLACE = 'COALESCE(remettre_le, envoye_le)';
+
+/**
+ * Lit des messages avec leurs réactions et leur note vocale.
+ *
+ * `condition` est écrite dans ce fichier, jamais composée d'une valeur reçue.
+ * `sansAudio` ne lit que la durée : l'audio pèse cent fois le reste.
+ */
+function lireLesMessages(
+  pool: pg.Pool,
+  condition: string,
+  valeurs: readonly unknown[],
+): Promise<MessageScelle[]>;
+function lireLesMessages(
+  pool: pg.Pool,
+  condition: string,
+  valeurs: readonly unknown[],
+  sansAudio: true,
+): Promise<MessageAllege[]>;
+async function lireLesMessages(
+  pool: pg.Pool,
+  condition: string,
+  valeurs: readonly unknown[],
+  sansAudio = false,
+): Promise<MessageAllege[]> {
+  const { rows } = await pool.query<{
+    id: string;
+    auteur_id: string;
+    enveloppe: string;
+    envoye_le: Date;
+    lu_le: Date | null;
+    remettre_le: Date | null;
+    retire_le: Date | null;
+  }>(
+    `SELECT id, auteur_id, enveloppe, envoye_le, lu_le, remettre_le, retire_le
+       FROM messages WHERE ${condition}`,
+    [...valeurs],
+  );
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+
+  const reactions = await pool.query<{
+    message_id: string;
+    partenaire_id: string;
+    emoji_scelle: string;
+    maj_le: Date;
+  }>(
+    `SELECT message_id, partenaire_id, emoji_scelle, maj_le
+       FROM reactions_message
+      WHERE message_id = ANY($1::text[])
+      ORDER BY maj_le`,
+    [ids],
+  );
+  const vocaux = await pool.query<{
+    message_id: string;
+    audio_scelle?: string;
+    duree_s: number;
+  }>(
+    `SELECT message_id, duree_s ${sansAudio ? '' : ', audio_scelle'}
+       FROM notes_vocales WHERE message_id = ANY($1::text[])`,
+    [ids],
+  );
+  const vocalParMessage = new Map(
+    vocaux.rows.map((v) => [
+      v.message_id,
+      sansAudio
+        ? { dureeS: v.duree_s }
+        : { audioScelle: v.audio_scelle!, dureeS: v.duree_s },
+    ]),
+  );
+
+  const parMessage = new Map<string, ReactionScellee[]>();
+  for (const r of reactions.rows) {
+    const liste = parMessage.get(r.message_id) ?? [];
+    liste.push({
+      partenaireId: r.partenaire_id,
+      emojiScelle: r.emoji_scelle,
+      majLe: isoRequis(r.maj_le),
+    });
+    parMessage.set(r.message_id, liste);
+  }
+
+  return rows.map((r) => ({
+    id: r.id,
+    auteurId: r.auteur_id,
+    enveloppe: r.enveloppe,
+    envoyeLe: isoRequis(r.envoye_le),
+    luLe: iso(r.lu_le),
+    remettreLe: iso(r.remettre_le),
+    retireLe: iso(r.retire_le),
+    reactions: parMessage.get(r.id) ?? [],
+    ...(vocalParMessage.has(r.id) ? { vocal: vocalParMessage.get(r.id)! } : {}),
+  }));
 }
 
 /** Une ligne de `souvenirs`, telle que pg la rend. */
@@ -200,7 +301,345 @@ function versFacture(ligne: LigneFacture): FactureScellee {
   };
 }
 
+/** Le pool, ou le client d'une transaction : les mêmes requêtes servent aux deux. */
+type Executant = pg.Pool | pg.PoolClient;
+
+async function lireEvenements(
+  executant: Executant,
+  coupleId: string,
+  id?: string,
+): Promise<Evenement[]> {
+  const { rows } = await executant.query(
+    `SELECT id, titre, categorie, debut, fin, journee_entiere, lieu, note,
+            cree_par, cree_le, rappel_heures, repetition
+       FROM evenements
+      WHERE couple_id = $1 AND ($2::text IS NULL OR id = $2)
+      ORDER BY debut`,
+    [coupleId, id ?? null],
+  );
+  return rows.map((r): Evenement => ({
+    id: r.id,
+    titre: r.titre,
+    categorie: r.categorie,
+    debut: r.debut,
+    fin: r.fin ?? undefined,
+    journeeEntiere: r.journee_entiere,
+    lieu: r.lieu ?? undefined,
+    note: r.note ?? undefined,
+    creePar: r.cree_par,
+    creeLe: isoRequis(r.cree_le),
+    visibilite: 'couple',
+    rappelHeures: r.rappel_heures ?? undefined,
+    repetition: r.repetition ?? undefined,
+  }));
+}
+
+async function ecrireEvenement(
+  executant: Executant,
+  coupleId: string,
+  e: Evenement,
+): Promise<void> {
+  await executant.query(
+    `INSERT INTO evenements
+       (id, couple_id, titre, categorie, debut, fin, journee_entiere, lieu, note,
+        cree_par, cree_le, rappel_heures, repetition)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+     ON CONFLICT (id) DO UPDATE
+            SET titre = EXCLUDED.titre, categorie = EXCLUDED.categorie,
+                debut = EXCLUDED.debut, fin = EXCLUDED.fin,
+                journee_entiere = EXCLUDED.journee_entiere,
+                lieu = EXCLUDED.lieu, note = EXCLUDED.note,
+                rappel_heures = EXCLUDED.rappel_heures,
+                repetition = EXCLUDED.repetition`,
+    [
+      e.id,
+      coupleId,
+      e.titre,
+      e.categorie,
+      e.debut,
+      e.fin ?? null,
+      e.journeeEntiere,
+      e.lieu ?? null,
+      e.note ?? null,
+      e.creePar,
+      e.creeLe,
+      e.rappelHeures ?? null,
+      e.repetition ?? null,
+    ],
+  );
+}
+
+async function lireProjets(
+  executant: Executant,
+  coupleId: string,
+  id?: string,
+): Promise<Projet[]> {
+  const { rows } = await executant.query(
+    `SELECT id, titre, intention, categorie, echeance::text AS echeance,
+            cree_par, cree_le, archive_le, reveler_le::text AS reveler_le
+       FROM projets
+      WHERE couple_id = $1 AND ($2::text IS NULL OR id = $2)
+      ORDER BY cree_le DESC`,
+    [coupleId, id ?? null],
+  );
+  if (rows.length === 0) return [];
+
+  const jalons = await executant.query(
+    `SELECT id, projet_id, titre, echeance::text AS echeance, fait_le,
+            fait_par, assigne_a
+       FROM jalons WHERE projet_id = ANY($1::text[]) ORDER BY rang`,
+    [rows.map((r) => r.id)],
+  );
+
+  return rows.map((r): Projet => ({
+    id: r.id,
+    titre: r.titre,
+    intention: r.intention ?? undefined,
+    categorie: r.categorie ?? undefined,
+    echeance: r.echeance ?? undefined,
+    creePar: r.cree_par,
+    creeLe: isoRequis(r.cree_le),
+    archiveLe: iso(r.archive_le),
+    revelerLe: r.reveler_le ?? undefined,
+    jalons: jalons.rows
+      .filter((j) => j.projet_id === r.id)
+      .map((j) => ({
+        id: j.id,
+        titre: j.titre,
+        echeance: j.echeance ?? undefined,
+        faitLe: iso(j.fait_le),
+        faitPar: j.fait_par ?? undefined,
+        // Absent signifie « aux deux » : c'est le defaut, pas un manque.
+        assigneA: j.assigne_a ?? undefined,
+      })),
+  }));
+}
+
+/** À appeler dans une transaction : le projet et ses jalons vont ensemble. */
+async function ecrireProjet(
+  client: Executant,
+  coupleId: string,
+  projet: Projet,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO projets (id, couple_id, titre, intention, categorie,
+                         echeance, cree_par, cree_le, archive_le, reveler_le)
+          VALUES ($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10::date)
+     ON CONFLICT (id) DO UPDATE
+            SET titre = EXCLUDED.titre, intention = EXCLUDED.intention,
+                categorie = EXCLUDED.categorie,
+                echeance = EXCLUDED.echeance, archive_le = EXCLUDED.archive_le,
+                reveler_le = EXCLUDED.reveler_le`,
+    [
+      projet.id,
+      coupleId,
+      projet.titre,
+      projet.intention ?? null,
+      projet.categorie ?? null,
+      projet.echeance ?? null,
+      projet.creePar,
+      projet.creeLe,
+      projet.archiveLe ?? null,
+      projet.revelerLe ?? null,
+    ],
+  );
+  // Remplacement intégral : un jalon retiré doit disparaître.
+  await client.query('DELETE FROM jalons WHERE projet_id = $1', [projet.id]);
+  for (const [rang, j] of projet.jalons.entries()) {
+    await client.query(
+      `INSERT INTO jalons (id, projet_id, titre, echeance, fait_le,
+                          fait_par, assigne_a, rang)
+            VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8)`,
+      [
+        j.id,
+        projet.id,
+        j.titre,
+        j.echeance ?? null,
+        j.faitLe ?? null,
+        j.faitPar ?? null,
+        j.assigneA ?? null,
+        rang,
+      ],
+    );
+  }
+}
+
+async function lireInitiatives(
+  executant: Executant,
+  coupleId: string,
+  id?: string,
+): Promise<Initiative[]> {
+  const { rows } = await executant.query(
+    `SELECT id, titre, categorie, etat, proposee_par, proposee_le,
+            prevue_pour::text AS prevue_pour, vecue_le, souvenir
+       FROM initiatives
+      WHERE couple_id = $1 AND ($2::text IS NULL OR id = $2)
+      ORDER BY proposee_le DESC`,
+    [coupleId, id ?? null],
+  );
+  return rows.map((r): Initiative => ({
+    id: r.id,
+    titre: r.titre,
+    categorie: r.categorie,
+    etat: r.etat,
+    proposeePar: r.proposee_par,
+    proposeeLe: isoRequis(r.proposee_le),
+    prevuePour: r.prevue_pour ?? undefined,
+    vecueLe: iso(r.vecue_le),
+    souvenir: r.souvenir ?? undefined,
+  }));
+}
+
+async function ecrireInitiative(
+  executant: Executant,
+  coupleId: string,
+  i: Initiative,
+): Promise<void> {
+  await executant.query(
+    `INSERT INTO initiatives
+       (id, couple_id, titre, categorie, etat, proposee_par, proposee_le, prevue_pour, vecue_le, souvenir)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10)
+     ON CONFLICT (id) DO UPDATE
+            SET titre = EXCLUDED.titre, categorie = EXCLUDED.categorie,
+                etat = EXCLUDED.etat, prevue_pour = EXCLUDED.prevue_pour,
+                vecue_le = EXCLUDED.vecue_le, souvenir = EXCLUDED.souvenir`,
+    [
+      i.id,
+      coupleId,
+      i.titre,
+      i.categorie,
+      i.etat,
+      i.proposeePar,
+      i.proposeeLe,
+      i.prevuePour ?? null,
+      i.vecueLe ?? null,
+      i.souvenir ?? null,
+    ],
+  );
+}
+
+async function lireDepenses(
+  executant: Executant,
+  coupleId: string,
+  id?: string,
+): Promise<DepenseScellee[]> {
+  const { rows } = await executant.query<LigneDepense>(
+    `SELECT id, jour, contenu_scelle, cree_par, cree_le
+       FROM depenses
+      WHERE couple_id = $1 AND ($2::text IS NULL OR id = $2)
+      ORDER BY jour DESC, cree_le DESC`,
+    [coupleId, id ?? null],
+  );
+  return rows.map(versDepense);
+}
+
+async function ecrireDepense(
+  executant: Executant,
+  coupleId: string,
+  depense: DepenseScellee,
+): Promise<void> {
+  await executant.query(
+    `INSERT INTO depenses
+            (id, couple_id, jour, contenu_scelle, cree_par, cree_le)
+          VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO UPDATE
+            SET jour = EXCLUDED.jour,
+                contenu_scelle = EXCLUDED.contenu_scelle`,
+    [
+      depense.id,
+      coupleId,
+      depense.jour,
+      depense.contenuScelle,
+      depense.creePar,
+      depense.creeLe,
+    ],
+  );
+}
+
+async function lireFactures(
+  executant: Executant,
+  coupleId: string,
+  id?: string,
+): Promise<FactureScellee[]> {
+  const { rows } = await executant.query<LigneFacture>(
+    `SELECT id, premiere_echeance, periodicite, contenu_scelle,
+            cree_par, cree_le, arretee_le
+       FROM factures
+      WHERE couple_id = $1 AND ($2::text IS NULL OR id = $2)
+      ORDER BY premiere_echeance`,
+    [coupleId, id ?? null],
+  );
+  return rows.map(versFacture);
+}
+
+async function ecrireFacture(
+  executant: Executant,
+  coupleId: string,
+  facture: FactureScellee,
+): Promise<void> {
+  await executant.query(
+    `INSERT INTO factures
+            (id, couple_id, premiere_echeance, periodicite,
+             contenu_scelle, cree_par, cree_le, arretee_le)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (id) DO UPDATE
+            SET premiere_echeance = EXCLUDED.premiere_echeance,
+                periodicite = EXCLUDED.periodicite,
+                contenu_scelle = EXCLUDED.contenu_scelle,
+                arretee_le = EXCLUDED.arretee_le`,
+    [
+      facture.id,
+      coupleId,
+      facture.premiereEcheance,
+      facture.periodicite,
+      facture.contenuScelle,
+      facture.creePar,
+      facture.creeLe,
+      facture.arreteeLe ?? null,
+    ],
+  );
+}
+
 export function creerDepotPostgres(pool: pg.Pool): Depot {
+  async function enTransaction<T>(
+    operation: (client: pg.PoolClient) => Promise<T>,
+  ): Promise<T> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const resultat = await operation(client);
+      await client.query('COMMIT');
+      return resultat;
+    } catch (erreur) {
+      await client.query('ROLLBACK');
+      throw erreur;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * La ligne est verrouillée avant d'être lue : une suppression simultanée
+   * attend son tour, ou est déjà passée et il n'y a plus rien à changer.
+   */
+  const changer =
+    <T>(
+      table: 'evenements' | 'projets' | 'initiatives' | 'depenses' | 'factures',
+      lire: (executant: Executant, coupleId: string, id: string) => Promise<T[]>,
+      ecrire: (executant: Executant, coupleId: string, valeur: T) => Promise<void>,
+    ): Changer<T> =>
+    (coupleId, id, changement) =>
+      enTransaction(async (client) => {
+        await client.query(
+          `SELECT 1 FROM ${table} WHERE couple_id = $1 AND id = $2 FOR UPDATE`,
+          [coupleId, id],
+        );
+        const [actuel] = await lire(client, coupleId, id);
+        const change = actuel && changement(actuel);
+        if (change) await ecrire(client, coupleId, change);
+        return change;
+      });
+
   async function chargerCouple(ligne: {
     id: string;
     depuis: string;
@@ -301,6 +740,8 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       ouvert_le: Date;
       cloture_le: Date | null;
       importance: string | null;
+      suppression_par: string | null;
+      suppression_le: Date | null;
     }[],
   ): Promise<AxeCroissance[]> {
     if (lignes.length === 0) return [];
@@ -362,6 +803,11 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       // auteur quelque chose qu'il n'a pas dit.
       ...(l.importance ? { importance: l.importance as NiveauImportance } : {}),
       reconnaissances: reconnuesParAxe.get(l.id) ?? [],
+      ...(l.suppression_par && l.suppression_le
+        ? {
+            suppression: { par: l.suppression_par, le: isoRequis(l.suppression_le) },
+          }
+        : {}),
       clotureLe: iso(l.cloture_le),
     }));
   }
@@ -388,8 +834,10 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       parcours_id: string;
       commence_le: Date;
       termine_le: Date | null;
+      arret_par: string | null;
+      arret_le: Date | null;
     }>(
-      `SELECT parcours_id, commence_le, termine_le
+      `SELECT parcours_id, commence_le, termine_le, arret_par, arret_le
          FROM parcours_engages WHERE couple_id = $1${filtre}
         ORDER BY commence_le`,
       args,
@@ -452,6 +900,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         commenceLe: isoRequis(e.commence_le),
         avancees: parParcours.get(e.parcours_id) ?? [],
         ...(termineLe ? { termineLe } : {}),
+        ...(e.arret_par && e.arret_le
+          ? { arret: { par: e.arret_par, le: isoRequis(e.arret_le) } }
+          : {}),
       };
     });
   }
@@ -562,7 +1013,8 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
     axes: {
       async parCouple(coupleId) {
         const { rows } = await pool.query(
-          `SELECT id, theme, titre, ouvert_par, ouvert_le, cloture_le, importance
+          `SELECT id, theme, titre, ouvert_par, ouvert_le, cloture_le, importance,
+                  suppression_par, suppression_le
              FROM axes WHERE couple_id = $1 ORDER BY ouvert_le`,
           [coupleId],
         );
@@ -571,7 +1023,8 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
 
       async parId(coupleId, axeId) {
         const { rows } = await pool.query(
-          `SELECT id, theme, titre, ouvert_par, ouvert_le, cloture_le, importance
+          `SELECT id, theme, titre, ouvert_par, ouvert_le, cloture_le, importance,
+                  suppression_par, suppression_le
              FROM axes WHERE couple_id = $1 AND id = $2`,
           [coupleId, axeId],
         );
@@ -584,13 +1037,16 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           await client.query('BEGIN');
           await client.query(
             `INSERT INTO axes (id, couple_id, theme, titre, ouvert_par,
-                               ouvert_le, cloture_le, importance)
-                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                               ouvert_le, cloture_le, importance,
+                               suppression_par, suppression_le)
+                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
              ON CONFLICT (id) DO UPDATE
                     SET theme = EXCLUDED.theme,
                         titre = EXCLUDED.titre,
                         cloture_le = EXCLUDED.cloture_le,
-                        importance = EXCLUDED.importance`,
+                        importance = EXCLUDED.importance,
+                        suppression_par = EXCLUDED.suppression_par,
+                        suppression_le = EXCLUDED.suppression_le`,
             [
               axe.id,
               coupleId,
@@ -600,6 +1056,8 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
               axe.ouvertLe,
               axe.clotureLe ?? null,
               axe.importance ?? null,
+              axe.suppression?.par ?? null,
+              axe.suppression?.le ?? null,
             ],
           );
 
@@ -639,6 +1097,29 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         }
       },
 
+      async retirerContribution(coupleId, axeId, partenaireId) {
+        // La condition est dans la requête : entre une lecture et un effacement
+        // séparés, l'autre aurait le temps d'écrire.
+        const { rowCount } = await pool.query(
+          `DELETE FROM contributions_axe c
+            USING axes a
+            WHERE a.id = c.axe_id AND a.couple_id = $1
+              AND c.axe_id = $2 AND c.partenaire_id = $3
+              AND NOT EXISTS (SELECT 1 FROM contributions_axe autre
+                               WHERE autre.axe_id = c.axe_id
+                                 AND autre.partenaire_id <> $3)`,
+          [coupleId, axeId, partenaireId],
+        );
+        return (rowCount ?? 0) > 0;
+      },
+
+      async supprimer(coupleId, axeId) {
+        await pool.query('DELETE FROM axes WHERE couple_id = $1 AND id = $2', [
+          coupleId,
+          axeId,
+        ]);
+      },
+
       async effacerPourCouple(coupleId) {
         // `ON DELETE CASCADE` emporte les contributions.
         await pool.query('DELETE FROM axes WHERE couple_id = $1', [coupleId]);
@@ -657,6 +1138,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           essais: number;
           consommee_le: Date | null;
           couple_id: string | null;
+          emetteur_prenom: string | null;
         }>('SELECT * FROM invitations WHERE id = $1', [id]);
 
         const ligne = rows[0];
@@ -665,6 +1147,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         return {
           id: ligne.id,
           coupleId: ligne.couple_id ?? undefined,
+          emetteurPrenom: ligne.emetteur_prenom ?? undefined,
           invitation: {
             verificateur: ligne.verificateur,
             sel: ligne.sel,
@@ -680,12 +1163,14 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       async enregistrer(entree) {
         await pool.query(
           `INSERT INTO invitations
-             (id, emise_par, verificateur, sel, emise_le, expire_le, essais, consommee_le, couple_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             (id, emise_par, verificateur, sel, emise_le, expire_le, essais, consommee_le,
+              couple_id, emetteur_prenom)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            ON CONFLICT (id) DO UPDATE
                   SET essais = EXCLUDED.essais,
                       consommee_le = EXCLUDED.consommee_le,
-                      couple_id = EXCLUDED.couple_id`,
+                      couple_id = EXCLUDED.couple_id,
+                      emetteur_prenom = EXCLUDED.emetteur_prenom`,
           [
             entree.id,
             entree.invitation.emisePar,
@@ -696,6 +1181,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             entree.invitation.essais,
             entree.invitation.consommeeLe ?? null,
             entree.coupleId ?? null,
+            entree.emetteurPrenom ?? null,
           ],
         );
       },
@@ -778,217 +1264,54 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
     },
 
     viePratique: {
-      async evenements(coupleId) {
-        const { rows } = await pool.query(
-          `SELECT id, titre, categorie, debut, fin, journee_entiere, lieu, note,
-                  cree_par, cree_le, rappel_heures
-             FROM evenements WHERE couple_id = $1 ORDER BY debut`,
-          [coupleId],
-        );
-        return rows.map((r): Evenement => ({
-          id: r.id,
-          titre: r.titre,
-          categorie: r.categorie,
-          debut: r.debut,
-          fin: r.fin ?? undefined,
-          journeeEntiere: r.journee_entiere,
-          lieu: r.lieu ?? undefined,
-          note: r.note ?? undefined,
-          creePar: r.cree_par,
-          creeLe: isoRequis(r.cree_le),
-          visibilite: 'couple',
-          rappelHeures: r.rappel_heures ?? undefined,
-        }));
-      },
-
-      async enregistrerEvenement(coupleId, e) {
-        await pool.query(
-          `INSERT INTO evenements
-             (id, couple_id, titre, categorie, debut, fin, journee_entiere, lieu, note,
-              cree_par, cree_le, rappel_heures)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-           ON CONFLICT (id) DO UPDATE
-                  SET titre = EXCLUDED.titre, categorie = EXCLUDED.categorie,
-                      debut = EXCLUDED.debut, fin = EXCLUDED.fin,
-                      journee_entiere = EXCLUDED.journee_entiere,
-                      lieu = EXCLUDED.lieu, note = EXCLUDED.note,
-                      rappel_heures = EXCLUDED.rappel_heures`,
-          [
-            e.id,
-            coupleId,
-            e.titre,
-            e.categorie,
-            e.debut,
-            e.fin ?? null,
-            e.journeeEntiere,
-            e.lieu ?? null,
-            e.note ?? null,
-            e.creePar,
-            e.creeLe,
-            e.rappelHeures ?? null,
-          ],
-        );
-      },
+      evenements: (coupleId) => lireEvenements(pool, coupleId),
+      enregistrerEvenement: (coupleId, e) => ecrireEvenement(pool, coupleId, e),
+      changerEvenement: changer('evenements', lireEvenements, ecrireEvenement),
 
       async supprimerEvenement(coupleId, id) {
-        await pool.query(
+        const { rowCount } = await pool.query(
           'DELETE FROM evenements WHERE couple_id = $1 AND id = $2',
           [coupleId, id],
         );
+        return !!rowCount;
       },
 
-      async projets(coupleId) {
-        const { rows } = await pool.query(
-          `SELECT id, titre, intention, categorie, echeance::text AS echeance,
-                  cree_par, cree_le, archive_le, reveler_le::text AS reveler_le
-             FROM projets WHERE couple_id = $1 ORDER BY cree_le DESC`,
-          [coupleId],
-        );
-        if (rows.length === 0) return [];
+      projets: (coupleId) => lireProjets(pool, coupleId),
+      projetParId: async (coupleId, id) =>
+        (await lireProjets(pool, coupleId, id))[0],
+      enregistrerProjet: (coupleId, projet) =>
+        enTransaction((client) => ecrireProjet(client, coupleId, projet)),
+      changerProjet: changer('projets', lireProjets, ecrireProjet),
 
-        const jalons = await pool.query(
-          `SELECT id, projet_id, titre, echeance::text AS echeance, fait_le,
-                  fait_par, assigne_a
-             FROM jalons WHERE projet_id = ANY($1::text[]) ORDER BY rang`,
-          [rows.map((r) => r.id)],
-        );
-
-        return rows.map((r): Projet => ({
-          id: r.id,
-          titre: r.titre,
-          intention: r.intention ?? undefined,
-          categorie: r.categorie ?? undefined,
-          echeance: r.echeance ?? undefined,
-          creePar: r.cree_par,
-          creeLe: isoRequis(r.cree_le),
-          archiveLe: iso(r.archive_le),
-          revelerLe: r.reveler_le ?? undefined,
-          jalons: jalons.rows
-            .filter((j) => j.projet_id === r.id)
-            .map((j) => ({
-              id: j.id,
-              titre: j.titre,
-              echeance: j.echeance ?? undefined,
-              faitLe: iso(j.fait_le),
-              faitPar: j.fait_par ?? undefined,
-              // Absent signifie « aux deux » : c'est le defaut, pas un manque.
-              assigneA: j.assigne_a ?? undefined,
-            })),
-        }));
-      },
-
-      async projetParId(coupleId, id) {
-        return (await this.projets(coupleId)).find((p) => p.id === id);
-      },
-
-      async enregistrerProjet(coupleId, projet) {
-        const client = await pool.connect();
-        try {
-          await client.query('BEGIN');
-          await client.query(
-            `INSERT INTO projets (id, couple_id, titre, intention, categorie,
-                                 echeance, cree_par, cree_le, archive_le, reveler_le)
-                  VALUES ($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10::date)
-             ON CONFLICT (id) DO UPDATE
-                    SET titre = EXCLUDED.titre, intention = EXCLUDED.intention,
-                        categorie = EXCLUDED.categorie,
-                        echeance = EXCLUDED.echeance, archive_le = EXCLUDED.archive_le,
-                        reveler_le = EXCLUDED.reveler_le`,
-            [
-              projet.id,
-              coupleId,
-              projet.titre,
-              projet.intention ?? null,
-              projet.categorie ?? null,
-              projet.echeance ?? null,
-              projet.creePar,
-              projet.creeLe,
-              projet.archiveLe ?? null,
-              projet.revelerLe ?? null,
-            ],
+      async supprimerProjet(coupleId, id) {
+        return enTransaction(async (client) => {
+          // Les jalons suivent par la clé étrangère. L'enveloppe n'en a pas, à
+          // dessein (migration 015) : elle s'efface ici.
+          const { rowCount } = await client.query(
+            'DELETE FROM projets WHERE couple_id = $1 AND id = $2',
+            [coupleId, id],
           );
-          // Remplacement intégral : un jalon retiré doit disparaître.
-          await client.query('DELETE FROM jalons WHERE projet_id = $1', [
-            projet.id,
-          ]);
-          for (const [rang, j] of projet.jalons.entries()) {
-            await client.query(
-              `INSERT INTO jalons (id, projet_id, titre, echeance, fait_le,
-                                  fait_par, assigne_a, rang)
-                    VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8)`,
-              [
-                j.id,
-                projet.id,
-                j.titre,
-                j.echeance ?? null,
-                j.faitLe ?? null,
-                j.faitPar ?? null,
-                j.assigneA ?? null,
-                rang,
-              ],
-            );
-          }
-          await client.query('COMMIT');
-        } catch (erreur) {
-          await client.query('ROLLBACK');
-          throw erreur;
-        } finally {
-          client.release();
-        }
+          if (!rowCount) return false;
+          await client.query(
+            'DELETE FROM budgets_projet WHERE couple_id = $1 AND projet_id = $2',
+            [coupleId, id],
+          );
+          return true;
+        });
       },
 
-      async initiatives(coupleId) {
-        const { rows } = await pool.query(
-          `SELECT id, titre, categorie, etat, proposee_par, proposee_le,
-                  prevue_pour::text AS prevue_pour, vecue_le, souvenir
-             FROM initiatives WHERE couple_id = $1 ORDER BY proposee_le DESC`,
-          [coupleId],
-        );
-        return rows.map((r): Initiative => ({
-          id: r.id,
-          titre: r.titre,
-          categorie: r.categorie,
-          etat: r.etat,
-          proposeePar: r.proposee_par,
-          proposeeLe: isoRequis(r.proposee_le),
-          prevuePour: r.prevue_pour ?? undefined,
-          vecueLe: iso(r.vecue_le),
-          souvenir: r.souvenir ?? undefined,
-        }));
-      },
-
-      async initiativeParId(coupleId, id) {
-        return (await this.initiatives(coupleId)).find((i) => i.id === id);
-      },
-
-      async enregistrerInitiative(coupleId, i) {
-        await pool.query(
-          `INSERT INTO initiatives
-             (id, couple_id, titre, categorie, etat, proposee_par, proposee_le, prevue_pour, vecue_le, souvenir)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10)
-           ON CONFLICT (id) DO UPDATE
-                  SET etat = EXCLUDED.etat, prevue_pour = EXCLUDED.prevue_pour,
-                      vecue_le = EXCLUDED.vecue_le, souvenir = EXCLUDED.souvenir`,
-          [
-            i.id,
-            coupleId,
-            i.titre,
-            i.categorie,
-            i.etat,
-            i.proposeePar,
-            i.proposeeLe,
-            i.prevuePour ?? null,
-            i.vecueLe ?? null,
-            i.souvenir ?? null,
-          ],
-        );
-      },
+      initiatives: (coupleId) => lireInitiatives(pool, coupleId),
+      initiativeParId: async (coupleId, id) =>
+        (await lireInitiatives(pool, coupleId, id))[0],
+      enregistrerInitiative: (coupleId, i) => ecrireInitiative(pool, coupleId, i),
+      changerInitiative: changer('initiatives', lireInitiatives, ecrireInitiative),
 
       async supprimerInitiative(coupleId, id) {
-        await pool.query(
+        const { rowCount } = await pool.query(
           'DELETE FROM initiatives WHERE couple_id = $1 AND id = $2',
           [coupleId, id],
         );
+        return !!rowCount;
       },
 
       async rappelsEmis(coupleId) {
@@ -1040,84 +1363,86 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         );
       },
 
-      async messages(coupleId) {
-        const { rows } = await pool.query<{
-          id: string;
-          auteur_id: string;
-          enveloppe: string;
-          envoye_le: Date;
-          lu_le: Date | null;
-          remettre_le: Date | null;
-          retire_le: Date | null;
-        }>(
-          `SELECT id, auteur_id, enveloppe, envoye_le, lu_le, remettre_le,
-                  retire_le
-             FROM messages WHERE couple_id = $1 ORDER BY envoye_le`,
-          [coupleId],
-        );
-        if (rows.length === 0) return [];
-
-        const reactions = await pool.query<{
-          message_id: string;
-          partenaire_id: string;
-          emoji_scelle: string;
-          maj_le: Date;
-        }>(
-          `SELECT message_id, partenaire_id, emoji_scelle, maj_le
-             FROM reactions_message
-            WHERE message_id = ANY($1::text[])
-            ORDER BY maj_le`,
-          [rows.map((r) => r.id)],
-        );
-        const vocaux = await pool.query<{
-          message_id: string;
-          audio_scelle: string;
-          duree_s: number;
-        }>(
-          `SELECT message_id, audio_scelle, duree_s
-             FROM notes_vocales WHERE message_id = ANY($1::text[])`,
-          [rows.map((r) => r.id)],
-        );
-        const vocalParMessage = new Map<string, NoteVocaleScellee>(
-          vocaux.rows.map((v) => [
-            v.message_id,
-            { audioScelle: v.audio_scelle, dureeS: v.duree_s },
-          ]),
-        );
-
-        const parMessage = new Map<string, ReactionScellee[]>();
-        for (const r of reactions.rows) {
-          const liste = parMessage.get(r.message_id) ?? [];
-          liste.push({
-            partenaireId: r.partenaire_id,
-            emojiScelle: r.emoji_scelle,
-            majLe: isoRequis(r.maj_le),
-          });
-          parMessage.set(r.message_id, liste);
-        }
-
-        return rows.map((r) => ({
-          id: r.id,
-          auteurId: r.auteur_id,
-          enveloppe: r.enveloppe,
-          envoyeLe: isoRequis(r.envoye_le),
-          luLe: iso(r.lu_le),
-          remettreLe: iso(r.remettre_le),
-          retireLe: iso(r.retire_le),
-          reactions: parMessage.get(r.id) ?? [],
-          ...(vocalParMessage.has(r.id)
-            ? { vocal: vocalParMessage.get(r.id)! }
-            : {}),
-        }));
-      },
+      messages: (coupleId) =>
+        lireLesMessages(pool, 'couple_id = $1 ORDER BY envoye_le', [coupleId]),
 
       async messageParId(coupleId, id) {
-        return (await this.messages(coupleId)).find((m) => m.id === id);
+        const [message] = await lireLesMessages(
+          pool,
+          'couple_id = $1 AND id = $2',
+          [coupleId, id],
+        );
+        return message;
+      },
+
+      async parIdClient(coupleId, auteurId, idClient) {
+        const [message] = await lireLesMessages(
+          pool,
+          'couple_id = $1 AND auteur_id = $2 AND id_client = $3',
+          [coupleId, auteurId, idClient],
+        );
+        return message;
+      },
+
+      async page(coupleId, { limite, avant, maintenant }) {
+        const recents = await lireLesMessages(
+          pool,
+          `couple_id = $1 AND ${REMIS}
+             ${
+               avant
+                 ? `AND (${PLACE}, id COLLATE "C")
+                      < ($4::timestamptz, $5::text COLLATE "C")`
+                 : ''
+             }
+            ORDER BY ${PLACE} DESC, id COLLATE "C" DESC
+            LIMIT $3`,
+          [coupleId, maintenant, limite, ...(avant ? [avant.date, avant.id] : [])],
+          true,
+        );
+        return recents.reverse();
+      },
+
+      parIds: (coupleId, ids, maintenant) =>
+        lireLesMessages(
+          pool,
+          `couple_id = $1 AND ${REMIS} AND id = ANY($3::text[])`,
+          [coupleId, maintenant, [...ids]],
+          true,
+        ),
+
+      modifiesDepuis: (coupleId, depuis, limite, maintenant) =>
+        lireLesMessages(
+          pool,
+          `couple_id = $1 AND ${REMIS} AND modifie_le >= $3
+            ORDER BY modifie_le LIMIT $4`,
+          [coupleId, maintenant, depuis, limite],
+          true,
+        ),
+
+      async nombreNonLus(coupleId, lecteurId, maintenant) {
+        const { rows } = await pool.query<{ nombre: number }>(
+          `SELECT count(*)::int AS nombre FROM messages
+            WHERE couple_id = $1 AND ${REMIS} AND auteur_id <> $3
+              AND lu_le IS NULL AND retire_le IS NULL`,
+          [coupleId, maintenant, lecteurId],
+        );
+        return rows[0]?.nombre ?? 0;
+      },
+
+      async audio(coupleId, messageId, maintenant) {
+        const { rows } = await pool.query<{ audio_scelle: string }>(
+          `SELECT v.audio_scelle
+             FROM notes_vocales v JOIN messages m ON m.id = v.message_id
+            WHERE m.couple_id = $1 AND m.id = $3
+              AND (m.remettre_le IS NULL OR m.remettre_le <= $2)`,
+          [coupleId, maintenant, messageId],
+        );
+        return rows[0]?.audio_scelle;
       },
 
       async retirer(coupleId, id, quand) {
         await pool.query(
-          `UPDATE messages SET enveloppe = $3, retire_le = $4
+          `UPDATE messages SET enveloppe = $3, retire_le = $4, modifie_le = $4
             WHERE couple_id = $1 AND id = $2`,
           [coupleId, id, ENVELOPPE_RETIREE, quand],
         );
@@ -1140,13 +1465,21 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
                       maj_le = EXCLUDED.maj_le`,
           [messageId, reaction.partenaireId, reaction.emojiScelle, reaction.majLe],
         );
+        await pool.query(
+          'UPDATE messages SET modifie_le = $3 WHERE couple_id = $1 AND id = $2',
+          [coupleId, messageId, reaction.majLe],
+        );
       },
 
-      async retirerReaction(coupleId, messageId, partenaireId) {
+      async retirerReaction(coupleId, messageId, partenaireId, quand) {
         await pool.query(
           `DELETE FROM reactions_message
             WHERE message_id = $1 AND partenaire_id = $2`,
           [messageId, partenaireId],
+        );
+        await pool.query(
+          'UPDATE messages SET modifie_le = $3 WHERE couple_id = $1 AND id = $2',
+          [coupleId, messageId, quand],
         );
       },
 
@@ -1189,11 +1522,25 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         ]);
       },
 
-      async ajouter(coupleId, message) {
-        await pool.query(
-          `INSERT INTO messages
-                  (id, couple_id, auteur_id, enveloppe, envoye_le, lu_le, remettre_le)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      async ajouter(coupleId, message, idClient) {
+        // Une seule instruction pour le message et sa note : interrompu entre
+        // deux, un envoi repris retrouverait un message sans son.
+        const { rowCount } = await pool.query(
+          `WITH nouveau AS (
+             INSERT INTO messages
+                    (id, couple_id, auteur_id, enveloppe, envoye_le, lu_le,
+                     remettre_le, id_client)
+                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             ON CONFLICT (couple_id, auteur_id, id_client)
+                   WHERE id_client IS NOT NULL
+                   DO NOTHING
+               RETURNING id
+           ), note AS (
+             INSERT INTO notes_vocales (message_id, audio_scelle, duree_s)
+                  SELECT id, $9::text, $10::smallint FROM nouveau
+                   WHERE $9::text IS NOT NULL
+           )
+           SELECT id FROM nouveau`,
           [
             message.id,
             coupleId,
@@ -1202,19 +1549,12 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             message.envoyeLe,
             message.luLe ?? null,
             message.remettreLe ?? null,
+            idClient ?? null,
+            message.vocal?.audioScelle ?? null,
+            message.vocal?.dureeS ?? null,
           ],
         );
-
-        if (message.vocal) {
-          await pool.query(
-            `INSERT INTO notes_vocales (message_id, audio_scelle, duree_s)
-                  VALUES ($1, $2, $3)
-             ON CONFLICT (message_id) DO UPDATE
-                    SET audio_scelle = EXCLUDED.audio_scelle,
-                        duree_s = EXCLUDED.duree_s`,
-            [message.id, message.vocal.audioScelle, message.vocal.dureeS],
-          );
-        }
+        return rowCount === 1;
       },
 
       async programmesAAnnoncer(maintenant) {
@@ -1263,7 +1603,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
 
       async marquerLus(coupleId, lecteurId, quand) {
         await pool.query(
-          `UPDATE messages SET lu_le = $3
+          `UPDATE messages SET lu_le = $3, modifie_le = $3
             WHERE couple_id = $1 AND auteur_id <> $2 AND lu_le IS NULL`,
           [coupleId, lecteurId, quand],
         );
@@ -1347,6 +1687,18 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         );
       },
 
+      async retirer(coupleId, jour, partenaireId) {
+        const { rowCount } = await pool.query(
+          `DELETE FROM reponses_complicite r
+            WHERE r.couple_id = $1 AND r.jour = $2 AND r.partenaire_id = $3
+              AND NOT EXISTS (SELECT 1 FROM reponses_complicite autre
+                               WHERE autre.couple_id = $1 AND autre.jour = $2
+                                 AND autre.partenaire_id <> $3)`,
+          [coupleId, jour, partenaireId],
+        );
+        return (rowCount ?? 0) > 0;
+      },
+
       async effacerPourCouple(coupleId) {
         await pool.query('DELETE FROM reponses_complicite WHERE couple_id = $1', [
           coupleId,
@@ -1420,16 +1772,21 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           await client.query('BEGIN');
           await client.query(
             `INSERT INTO parcours_engages
-                    (couple_id, parcours_id, commence_le, termine_le)
-                  VALUES ($1, $2, $3, $4)
+                    (couple_id, parcours_id, commence_le, termine_le,
+                     arret_par, arret_le)
+                  VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT (couple_id, parcours_id) DO UPDATE
                     SET commence_le = EXCLUDED.commence_le,
-                        termine_le = EXCLUDED.termine_le`,
+                        termine_le = EXCLUDED.termine_le,
+                        arret_par = EXCLUDED.arret_par,
+                        arret_le = EXCLUDED.arret_le`,
             [
               coupleId,
               engage.parcoursId,
               engage.commenceLe,
               engage.termineLe ?? null,
+              engage.arret?.par ?? null,
+              engage.arret?.le ?? null,
             ],
           );
           await client.query(
@@ -1476,6 +1833,13 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         }
       },
 
+      async abandonner(coupleId, parcoursId) {
+        await pool.query(
+          'DELETE FROM parcours_engages WHERE couple_id = $1 AND parcours_id = $2',
+          [coupleId, parcoursId],
+        );
+      },
+
       async effacerPourCouple(coupleId) {
         // La cascade emporte avancées et réponses.
         await pool.query('DELETE FROM parcours_engages WHERE couple_id = $1', [
@@ -1490,9 +1854,10 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           actif: boolean;
           devise: string;
           regles_scelles: string | null;
+          budget_scelle: string | null;
           maj_le: Date;
         }>(
-          `SELECT actif, devise, regles_scelles, maj_le
+          `SELECT actif, devise, regles_scelles, budget_scelle, maj_le
              FROM reglages_finances WHERE couple_id = $1`,
           [coupleId],
         );
@@ -1502,6 +1867,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
               actif: ligne.actif,
               devise: ligne.devise,
               reglesScellees: ligne.regles_scelles ?? undefined,
+              budgetScelle: ligne.budget_scelle ?? undefined,
               majLe: isoRequis(ligne.maj_le),
             }
           : undefined;
@@ -1510,59 +1876,31 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       async definirReglages(coupleId, reglages) {
         await pool.query(
           `INSERT INTO reglages_finances
-                  (couple_id, actif, devise, regles_scelles, maj_le)
-                VALUES ($1, $2, $3, $4, $5)
+                  (couple_id, actif, devise, regles_scelles, budget_scelle, maj_le)
+                VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (couple_id) DO UPDATE
                   SET actif = EXCLUDED.actif,
                       devise = EXCLUDED.devise,
                       regles_scelles = EXCLUDED.regles_scelles,
+                      budget_scelle = EXCLUDED.budget_scelle,
                       maj_le = EXCLUDED.maj_le`,
           [
             coupleId,
             reglages.actif,
             reglages.devise,
             reglages.reglesScellees ?? null,
+            reglages.budgetScelle ?? null,
             reglages.majLe,
           ],
         );
       },
 
-      async depenses(coupleId) {
-        const { rows } = await pool.query<LigneDepense>(
-          `SELECT id, jour, contenu_scelle, cree_par, cree_le
-             FROM depenses WHERE couple_id = $1 ORDER BY jour DESC`,
-          [coupleId],
-        );
-        return rows.map(versDepense);
-      },
-
-      async depenseParId(coupleId, id) {
-        const { rows } = await pool.query<LigneDepense>(
-          `SELECT id, jour, contenu_scelle, cree_par, cree_le
-             FROM depenses WHERE couple_id = $1 AND id = $2`,
-          [coupleId, id],
-        );
-        return rows[0] ? versDepense(rows[0]) : undefined;
-      },
-
-      async enregistrerDepense(coupleId, depense) {
-        await pool.query(
-          `INSERT INTO depenses
-                  (id, couple_id, jour, contenu_scelle, cree_par, cree_le)
-                VALUES ($1, $2, $3, $4, $5, $6)
-           ON CONFLICT (id) DO UPDATE
-                  SET jour = EXCLUDED.jour,
-                      contenu_scelle = EXCLUDED.contenu_scelle`,
-          [
-            depense.id,
-            coupleId,
-            depense.jour,
-            depense.contenuScelle,
-            depense.creePar,
-            depense.creeLe,
-          ],
-        );
-      },
+      depenses: (coupleId) => lireDepenses(pool, coupleId),
+      depenseParId: async (coupleId, id) =>
+        (await lireDepenses(pool, coupleId, id))[0],
+      enregistrerDepense: (coupleId, depense) =>
+        ecrireDepense(pool, coupleId, depense),
+      changerDepense: changer('depenses', lireDepenses, ecrireDepense),
 
       async supprimerDepense(coupleId, id) {
         await pool.query('DELETE FROM depenses WHERE couple_id = $1 AND id = $2', [
@@ -1571,49 +1909,19 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         ]);
       },
 
-      async factures(coupleId) {
-        const { rows } = await pool.query<LigneFacture>(
-          `SELECT id, premiere_echeance, periodicite, contenu_scelle,
-                  cree_par, cree_le, arretee_le
-             FROM factures WHERE couple_id = $1
-            ORDER BY premiere_echeance`,
-          [coupleId],
-        );
-        return rows.map(versFacture);
-      },
+      factures: (coupleId) => lireFactures(pool, coupleId),
+      factureParId: async (coupleId, id) =>
+        (await lireFactures(pool, coupleId, id))[0],
+      enregistrerFacture: (coupleId, facture) =>
+        ecrireFacture(pool, coupleId, facture),
+      changerFacture: changer('factures', lireFactures, ecrireFacture),
 
-      async factureParId(coupleId, id) {
-        const { rows } = await pool.query<LigneFacture>(
-          `SELECT id, premiere_echeance, periodicite, contenu_scelle,
-                  cree_par, cree_le, arretee_le
-             FROM factures WHERE couple_id = $1 AND id = $2`,
+      async supprimerFacture(coupleId, id) {
+        const { rowCount } = await pool.query(
+          'DELETE FROM factures WHERE couple_id = $1 AND id = $2',
           [coupleId, id],
         );
-        return rows[0] ? versFacture(rows[0]) : undefined;
-      },
-
-      async enregistrerFacture(coupleId, facture) {
-        await pool.query(
-          `INSERT INTO factures
-                  (id, couple_id, premiere_echeance, periodicite,
-                   contenu_scelle, cree_par, cree_le, arretee_le)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           ON CONFLICT (id) DO UPDATE
-                  SET premiere_echeance = EXCLUDED.premiere_echeance,
-                      periodicite = EXCLUDED.periodicite,
-                      contenu_scelle = EXCLUDED.contenu_scelle,
-                      arretee_le = EXCLUDED.arretee_le`,
-          [
-            facture.id,
-            coupleId,
-            facture.premiereEcheance,
-            facture.periodicite,
-            facture.contenuScelle,
-            facture.creePar,
-            facture.creeLe,
-            facture.arreteeLe ?? null,
-          ],
-        );
+        return !!rowCount;
       },
 
       async budgets(coupleId) {
@@ -1719,6 +2027,13 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           `UPDATE photos SET souvenir_id = $1, rang = array_position($2::text[], id)
             WHERE id = ANY($2::text[])`,
           [souvenirId, [...ids]],
+        );
+      },
+
+      async effacer(ids, quand) {
+        await pool.query(
+          'UPDATE photos SET efface_le = $2 WHERE id = ANY($1::text[])',
+          [[...ids], quand],
         );
       },
 
@@ -1844,7 +2159,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       async statuts(coupleId) {
         const { rows } = await pool.query<{
           partenaire_id: string;
-          code: string;
+          code: string | null;
           note_scellee: string | null;
           maj_le: Date;
           humeur_code: string | null;
@@ -1858,7 +2173,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         );
         return rows.map((r) => ({
           partenaireId: r.partenaire_id,
-          code: r.code,
+          code: r.code ?? undefined,
           noteScellee: r.note_scellee ?? undefined,
           majLe: isoRequis(r.maj_le),
           humeurCode: r.humeur_code ?? undefined,
@@ -1878,7 +2193,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           [
             coupleId,
             statut.partenaireId,
-            statut.code,
+            statut.code ?? null,
             statut.noteScellee ?? null,
             statut.majLe,
           ],
@@ -1889,12 +2204,41 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         await pool.query(
           `INSERT INTO statuts
              (couple_id, partenaire_id, code, maj_le, humeur_code, mot_humeur_scelle, humeur_maj_le)
-                VALUES ($1, $2, 'disponible', $5, $3, $4, $5)
+                VALUES ($1, $2, NULL, $5, $3, $4, $5)
            ON CONFLICT (couple_id, partenaire_id) DO UPDATE
                   SET humeur_code = EXCLUDED.humeur_code,
                       mot_humeur_scelle = EXCLUDED.mot_humeur_scelle,
                       humeur_maj_le = EXCLUDED.humeur_maj_le`,
           [coupleId, partenaireId, code, motScelle ?? null, quand],
+        );
+      },
+
+      // Deux temps : la ligne disparaît quand elle ne porte plus rien, et la base
+      // refuse qu'elle reste vide même un instant.
+      async retirerStatut(coupleId, partenaireId) {
+        await pool.query(
+          `DELETE FROM statuts
+            WHERE couple_id = $1 AND partenaire_id = $2 AND humeur_code IS NULL`,
+          [coupleId, partenaireId],
+        );
+        await pool.query(
+          `UPDATE statuts SET code = NULL, note_scellee = NULL
+            WHERE couple_id = $1 AND partenaire_id = $2`,
+          [coupleId, partenaireId],
+        );
+      },
+
+      async retirerHumeur(coupleId, partenaireId) {
+        await pool.query(
+          `DELETE FROM statuts
+            WHERE couple_id = $1 AND partenaire_id = $2 AND code IS NULL`,
+          [coupleId, partenaireId],
+        );
+        await pool.query(
+          `UPDATE statuts SET humeur_code = NULL, mot_humeur_scelle = NULL,
+                              humeur_maj_le = NULL
+            WHERE couple_id = $1 AND partenaire_id = $2`,
+          [coupleId, partenaireId],
         );
       },
 
@@ -1932,6 +2276,13 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             checkIn.faitLe,
           ],
         );
+      },
+
+      async supprimerCheckIn(coupleId, id) {
+        await pool.query('DELETE FROM check_ins WHERE couple_id = $1 AND id = $2', [
+          coupleId,
+          id,
+        ]);
       },
 
       async alertes(coupleId) {
@@ -2031,6 +2382,34 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             confidence.reaction ?? null,
             confidence.reactionLe ?? null,
           ],
+        );
+      },
+
+      async masquees(coupleId, partenaireId) {
+        const { rows } = await pool.query<{ confidence_id: string }>(
+          `SELECT m.confidence_id
+             FROM confidences_masquees m
+             JOIN confidences c ON c.id = m.confidence_id
+            WHERE c.couple_id = $1 AND m.partenaire_id = $2`,
+          [coupleId, partenaireId],
+        );
+        return rows.map((r) => r.confidence_id);
+      },
+
+      async masquer(id, partenaireId, masquee, quand) {
+        if (!masquee) {
+          await pool.query(
+            `DELETE FROM confidences_masquees
+              WHERE confidence_id = $1 AND partenaire_id = $2`,
+            [id, partenaireId],
+          );
+          return;
+        }
+        await pool.query(
+          `INSERT INTO confidences_masquees (confidence_id, partenaire_id, masquee_le)
+                VALUES ($1, $2, $3)
+           ON CONFLICT (confidence_id, partenaire_id) DO NOTHING`,
+          [id, partenaireId, quand],
         );
       },
 
@@ -2245,31 +2624,190 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       },
     },
 
+    profils: {
+      async parCouple(coupleId) {
+        const { rows } = await pool.query<{
+          partenaire_id: string;
+          photo_version: string | null;
+          anniversaire_scelle: string | null;
+          mot_scelle: string | null;
+        }>(
+          // Le portrait n'est pas dans la liste : des centaines de kilo-octets
+          // pour apprendre, le plus souvent, qu'il n'a pas changé.
+          `SELECT partenaire_id, photo_version, anniversaire_scelle, mot_scelle
+             FROM profils WHERE couple_id = $1`,
+          [coupleId],
+        );
+        return rows.map((r) => ({
+          partenaireId: r.partenaire_id,
+          ...(r.photo_version ? { photoVersion: r.photo_version } : {}),
+          ...(r.anniversaire_scelle
+            ? { anniversaireScelle: r.anniversaire_scelle }
+            : {}),
+          ...(r.mot_scelle ? { motScelle: r.mot_scelle } : {}),
+        }));
+      },
+
+      async photo(coupleId, partenaireId) {
+        const { rows } = await pool.query<{
+          photo_version: string;
+          photo_scellee: string;
+        }>(
+          `SELECT photo_version, photo_scellee FROM profils
+            WHERE couple_id = $1 AND partenaire_id = $2
+              AND photo_scellee IS NOT NULL`,
+          [coupleId, partenaireId],
+        );
+        const r = rows[0];
+        return r && { version: r.photo_version, photoScellee: r.photo_scellee };
+      },
+
+      async definirFiche(coupleId, partenaireId, fiche, quand) {
+        await pool.query(
+          `INSERT INTO profils (couple_id, partenaire_id, anniversaire_scelle,
+                                mot_scelle, maj_le)
+                VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (couple_id, partenaire_id) DO UPDATE
+                  SET anniversaire_scelle = CASE WHEN $6::boolean
+                        THEN EXCLUDED.anniversaire_scelle
+                        ELSE profils.anniversaire_scelle END,
+                      mot_scelle = CASE WHEN $7::boolean
+                        THEN EXCLUDED.mot_scelle
+                        ELSE profils.mot_scelle END,
+                      maj_le = EXCLUDED.maj_le`,
+          [
+            coupleId,
+            partenaireId,
+            fiche.anniversaireScelle ?? null,
+            fiche.motScelle ?? null,
+            quand,
+            fiche.anniversaireScelle !== undefined,
+            fiche.motScelle !== undefined,
+          ],
+        );
+      },
+
+      async definirPhoto(coupleId, partenaireId, photo, quand) {
+        await pool.query(
+          `INSERT INTO profils (couple_id, partenaire_id, photo_scellee,
+                                photo_version, maj_le)
+                VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (couple_id, partenaire_id) DO UPDATE
+                  SET photo_scellee = EXCLUDED.photo_scellee,
+                      photo_version = EXCLUDED.photo_version,
+                      maj_le = EXCLUDED.maj_le`,
+          [coupleId, partenaireId, photo.photoScellee, photo.version, quand],
+        );
+      },
+
+      async retirerPhoto(coupleId, partenaireId, quand) {
+        await pool.query(
+          `UPDATE profils
+              SET photo_scellee = NULL, photo_version = NULL, maj_le = $3
+            WHERE couple_id = $1 AND partenaire_id = $2`,
+          [coupleId, partenaireId, quand],
+        );
+      },
+
+      async versionCouverture(coupleId) {
+        const { rows } = await pool.query<{ photo_version: string }>(
+          'SELECT photo_version FROM couvertures WHERE couple_id = $1',
+          [coupleId],
+        );
+        return rows[0]?.photo_version;
+      },
+
+      async couverture(coupleId) {
+        const { rows } = await pool.query<{
+          photo_version: string;
+          photo_scellee: string;
+          posee_par: string;
+        }>(
+          `SELECT photo_version, photo_scellee, posee_par
+             FROM couvertures WHERE couple_id = $1`,
+          [coupleId],
+        );
+        const r = rows[0];
+        return (
+          r && {
+            version: r.photo_version,
+            photoScellee: r.photo_scellee,
+            poseePar: r.posee_par,
+          }
+        );
+      },
+
+      async definirCouverture(coupleId, couverture, quand) {
+        await pool.query(
+          `INSERT INTO couvertures (couple_id, photo_scellee, photo_version,
+                                    posee_par, posee_le)
+                VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (couple_id) DO UPDATE
+                  SET photo_scellee = EXCLUDED.photo_scellee,
+                      photo_version = EXCLUDED.photo_version,
+                      posee_par = EXCLUDED.posee_par,
+                      posee_le = EXCLUDED.posee_le`,
+          [
+            coupleId,
+            couverture.photoScellee,
+            couverture.version,
+            couverture.poseePar,
+            quand,
+          ],
+        );
+      },
+
+      async retirerCouverture(coupleId) {
+        await pool.query('DELETE FROM couvertures WHERE couple_id = $1', [coupleId]);
+      },
+
+      async definirPrenom(coupleId, partenaireId, prenom, initiales) {
+        await pool.query(
+          `UPDATE partenaires SET prenom = $3, initiales = $4
+            WHERE couple_id = $1 AND id = $2`,
+          [coupleId, partenaireId, prenom, initiales],
+        );
+      },
+
+      async effacerPourCouple(coupleId) {
+        await pool.query('DELETE FROM profils WHERE couple_id = $1', [coupleId]);
+        await pool.query('DELETE FROM couvertures WHERE couple_id = $1', [coupleId]);
+      },
+    },
+
     appareils: {
       async parPartenaire(partenaireId) {
         const { rows } = await pool.query<{
           partenaire_id: string;
           jeton_push: string;
           plateforme: 'ios' | 'android';
+          session: string | null;
         }>(
-          'SELECT partenaire_id, jeton_push, plateforme FROM appareils WHERE partenaire_id = $1 ORDER BY enregistre_le',
+          'SELECT partenaire_id, jeton_push, plateforme, session FROM appareils WHERE partenaire_id = $1 ORDER BY enregistre_le',
           [partenaireId],
         );
         return rows.map((r): Appareil => ({
           partenaireId: r.partenaire_id,
           jetonPush: r.jeton_push,
           plateforme: r.plateforme,
+          ...(r.session ? { session: r.session } : {}),
         }));
       },
 
       async enregistrer(appareil) {
         await pool.query(
-          `INSERT INTO appareils (jeton_push, partenaire_id, plateforme)
-                VALUES ($1, $2, $3)
+          `INSERT INTO appareils (jeton_push, partenaire_id, plateforme, session)
+                VALUES ($1, $2, $3, $4)
            ON CONFLICT (jeton_push) DO UPDATE
                   SET partenaire_id = EXCLUDED.partenaire_id,
-                      plateforme = EXCLUDED.plateforme`,
-          [appareil.jetonPush, appareil.partenaireId, appareil.plateforme],
+                      plateforme = EXCLUDED.plateforme,
+                      session = EXCLUDED.session`,
+          [
+            appareil.jetonPush,
+            appareil.partenaireId,
+            appareil.plateforme,
+            appareil.session ?? null,
+          ],
         );
       },
 
@@ -2277,6 +2815,20 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         await pool.query('DELETE FROM appareils WHERE jeton_push = $1', [
           jetonPush,
         ]);
+      },
+
+      async effacerDeLaSession(partenaireId: PartenaireId, session: string) {
+        await pool.query(
+          'DELETE FROM appareils WHERE partenaire_id = $1 AND session = $2',
+          [partenaireId, session],
+        );
+      },
+
+      async effacerSaufSession(partenaireId: PartenaireId, session?: string) {
+        await pool.query(
+          'DELETE FROM appareils WHERE partenaire_id = $1 AND ($2::text IS NULL OR session IS DISTINCT FROM $2)',
+          [partenaireId, session ?? null],
+        );
       },
 
       async effacerPourPartenaire(partenaireId: PartenaireId) {

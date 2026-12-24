@@ -67,6 +67,10 @@ const PAR_MOTIF: Record<string, string> = {
     'Vous avez déjà plusieurs axes ouverts. Refermez-en un qui a avancé avant d’en ouvrir un autre — quelques sujets à la fois se travaillent, une longue liste se subit.',
   progres_a_soi_meme:
     'Un progrès se reconnaît à l’autre. C’est ce qui lui donne sa valeur.',
+  part_vide: 'Écrivez au moins une ligne avant de déposer votre part.',
+  miroir_ouvert:
+    'Vous vous êtes lus tous les deux. Vous pouvez encore corriger vos mots, pas les retirer.',
+  reponses_ouvertes: 'Vos deux réponses sont ouvertes : elles ne changent plus.',
   date_future:
     'Cette date n’est pas encore passée. Le carnet note ce qui a eu lieu, les prévisions se calculent toutes seules.',
   regles_en_double:
@@ -75,6 +79,7 @@ const PAR_MOTIF: Record<string, string> = {
     'La période notée dépasse quinze jours. Vérifiez les deux dates — et si c’est bien le cas, un·e professionnel·le de santé pourra vous renseigner.',
   photo_trop_lourde:
     'Cette photo est trop lourde pour l’album. Essayez avec une autre.',
+  portrait_trop_lourd: 'Cette photo est trop lourde. Essayez avec une autre.',
   album_plein:
     'Votre album photo est plein. Retirer d’anciens souvenirs avec photos libère de la place.',
   photos_indisponibles:

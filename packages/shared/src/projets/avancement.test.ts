@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Jalon, Projet } from '../types/projets';
 import * as moduleAvancement from './avancement';
-import { avancementProjet, basculerJalon, trierProjets } from './avancement';
+import {
+  avancementProjet,
+  basculerJalon,
+  deplacerJalon,
+  projetsTermines,
+  trierProjets,
+} from './avancement';
 
 const MAINTENANT = '2026-03-15T12:00:00.000Z';
 const ROCHAMBEAU = 'rochambeau';
@@ -152,5 +158,31 @@ describe('tri des projets', () => {
         (p) => p.id,
       ),
     ).toEqual(['en-cours', 'a-lancer', 'termine', 'archive']);
+  });
+});
+
+describe('réordonner et ranger', () => {
+  const ordre = (p: Projet) => p.jalons.map((j) => j.id).join('');
+  const trois = projet([jalon('a'), jalon('b'), jalon('c')]);
+
+  it('monte et descend une étape d’un rang', () => {
+    expect(ordre(deplacerJalon(trois, 'c', 'haut'))).toBe('acb');
+    expect(ordre(deplacerJalon(trois, 'a', 'bas'))).toBe('bac');
+    expect(ordre(trois)).toBe('abc');
+  });
+
+  it('ne bouge rien au bord, ni pour une étape disparue', () => {
+    expect(deplacerJalon(trois, 'a', 'haut')).toBe(trois);
+    expect(deplacerJalon(trois, 'c', 'bas')).toBe(trois);
+    expect(deplacerJalon(trois, 'x', 'bas')).toBe(trois);
+  });
+
+  it('liste les projets rangés, le dernier en premier', () => {
+    const liste = [
+      projet([], { id: 'vivant' }),
+      projet([], { id: 'ancien', archiveLe: '2026-01-02T00:00:00.000Z' }),
+      projet([], { id: 'recent', archiveLe: '2026-02-02T00:00:00.000Z' }),
+    ];
+    expect(projetsTermines(liste).map((p) => p.id)).toEqual(['recent', 'ancien']);
   });
 });

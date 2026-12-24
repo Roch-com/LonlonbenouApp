@@ -40,13 +40,27 @@ export type RefusPresence =
   | 'couple_dissocie'
   | 'donnees_invalides'
   | 'position_non_scellee'
-  | 'introuvable';
+  | 'introuvable'
+  | 'pas_lauteur';
+
+/**
+ * Statut tel qu'il part vers le téléphone. `code` y est toujours : les versions
+ * déjà installées ne sauraient pas l'afficher sans, et se fermeraient. Quand la
+ * personne n'a posé aucun statut, `sansStatut` le dit aux autres.
+ */
+export interface StatutRendu extends StatutServeur {
+  code: string;
+  sansStatut?: true;
+}
+
+const rendre = (s: StatutServeur | undefined): StatutRendu | undefined =>
+  s && { ...s, code: s.code ?? 'disponible', ...(s.code ? {} : { sansStatut: true }) };
 
 export interface VuePresence {
   /** Mon statut : toujours visible, partage actif ou non. */
-  mien?: StatutServeur;
+  mien?: StatutRendu;
   /** Celui de l'autre : seulement si les deux ont consenti. */
-  autre?: StatutServeur;
+  autre?: StatutRendu;
   /** Faux quand la réciprocité n'est pas remplie. Dit sans détour pourquoi. */
   partageActif: boolean;
   /** Check-ins des deux, soumis au même partage. */
@@ -93,6 +107,23 @@ export interface ServicePresence {
     moiId: PartenaireId,
     lieuScelle: string,
     motScelle?: string,
+  ): Promise<{ ok: boolean; motif?: RefusPresence }>;
+  /**
+   * On ne retire que les siens. L'autre n'est pas prévenu : retirer un signal
+   * n'en est pas un.
+   */
+  retirerStatut(
+    coupleId: string,
+    moiId: PartenaireId,
+  ): Promise<{ ok: boolean; motif?: RefusPresence }>;
+  retirerHumeur(
+    coupleId: string,
+    moiId: PartenaireId,
+  ): Promise<{ ok: boolean; motif?: RefusPresence }>;
+  supprimerCheckIn(
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
   ): Promise<{ ok: boolean; motif?: RefusPresence }>;
   declencherSos(
     coupleId: string,
@@ -166,11 +197,11 @@ export function creerServicePresence(
       return {
         ok: true,
         vue: {
-          mien,
+          mien: rendre(mien),
           // Le filtrage a lieu ici, avant sérialisation : sans réciprocité, le
           // statut de l'autre ne franchit pas la frontière du serveur.
           autre: actif
-            ? statuts.find((s) => s.partenaireId !== lecteurId)
+            ? rendre(statuts.find((s) => s.partenaireId !== lecteurId))
             : undefined,
           partageActif: actif,
           // Ma propre position m'est toujours rendue : savoir ce que l'autre
@@ -292,6 +323,35 @@ export function creerServicePresence(
       if (partage && estPartageActif(partage)) {
         await prevenirLAutre(expediteur, acces.couple, moiId, 'presence');
       }
+      return { ok: true };
+    },
+
+    async retirerStatut(coupleId, moiId) {
+      const acces = await autoriser(depot, coupleId, moiId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      await depot.presence.retirerStatut(coupleId, moiId);
+      return { ok: true };
+    },
+
+    async retirerHumeur(coupleId, moiId) {
+      const acces = await autoriser(depot, coupleId, moiId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      await depot.presence.retirerHumeur(coupleId, moiId);
+      return { ok: true };
+    },
+
+    async supprimerCheckIn(coupleId, moiId, id) {
+      const acces = await autoriser(depot, coupleId, moiId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const checkIn = (await depot.presence.checkIns(coupleId)).find(
+        (c) => c.id === id,
+      );
+      if (!checkIn) return { ok: false, motif: 'introuvable' };
+      if (checkIn.partenaireId !== moiId) {
+        return { ok: false, motif: 'pas_lauteur' };
+      }
+      await depot.presence.supprimerCheckIn(coupleId, id);
       return { ok: true };
     },
 

@@ -14,6 +14,7 @@ import * as Crypto from 'expo-crypto';
 import {
   LONGUEUR_NONCE,
   ouvrirMessage,
+  payeurReel,
   scellerMessage,
   type ContenuDepense,
   type ContenuFacture,
@@ -26,20 +27,31 @@ import { stockage } from '@/lib/stockage';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import { cleDeMessages } from '@/features/presence/services/clesMessages';
 import { useChat } from '@/features/presence/stores/chatStore';
+import { COUPLE_PILOTE } from '@/features/reglages/stores/sessionStore';
+import { usePersonnes } from '../hooks/usePersonnes';
 import {
   ajouterDepenseServeur,
   ajouterFactureServeur,
-  arreterFactureServeur,
+  basculerFactureServeur,
   definirBudgetServeur,
   definirReglagesServeur,
   lireFinances,
+  modifierDepenseServeur,
+  modifierFactureServeur,
   supprimerBudgetServeur,
   supprimerDepenseServeur,
+  supprimerFactureServeur,
   type BudgetProjetScelleServeur,
   type DepenseScellee,
   type FactureScelleeServeur,
   type ReglagesFinancesServeur,
 } from '../api/finances.api';
+
+/** Ce que les premières dépenses portent en guise de payeur. */
+const LOCAUX = [
+  COUPLE_PILOTE.partenaires[0].id,
+  COUPLE_PILOTE.partenaires[1].id,
+] as const;
 
 const MESSAGE_SANS_CLE =
   'Ouvrez la conversation une fois sur chacun de vos téléphones : vos clés de chiffrement s’y échangent, et elles protègent aussi vos comptes.';
@@ -63,6 +75,7 @@ interface EtatFinances {
   erreur?: string;
 
   charger: (coupleId: string, moiId: string) => Promise<void>;
+  oublierErreur: () => void;
   basculerModule: (
     coupleId: string,
     moiId: string,
@@ -78,9 +91,22 @@ interface EtatFinances {
     moiId: string,
     regles: ReglesPartage,
   ) => Promise<boolean>;
+  /** Budget mensuel du foyer. `undefined` le retire. */
+  definirBudgetDuMois: (
+    coupleId: string,
+    moiId: string,
+    montant: number | undefined,
+  ) => Promise<boolean>;
   ajouter: (
     coupleId: string,
     moiId: string,
+    jour: string,
+    contenu: ContenuDepense,
+  ) => Promise<boolean>;
+  modifier: (
+    coupleId: string,
+    moiId: string,
+    id: string,
     jour: string,
     contenu: ContenuDepense,
   ) => Promise<boolean>;
@@ -92,7 +118,21 @@ interface EtatFinances {
     periodicite: Periodicite,
     contenu: ContenuFacture,
   ) => Promise<boolean>;
-  arreterFacture: (
+  modifierFacture: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    premiereEcheance: string,
+    periodicite: Periodicite,
+    contenu: ContenuFacture,
+  ) => Promise<boolean>;
+  basculerFacture: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    action: 'arreter' | 'reprendre',
+  ) => Promise<boolean>;
+  supprimerFacture: (
     coupleId: string,
     moiId: string,
     id: string,
@@ -146,6 +186,9 @@ export const useFinances = create<EtatFinances>()(
           await relire(coupleId, moiId);
           return true;
         } catch (erreur) {
+          if (erreur instanceof ErreurApi && erreur.genre === 'introuvable') {
+            await relire(coupleId, moiId).catch(() => undefined);
+          }
           set({
             erreur:
               erreur instanceof ErreurApi && erreur.genre === 'hors_ligne'
@@ -156,6 +199,37 @@ export const useFinances = create<EtatFinances>()(
         }
       };
 
+      /** Déjà supprimé par l'autre : c'est ce qu'on voulait, rien à signaler. */
+      const effacer = (
+        coupleId: string,
+        moiId: string,
+        operation: () => Promise<unknown>,
+      ) =>
+        ecrire(coupleId, moiId, () =>
+          operation().catch((erreur) => {
+            if (erreur instanceof ErreurApi && erreur.genre === 'introuvable')
+              return;
+            throw erreur;
+          }),
+        );
+
+      /** Scelle, puis envoie. Rien ne part tant que la clé du couple manque. */
+      const ecrireScelle = async (
+        coupleId: string,
+        moiId: string,
+        contenu: unknown,
+        envoyer: (scelle: string) => Promise<unknown>,
+      ) => {
+        const cle = await cleDuCouple();
+        if (!cle) {
+          set({ erreur: MESSAGE_SANS_CLE });
+          return false;
+        }
+        const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
+        const scelle = scellerMessage(cle, nonce, JSON.stringify(contenu));
+        return ecrire(coupleId, moiId, () => envoyer(scelle));
+      };
+
       return {
         reglages: REGLAGES_INITIAUX,
         scellees: [],
@@ -164,9 +238,20 @@ export const useFinances = create<EtatFinances>()(
         chargement: false,
         horsLigne: false,
 
+        oublierErreur: () => set({ erreur: undefined }),
+
         async charger(coupleId, moiId) {
           if (get().cachePour && get().cachePour !== moiId) {
-            set({ scellees: [], cachePour: moiId, synchroniseeLe: undefined });
+            // Tout le cache part, pas les seules dépenses : factures et
+            // enveloppes appartiennent au même compte.
+            set({
+              reglages: REGLAGES_INITIAUX,
+              scellees: [],
+              facturesScellees: [],
+              budgetsScelles: [],
+              cachePour: moiId,
+              synchroniseeLe: undefined,
+            });
           }
 
           set({ chargement: true, erreur: undefined });
@@ -177,11 +262,11 @@ export const useFinances = create<EtatFinances>()(
               set({ horsLigne: true });
             } else {
               set({
-              erreur: messageLisible(erreur),
-              scellees: [],
-              facturesScellees: [],
-              budgetsScelles: [],
-            });
+                erreur: messageLisible(erreur),
+                scellees: [],
+                facturesScellees: [],
+                budgetsScelles: [],
+              });
             }
           } finally {
             set({ chargement: false });
@@ -198,79 +283,73 @@ export const useFinances = create<EtatFinances>()(
             definirReglagesServeur(coupleId, { devise }),
           ),
 
-        async definirRegles(coupleId, moiId, regles) {
-          const cle = await cleDuCouple();
-          if (!cle) {
-            set({ erreur: MESSAGE_SANS_CLE });
-            return false;
-          }
-          const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
-          return ecrire(coupleId, moiId, () =>
-            definirReglagesServeur(coupleId, {
-              reglesScellees: scellerMessage(cle, nonce, JSON.stringify(regles)),
-            }),
-          );
-        },
+        definirRegles: (coupleId, moiId, regles) =>
+          ecrireScelle(coupleId, moiId, regles, (reglesScellees) =>
+            definirReglagesServeur(coupleId, { reglesScellees }),
+          ),
 
-        async ajouter(coupleId, moiId, jour, contenu) {
-          const cle = await cleDuCouple();
-          if (!cle) {
-            set({ erreur: MESSAGE_SANS_CLE });
-            return false;
-          }
-          const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
-          return ecrire(coupleId, moiId, () =>
-            ajouterDepenseServeur(
-              coupleId,
-              jour,
-              scellerMessage(cle, nonce, JSON.stringify(contenu)),
-            ),
-          );
-        },
+        definirBudgetDuMois: (coupleId, moiId, montant) =>
+          montant === undefined
+            ? ecrire(coupleId, moiId, () =>
+                definirReglagesServeur(coupleId, { budgetScelle: null }),
+              )
+            : ecrireScelle(coupleId, moiId, { montant }, (budgetScelle) =>
+                definirReglagesServeur(coupleId, { budgetScelle }),
+              ),
+
+        ajouter: (coupleId, moiId, jour, contenu) =>
+          ecrireScelle(coupleId, moiId, contenu, (scelle) =>
+            ajouterDepenseServeur(coupleId, jour, scelle),
+          ),
+
+        modifier: (coupleId, moiId, id, jour, contenu) =>
+          ecrireScelle(coupleId, moiId, contenu, (scelle) =>
+            modifierDepenseServeur(coupleId, id, jour, scelle),
+          ),
 
         supprimer: (coupleId, moiId, id) =>
-          ecrire(coupleId, moiId, () => supprimerDepenseServeur(coupleId, id)),
+          effacer(coupleId, moiId, () => supprimerDepenseServeur(coupleId, id)),
 
-        async ajouterFacture(coupleId, moiId, premiereEcheance, periodicite, contenu) {
-          const cle = await cleDuCouple();
-          if (!cle) {
-            set({ erreur: MESSAGE_SANS_CLE });
-            return false;
-          }
-          const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
-          return ecrire(coupleId, moiId, () =>
-            ajouterFactureServeur(
+        ajouterFacture: (coupleId, moiId, premiereEcheance, periodicite, contenu) =>
+          ecrireScelle(coupleId, moiId, contenu, (scelle) =>
+            ajouterFactureServeur(coupleId, premiereEcheance, periodicite, scelle),
+          ),
+
+        modifierFacture: (
+          coupleId,
+          moiId,
+          id,
+          premiereEcheance,
+          periodicite,
+          contenu,
+        ) =>
+          ecrireScelle(coupleId, moiId, contenu, (scelle) =>
+            modifierFactureServeur(
               coupleId,
+              id,
               premiereEcheance,
               periodicite,
-              scellerMessage(cle, nonce, JSON.stringify(contenu)),
+              scelle,
             ),
-          );
-        },
+          ),
 
-        arreterFacture: (coupleId, moiId, id) =>
-          ecrire(coupleId, moiId, () => arreterFactureServeur(coupleId, id)),
+        basculerFacture: (coupleId, moiId, id, action) =>
+          ecrire(coupleId, moiId, () =>
+            basculerFactureServeur(coupleId, id, action),
+          ),
 
-        async definirBudget(coupleId, moiId, projetId, montant) {
-          const cle = await cleDuCouple();
-          if (!cle) {
-            set({ erreur: MESSAGE_SANS_CLE });
-            return false;
-          }
-          const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
-          return ecrire(coupleId, moiId, () =>
-            definirBudgetServeur(
-              coupleId,
-              projetId,
-              // Un nombre seul se scelle mal à relire : on garde un objet,
-              // comme pour les dépenses, pour pouvoir l'étendre sans migration.
-              scellerMessage(cle, nonce, JSON.stringify({ montant })),
-            ),
-          );
-        },
+        supprimerFacture: (coupleId, moiId, id) =>
+          effacer(coupleId, moiId, () => supprimerFactureServeur(coupleId, id)),
+
+        // Un nombre seul se scelle mal à relire : on garde un objet, comme pour
+        // les dépenses, pour pouvoir l'étendre sans migration.
+        definirBudget: (coupleId, moiId, projetId, montant) =>
+          ecrireScelle(coupleId, moiId, { montant }, (scelle) =>
+            definirBudgetServeur(coupleId, projetId, scelle),
+          ),
 
         supprimerBudget: (coupleId, moiId, projetId) =>
-          ecrire(coupleId, moiId, () =>
+          effacer(coupleId, moiId, () =>
             supprimerBudgetServeur(coupleId, projetId),
           ),
 
@@ -333,22 +412,50 @@ function useCleDuCouple(): Uint8Array | undefined {
 export function useDepensesLisibles(): Depense[] {
   const scellees = useFinances((e) => e.scellees);
   const cle = useCleDuCouple();
+  const { tous } = usePersonnes();
 
   return useMemo(() => {
     if (!cle) return [];
+    const duo = tous.map((p) => p.id);
     return scellees
       .map(({ contenuScelle, ...reste }) => {
         try {
+          const contenu = JSON.parse(
+            ouvrirMessage(cle, contenuScelle),
+          ) as ContenuDepense;
           return {
             ...reste,
-            ...(JSON.parse(ouvrirMessage(cle, contenuScelle)) as ContenuDepense),
+            ...contenu,
+            payePar: payeurReel(
+              { payePar: contenu.payePar, creePar: reste.creePar },
+              duo,
+              LOCAUX,
+            ),
           };
         } catch {
           return undefined;
         }
       })
       .filter((d): d is Depense => !!d);
-  }, [scellees, cle]);
+  }, [scellees, cle, tous]);
+}
+
+/** Budget mensuel du foyer, ou rien s'il n'est pas fixé ou illisible. */
+export function useBudgetDuMois(): number | undefined {
+  const scelle = useFinances((e) => e.reglages.budgetScelle);
+  const cle = useCleDuCouple();
+
+  return useMemo(() => {
+    if (!cle || !scelle) return undefined;
+    try {
+      const { montant } = JSON.parse(ouvrirMessage(cle, scelle)) as {
+        montant: number;
+      };
+      return Number.isFinite(montant) ? montant : undefined;
+    } catch {
+      return undefined;
+    }
+  }, [scelle, cle]);
 }
 
 /** Règles de partage ouvertes. Le partage égal à défaut. */

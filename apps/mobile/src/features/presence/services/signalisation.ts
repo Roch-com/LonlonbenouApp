@@ -34,6 +34,8 @@ export type MessageRecu =
   | { sorte: 'message'; message: unknown; coupleId: string }
   /** L'épingle de la conversation a bougé. `epingle` est nulle si décrochée. */
   | { sorte: 'epingle'; epingle: unknown; coupleId: string }
+  /** L'autre a changé son profil. À relire : la charge ne porte rien d'autre. */
+  | { sorte: 'profil'; coupleId: string }
   | (SignalAppel & { de: string });
 
 /**

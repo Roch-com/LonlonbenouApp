@@ -71,8 +71,7 @@ export function DefinitionPin({ onValide, onAnnuler, titre }: Props) {
       />
 
       <Texte variante="petit" style={styles.message}>
-        {message ??
-          `Entre ${LONGUEUR_PIN_MIN} et 6 chiffres. Il vous servira si la biométrie n’est pas disponible.`}
+        {message ?? `Entre ${LONGUEUR_PIN_MIN} et 6 chiffres.`}
       </Texte>
 
       <Bouton

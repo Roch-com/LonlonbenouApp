@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import {
@@ -21,19 +22,30 @@ import { usePresenceLisible } from '../hooks/useLecturesDechiffrees';
  * donc pas le révéler par erreur d'affichage.
  */
 export function CarteDuPartenaire() {
+  const router = useRouter();
   const autre = useAutre();
   const { autre: statut, humeurDeLautre, partageActif } = usePresenceLisible();
+
+  const portrait = (
+    <Pressable
+      onPress={() => router.push('/profil?de=autre')}
+      accessibilityRole="button"
+      accessibilityLabel={`Profil de ${autre.prenom}`}
+    >
+      <Avatar partenaire={autre} taille={52} />
+    </Pressable>
+  );
 
   if (!partageActif) {
     return (
       <Carte discrete>
         <View style={styles.entete}>
-          <Avatar partenaire={autre} taille={52} />
+          {portrait}
           <View style={styles.identite}>
             <Texte variante="titre">{autre.prenom}</Texte>
             <Texte variante="petit">
-              Le partage de présence n’est pas actif des deux côtés. Rien n’est
-              visible — ni pour vous, ni pour {autre.prenom}.
+              Présence non partagée. Rien n’est visible, pour l’un comme pour
+              l’autre.
             </Texte>
           </View>
         </View>
@@ -44,7 +56,7 @@ export function CarteDuPartenaire() {
   return (
     <Carte>
       <View style={styles.entete}>
-        <Avatar partenaire={autre} taille={52} />
+        {portrait}
         <View style={styles.identite}>
           <Texte variante="titre">{autre.prenom}</Texte>
           {statut ? (

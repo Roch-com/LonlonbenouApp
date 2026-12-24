@@ -12,6 +12,7 @@
 
 import {
   estScelleMessage,
+  peutRetirerSaReponse,
   vueEchange,
   type PartenaireId,
   type VueEchange,
@@ -23,7 +24,9 @@ export type RefusComplicite =
   | 'non_membre'
   | 'couple_dissocie'
   | 'donnees_invalides'
-  | 'texte_non_scelle';
+  | 'texte_non_scelle'
+  /** Les deux réponses sont lues : on corrige la sienne, on ne la retire plus. */
+  | 'miroir_ouvert';
 
 export interface ServiceComplicite {
   lire(
@@ -36,6 +39,12 @@ export interface ServiceComplicite {
     auteurId: PartenaireId,
     jour: string,
     texteScelle: string,
+  ): Promise<{ ok: boolean; motif?: RefusComplicite; vue?: VueEchange }>;
+  /** Retire sa réponse, tant que personne ne l'a lue. */
+  retirer(
+    coupleId: string,
+    auteurId: PartenaireId,
+    jour: string,
   ): Promise<{ ok: boolean; motif?: RefusComplicite; vue?: VueEchange }>;
 }
 
@@ -111,6 +120,24 @@ export function creerServiceComplicite(depot: Depot): ServiceComplicite {
 
       // On rend la vue à jour : répondre peut ouvrir celle de l'autre, et
       // l'écran doit pouvoir l'afficher sans second aller-retour.
+      return { ok: true, vue: await vuePour(coupleId, auteurId, jour) };
+    },
+
+    async retirer(coupleId, auteurId, jour) {
+      const acces = await autoriser(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      if (!FORMAT_JOUR.test(jour)) {
+        return { ok: false, motif: 'donnees_invalides' };
+      }
+
+      const reponses = await depot.complicite.reponses(coupleId, jour);
+      if (reponses.some((r) => r.partenaireId === auteurId)) {
+        // Vérifié une seconde fois par le dépôt, au moment d'effacer.
+        const retiree =
+          peutRetirerSaReponse(reponses, auteurId) &&
+          (await depot.complicite.retirer(coupleId, jour, auteurId));
+        if (!retiree) return { ok: false, motif: 'miroir_ouvert' };
+      }
       return { ok: true, vue: await vuePour(coupleId, auteurId, jour) };
     },
   };

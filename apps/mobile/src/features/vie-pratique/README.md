@@ -1,17 +1,17 @@
 # Pôle ③ — Vie pratique partagée
 
-Périmètre **implémenté (P0)** :
+Agenda, projets, sorties et comptes. Chaque élément se touche pour ouvrir sa
+fiche (`Fiche*.tsx`, sur `FeuilleActions`), et le même formulaire
+(`Formulaire*.tsx`) sert à le créer et à le corriger.
 
-| Module                                           | État  | Où                                                               |
-| ------------------------------------------------ | ----- | ---------------------------------------------------------------- |
-| Calendrier partagé                               | ✅ P0 | `components/SectionAgenda.tsx`, `shared/calendrier/agenda.ts`    |
-| Projets de couple — création, jalons, avancement | ✅ P0 | `components/SectionProjets.tsx`, `shared/projets/avancement.ts`  |
-| Initiatives & sorties — création + journal       | ✅ P0 | `components/SectionSorties.tsx`, `shared/initiatives/journal.ts` |
-
-**Hors périmètre**, et volontairement absents du modèle de données : projet
-surprise (P1), finances partagées (P1 manuel / P2 agrégation), catalogue
-algorithmique de sorties (P1). Les ajouter plus tard n'exigera pas de défaire ce
-qui est là — voir la note sur `visibilite` ci-dessous.
+- **Supprimer ne ressuscite pas.** Le serveur relit la ligne dans la transaction
+  qui la modifie : un élément supprimé entre-temps répond « introuvable ».
+- **Une surprise ne se devine pas.** Pour l'autre, toute route répond comme si le
+  projet n'existait pas, et aucun signal temps réel ne part.
+- **Un événement qui revient est une seule ligne.** Ses dates se calculent
+  (`shared/calendrier/recurrence.ts`) ; modifier ou supprimer vaut pour toutes.
+- **Les personnes viennent de `usePersonnes`**, jamais de `useMoi()` : l'identité
+  locale est la même sur les deux téléphones.
 
 ## Le pôle est passé au serveur
 
@@ -64,9 +64,8 @@ mais rien ne les compte.
 Il vaut **toujours `couple` en P0**. Un calendrier partagé avec des trous n'en
 est plus un, et inventer un mécanisme de masquage que personne n'a demandé
 aurait ouvert une porte difficile à refermer. Le champ existe parce que la
-convention l'exige sur toute entité sensible, et parce que le **projet surprise
-(P1)** en aura besoin : lui seul justifiera une autre valeur, bornée dans le
-temps et consentie à la création.
+convention l'exige sur toute entité sensible. Le projet surprise, lui, tient à sa
+date de révélation (`encoreSecret`), bornée dans le temps.
 
 ## Rappels
 
@@ -94,10 +93,3 @@ Au-delà, on n'insiste pas.
 courant, ce qui le faisait basculer dans le passé dès minuit une. Une journée
 entière court jusqu'au bout du jour civil — le test `agenda.test.ts` couvre le
 cas.
-
-## Ce que le backend devra reprendre
-
-Les rappels sont calculés côté client tant que l'app est ouverte. En production,
-ils devront être planifiés côté serveur (ou via des notifications locales
-programmées), sans quoi un rappel du matin n'arrivera que si quelqu'un ouvre
-l'app. La fonction `rappelsDus` est pure, elle se rejoue telle quelle.

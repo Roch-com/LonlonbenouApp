@@ -3,6 +3,7 @@ import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
 import {
+  FENETRE_JOURS,
   monElan,
   scoreDuCouple,
   suggestionsPrivees,
@@ -21,6 +22,8 @@ import {
   usePartageActif,
   useSession,
 } from '@/features/reglages/stores/sessionStore';
+import { useHistoriqueCouvert } from '@/features/presence/hooks/useHistorique';
+import { useChat } from '@/features/presence/stores/chatStore';
 import { useGestes } from '../hooks/useGestes';
 import { BoutonTransparence, RESUME_TRANSPARENCE } from './TransparenceScore';
 
@@ -44,6 +47,9 @@ export function SectionScore() {
   const actifLocal = usePartageActif('score');
   const actif = coupleId ? actifServeur : actifLocal;
   const gestes = useGestes();
+  // Deux fenêtres : l'élan se compare à la précédente.
+  const couvert = useHistoriqueCouvert(2 * FENETRE_JOURS + 1, actif);
+  const horsLigne = useChat((e) => e.horsLigne);
 
   if (!actif) {
     return (
@@ -55,13 +61,8 @@ export function SectionScore() {
           <BoutonTransparence />
         </View>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Le score ne s’allume qu’à deux, et il ne note personne : il regarde vos
-          gestes des deux dernières semaines, pas vos qualités. Tant que l’un des
-          deux ne l’a pas activé, il n’existe ni pour vous ni pour {autre.prenom}.
-        </Texte>
-        <Texte variante="meta" style={styles.intro}>
-          Vous pouvez lire le détail complet du calcul avant de décider : touchez
-          l’icône d’information ci-dessus.
+          Un score commun sur vos gestes des deux dernières semaines. Il ne note
+          personne, et n’existe que si {autre.prenom} et vous l’activez.
         </Texte>
         <View style={styles.reglage}>
           {coupleId ? (
@@ -74,6 +75,16 @@ export function SectionScore() {
             <ReglagePartage module="score" sansTitre />
           )}
         </View>
+      </Carte>
+    );
+  }
+
+  if (!couvert) {
+    return (
+      <Carte>
+        <Texte variante="corpsDoux" accessibilityLiveRegion="polite">
+          {horsLigne ? 'Votre élan reviendra avec la connexion.' : 'Un instant…'}
+        </Texte>
       </Carte>
     );
   }
@@ -105,8 +116,8 @@ export function SectionScore() {
         </View>
 
         <Texte variante="petit">
-          {score.joursVivants} jour{score.joursVivants > 1 ? 's' : ''} où quelque
-          chose est passé entre vous.
+          {score.joursVivants} jour{score.joursVivants > 1 ? 's' : ''} avec un geste
+          entre vous.
         </Texte>
 
         <View style={styles.composantes}>
@@ -128,8 +139,7 @@ export function SectionScore() {
         <Carte>
           <Texte variante="surtitre">Pour vous seul·e</Texte>
           <Texte variante="corpsDoux" style={styles.intro}>
-            {autre.prenom} ne voit pas ces suggestions et n’est pas prévenu·e
-            qu’elles vous sont proposées. Rien ne vous oblige à les suivre.
+            {autre.prenom} ne voit pas ces suggestions.
           </Texte>
           <View style={styles.suggestions}>
             {suggestions.map((s) => (
@@ -163,8 +173,7 @@ function MonRythme({
       </Texte>
       <Texte variante="meta">
         {joursActifs} jour{joursActifs > 1 ? 's' : ''} avec un geste de votre part.
-        Cette ligne ne s’affiche que pour vous — elle vous situe par rapport à
-        vous-même, jamais par rapport à l’autre.
+        Visible de vous seul·e.
       </Texte>
     </Carte>
   );
@@ -178,11 +187,11 @@ const DESTINATIONS: Partial<Record<TypeGeste, { route: string; libelle: string }
     statut: { route: '/presence', libelle: 'Mettre à jour mon statut' },
     check_in: { route: '/presence', libelle: 'Faire un check-in' },
     gratitude: {
-      route: '/croissance?section=confidences',
+      route: '/confidences',
       libelle: 'Écrire un merci',
     },
     lettre: {
-      route: '/croissance?section=confidences',
+      route: '/confidences',
       libelle: 'Commencer une lettre',
     },
   };

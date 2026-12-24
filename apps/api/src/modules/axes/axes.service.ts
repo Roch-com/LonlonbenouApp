@@ -17,7 +17,11 @@ import {
   axeVisiblePar,
   deposerContribution,
   estPartageActif,
+  IMPORTANCES,
   peutOuvrirUnAxe,
+  peutRetirerSaPart,
+  peutSupprimerSeul,
+  THEMES_AXE,
   type AxeCroissance,
   type AxeVisible,
   type NiveauImportance,
@@ -36,7 +40,20 @@ export type RefusAcces =
   /** La limite d'axes ouverts simultanément est atteinte (§8.5). */
   | 'trop_daxes_ouverts'
   /** On ne reconnaît pas son propre progrès. */
-  | 'progres_a_soi_meme';
+  | 'progres_a_soi_meme'
+  | 'donnees_invalides'
+  /** Une part vide ouvrirait celle de l'autre sans rien livrer de soi. */
+  | 'part_vide'
+  /** L'importance dit ce que le sujet pèse pour qui l'a ouvert. */
+  | 'pas_lauteur'
+  /** Les deux parts sont lues : on corrige la sienne, on ne la retire plus. */
+  | 'miroir_ouvert';
+
+export interface CorrectionAxe {
+  theme?: ThemeAxe;
+  titre?: string;
+  importance?: NiveauImportance;
+}
 
 export interface ResultatLecture {
   ok: boolean;
@@ -70,6 +87,34 @@ export interface ServiceAxes {
     auteurId: PartenaireId,
     axeId: string,
     cloture: boolean,
+  ): Promise<{ ok: boolean; motif?: RefusAcces; axe?: AxeVisible }>;
+  /** Titre et thème par les deux ; l'importance par qui a ouvert l'axe. */
+  modifier(
+    coupleId: string,
+    auteurId: PartenaireId,
+    axeId: string,
+    correction: CorrectionAxe,
+  ): Promise<{ ok: boolean; motif?: RefusAcces; axe?: AxeVisible }>;
+  /** Sa propre part, tant que personne ne l'a lue. */
+  retirerSaPart(
+    coupleId: string,
+    auteurId: PartenaireId,
+    axeId: string,
+  ): Promise<{ ok: boolean; motif?: RefusAcces; axe?: AxeVisible }>;
+  /**
+   * Supprime, ou propose de supprimer. Un `axe` dans la réponse signifie qu'il
+   * est toujours là et attend l'accord de l'autre.
+   */
+  supprimer(
+    coupleId: string,
+    auteurId: PartenaireId,
+    axeId: string,
+  ): Promise<{ ok: boolean; motif?: RefusAcces; axe?: AxeVisible }>;
+  /** Renonce à la proposition, ou la décline. Le même geste pour les deux. */
+  garder(
+    coupleId: string,
+    auteurId: PartenaireId,
+    axeId: string,
   ): Promise<{ ok: boolean; motif?: RefusAcces; axe?: AxeVisible }>;
 }
 
@@ -142,6 +187,9 @@ export function creerServiceAxes(
 
       const axe = await depot.axes.parId(coupleId, axeId);
       if (!axe) return { ok: false, motif: 'axe_introuvable' };
+      if (!ressenti.trim() && !besoin.trim()) {
+        return { ok: false, motif: 'part_vide' };
+      }
 
       // `deposerContribution` refuse un troisième contributeur et remplace la
       // contribution existante au lieu de l'empiler.
@@ -210,6 +258,105 @@ export function creerServiceAxes(
 
       await depot.axes.enregistrer(coupleId, misAJour);
       return { ok: true, axe: axeVisiblePar(misAJour, auteurId) };
+    },
+
+    async modifier(coupleId, auteurId, axeId, { theme, titre, importance }) {
+      const acces = await autoriser(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const axe = await depot.axes.parId(coupleId, axeId);
+      if (!axe) return { ok: false, motif: 'axe_introuvable' };
+
+      const propre = titre?.trim();
+      if (
+        propre === '' ||
+        (theme && !THEMES_AXE.some((t) => t.code === theme)) ||
+        (importance && !IMPORTANCES.some((i) => i.code === importance))
+      ) {
+        return { ok: false, motif: 'donnees_invalides' };
+      }
+      if (
+        importance &&
+        importance !== axe.importance &&
+        axe.ouvertPar !== auteurId
+      ) {
+        return { ok: false, motif: 'pas_lauteur' };
+      }
+
+      const misAJour: AxeCroissance = {
+        ...axe,
+        ...(propre ? { titre: propre } : {}),
+        ...(theme ? { theme } : {}),
+        ...(importance ? { importance } : {}),
+      };
+      await depot.axes.enregistrer(coupleId, misAJour);
+      return { ok: true, axe: axeVisiblePar(misAJour, auteurId) };
+    },
+
+    async retirerSaPart(coupleId, auteurId, axeId) {
+      const acces = await autoriser(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const axe = await depot.axes.parId(coupleId, axeId);
+      if (!axe) return { ok: false, motif: 'axe_introuvable' };
+
+      if (axe.contributions.some((c) => c.partenaireId === auteurId)) {
+        // Le dépôt vérifie une seconde fois, au moment d'effacer : l'autre a pu
+        // écrire entre les deux.
+        const retiree =
+          peutRetirerSaPart(axe, auteurId) &&
+          (await depot.axes.retirerContribution(coupleId, axeId, auteurId));
+        if (!retiree) return { ok: false, motif: 'miroir_ouvert' };
+      }
+
+      const reste = await depot.axes.parId(coupleId, axeId);
+      if (!reste) return { ok: false, motif: 'axe_introuvable' };
+      return { ok: true, axe: axeVisiblePar(reste, auteurId) };
+    },
+
+    /**
+     * Seul tant que l'autre n'y a rien laissé, à deux ensuite.
+     *
+     * Aucune notification : la proposition attend dans l'axe. Pousser « on veut
+     * effacer ce que vous avez écrit » sur un écran verrouillé serait brutal.
+     */
+    async supprimer(coupleId, auteurId, axeId) {
+      const acces = await autoriser(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const axe = await depot.axes.parId(coupleId, axeId);
+      if (!axe) return { ok: false, motif: 'axe_introuvable' };
+
+      const lautreAContribue = axe.contributions.some(
+        (c) => c.partenaireId !== auteurId,
+      );
+      const accorde = !!axe.suppression && axe.suppression.par !== auteurId;
+      if (accorde || peutSupprimerSeul(axe, lautreAContribue, auteurId)) {
+        await depot.axes.supprimer(coupleId, axeId);
+        return { ok: true };
+      }
+
+      const propose: AxeCroissance = {
+        ...axe,
+        suppression: axe.suppression ?? {
+          par: auteurId,
+          le: new Date().toISOString(),
+        },
+      };
+      await depot.axes.enregistrer(coupleId, propose);
+      return { ok: true, axe: axeVisiblePar(propose, auteurId) };
+    },
+
+    async garder(coupleId, auteurId, axeId) {
+      const acces = await autoriser(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const axe = await depot.axes.parId(coupleId, axeId);
+      if (!axe) return { ok: false, motif: 'axe_introuvable' };
+
+      const { suppression: _, ...garde } = axe;
+      await depot.axes.enregistrer(coupleId, garde);
+      return { ok: true, axe: axeVisiblePar(garde, auteurId) };
     },
   };
 }

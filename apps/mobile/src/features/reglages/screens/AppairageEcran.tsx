@@ -62,16 +62,11 @@ export function AppairageEcran() {
 
   return (
     <EcranModale section="Appairage">
-      <EnTete
-        titre="Relier vos deux comptes"
-        sousTitre="Une seule fois, avec un code que l’un transmet à l’autre."
-      />
+      <EnTete titre="Relier vos deux comptes" />
 
       {role === 'choix' ? (
         <Carte>
-          <Texte variante="corps">
-            L’un de vous crée le code, l’autre le saisit. Peu importe lequel.
-          </Texte>
+          <Texte variante="corps">L’un crée le code, l’autre le saisit.</Texte>
           <View style={styles.actions}>
             <Bouton libelle="Je crée le code" onPress={() => setRole('emetteur')} />
             <Bouton
@@ -93,8 +88,8 @@ export function AppairageEcran() {
               </Texte>
               <Texte variante="corpsDoux">
                 Transmettez-le de vive voix. Il vaut{' '}
-                {Math.round(emise.expireDansSecondes / 60)} minutes, ne sert qu’une
-                fois, et se bloque après cinq erreurs.
+                {Math.round(emise.expireDansSecondes / 60)} minutes et ne sert
+                qu’une fois.
               </Texte>
               <Texte variante="meta" style={styles.identifiant}>
                 Identifiant à saisir avec le code : {emise.invitationId}

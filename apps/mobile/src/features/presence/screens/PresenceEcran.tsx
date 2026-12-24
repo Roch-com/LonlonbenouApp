@@ -1,20 +1,16 @@
-import { StyleSheet, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
-import { Bouton, Carte, EnTete, Texte } from '@/components/ui';
+import { Bouton, EnTete, Texte } from '@/components/ui';
 import { EcranOnglet } from '@/components/chrome/EcranOnglet';
-import { espacements } from '@/design/theme';
-import { ilYA } from '@/lib/temps';
-import { useAutre, useSession } from '@/features/reglages/stores/sessionStore';
+import { useAutre } from '@/features/reglages/stores/sessionStore';
 import { GardeModuleSensible } from '@/features/reglages/components/GardeModuleSensible';
 import { CarteProximite } from '../components/CarteProximite';
-import { LieuxFavoris } from '../components/LieuxFavoris';
-import { SuiviContinu } from '../components/SuiviContinu';
+import { LigneLieuxEtSuivi } from '../components/LigneLieuxEtSuivi';
 import { BandeauSos } from '../components/BandeauSos';
 import { CarteDuPartenaire } from '../components/CarteDuPartenaire';
 import { CheckIn } from '../components/CheckIn';
-import { usePresenceLisible } from '../hooks/useLecturesDechiffrees';
+import { JournalPresences } from '../components/JournalPresences';
 
 /**
  * Pôle ① — Carte & Présence, périmètre P0.
@@ -24,16 +20,11 @@ import { usePresenceLisible } from '../hooks/useLecturesDechiffrees';
  */
 export function PresenceEcran() {
   const router = useRouter();
-  const couple = useSession((e) => e.couple);
   const autre = useAutre();
-  const { checkIns } = usePresenceLisible();
 
   return (
     <EcranOnglet section="Présence">
-      <EnTete
-        titre="Où en êtes-vous"
-        sousTitre="Chacun partage ce qu’il souhaite, quand il le souhaite."
-      />
+      <EnTete titre="Où en êtes-vous" />
 
       {/* Le SOS reste hors du verrou : une urgence ne doit pas attendre la
           saisie d'un code. C'est la même exception que côté serveur, où une
@@ -41,40 +32,15 @@ export function PresenceEcran() {
       <BandeauSos />
 
       <GardeModuleSensible module="presence">
-        <CarteDuPartenaire />
         <CarteProximite />
+        <CarteDuPartenaire />
         <CheckIn />
-        <LieuxFavoris />
-        <SuiviContinu />
       </GardeModuleSensible>
 
-      <Carte>
-        <Texte variante="surtitre">Journal des présences</Texte>
-        {checkIns.length === 0 ? (
-          <Texte variante="corpsDoux" style={styles.vide}>
-            Aucun check-in pour l’instant.
-          </Texte>
-        ) : (
-          <View style={styles.journal}>
-            {checkIns.slice(0, 8).map((c) => {
-              const auteur = couple.partenaires.find(
-                (p) => p.id === c.partenaireId,
-              );
-              return (
-                <View key={c.id} style={styles.entree}>
-                  <Texte variante="corps">
-                    {auteur?.prenom ?? '—'} · {c.lieu}
-                  </Texte>
-                  <Texte variante="petit">
-                    {ilYA(c.faitLe)}
-                    {c.mot ? ` — « ${c.mot} »` : ''}
-                  </Texte>
-                </View>
-              );
-            })}
-          </View>
-        )}
-      </Carte>
+      {/* Hors du verrou : un suivi en cours se voit toujours. */}
+      <LigneLieuxEtSuivi />
+
+      <JournalPresences />
 
       <Bouton
         libelle="Déclencher un SOS"
@@ -82,20 +48,12 @@ export function PresenceEcran() {
         onPress={() => router.push('/sos')}
       />
       <Texte variante="petit" style={styles.mentionSos}>
-        Le SOS prévient {autre.prenom} immédiatement. Personne d’autre n’est alerté.
+        Prévient {autre.prenom} immédiatement, et personne d’autre.
       </Texte>
     </EcranOnglet>
   );
 }
 
-const styles = stylesDynamiques(({ colors }: Theme) => ({
-  vide: { marginTop: espacements.sm },
-  journal: { marginTop: espacements.md, gap: espacements.md },
-  entree: {
-    gap: espacements.xxs,
-    paddingBottom: espacements.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.bordure,
-  },
+const styles = stylesDynamiques((_theme: Theme) => ({
   mentionSos: { textAlign: 'center' },
 }));

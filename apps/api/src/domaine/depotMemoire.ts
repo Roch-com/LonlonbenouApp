@@ -9,6 +9,8 @@
 
 import {
   ENVELOPPE_RETIREE,
+  peutRetirerSaPart,
+  peutRetirerSaReponse,
   PREFERENCES_PAR_DEFAUT,
   type ActiviteBrute,
   type AxeCroissance,
@@ -35,6 +37,7 @@ import type {
   Depot,
   InvitationServeur,
   BudgetProjetScelle,
+  Changer,
   DepenseScellee,
   EpingleServeur,
   MessageScelle,
@@ -42,8 +45,13 @@ import type {
   NotificationServeur,
   ReglagesFinancesServeur,
   PhotoServeur,
+  CouvertureScellee,
+  PortraitScelle,
   PositionServeur,
+  ProfilServeur,
   StatutServeur,
+  MessageAllege,
+  PositionMessage,
 } from './depot.ts';
 
 export function creerDepotMemoire(): Depot {
@@ -58,6 +66,8 @@ export function creerDepotMemoire(): Depot {
   const symptomes = new Map<string, Symptome[]>();
   const journeesCycle = new Map<string, JourneeCycle[]>();
   const confidences = new Map<string, Confidence[]>();
+  /** `confidence|personne`. */
+  const masquees = new Set<string>();
   const evenements = new Map<string, Evenement[]>();
   const projets = new Map<string, Projet[]>();
   const initiatives = new Map<string, Initiative[]>();
@@ -66,9 +76,26 @@ export function creerDepotMemoire(): Depot {
   const messages = new Map<string, MessageScelle[]>();
   const activite = new Map<string, ActiviteBrute[]>();
   const souvenirs = new Map<string, SouvenirScelle[]>();
+  /** Par couple, puis par personne. */
+  const couvertures = new Map<string, CouvertureScellee>();
+  const profils = new Map<
+    string,
+    Map<PartenaireId, ProfilServeur & { portrait?: PortraitScelle }>
+  >();
+  const profilDe = (coupleId: string, partenaireId: PartenaireId) => {
+    const duCouple = profils.get(coupleId) ?? new Map();
+    profils.set(coupleId, duCouple);
+    const profil = duCouple.get(partenaireId) ?? { partenaireId };
+    duCouple.set(partenaireId, profil);
+    return profil as ProfilServeur & { portrait?: PortraitScelle };
+  };
   const photos = new Map<string, PhotoServeur & { effaceLe?: string }>();
   /** Messages programmés déjà annoncés. */
   const annonces = new Set<string>();
+  /** Dernier changement d'un message, à la place de `modifie_le`. */
+  const modifications = new Map<string, string>();
+  /** `couple/auteur/idClient` → message, à la place de l'index unique. */
+  const idsClients = new Map<string, string>();
 
   /** Les photos vivent à part, comme en base : le souvenir ne fait que les citer. */
   const avecPhotos = (souvenir: SouvenirScelle): SouvenirScelle => {
@@ -91,6 +118,39 @@ export function creerDepotMemoire(): Depot {
   const alertes = new Map<string, AlerteServeur[]>();
 
   const copie = <T>(valeur: T): T => structuredClone(valeur);
+
+  /** Sans ceux dont l'heure de remise n'est pas venue. */
+  const messagesRemis = (coupleId: string, maintenant: string) =>
+    (messages.get(coupleId) ?? []).filter(
+      (m) => !m.remettreLe || Date.parse(m.remettreLe) <= Date.parse(maintenant),
+    );
+
+  const sansAudio = ({ vocal, ...message }: MessageScelle): MessageAllege =>
+    copie({ ...message, ...(vocal ? { vocal: { dureeS: vocal.dureeS } } : {}) });
+
+  /** Remplace en place, sans jamais recréer ce qui a été supprimé. */
+  const changerDans =
+    <T extends { id: string }>(rangement: Map<string, T[]>): Changer<T> =>
+    async (coupleId, id, changement) => {
+      const liste = rangement.get(coupleId) ?? [];
+      const rang = liste.findIndex((element) => element.id === id);
+      if (rang < 0) return undefined;
+      const change = changement(copie(liste[rang]!));
+      if (!change) return undefined;
+      liste[rang] = copie(change);
+      return change;
+    };
+
+  const retirerDe = <T extends { id: string }>(
+    rangement: Map<string, T[]>,
+    coupleId: string,
+    id: string,
+  ): boolean => {
+    const avant = rangement.get(coupleId) ?? [];
+    const apres = avant.filter((element) => element.id !== id);
+    rangement.set(coupleId, apres);
+    return apres.length < avant.length;
+  };
 
   return {
     couples: {
@@ -128,6 +188,20 @@ export function creerDepotMemoire(): Depot {
         if (index >= 0) liste[index] = copie(axe);
         else liste.push(copie(axe));
         axes.set(coupleId, liste);
+      },
+      async retirerContribution(coupleId, axeId, partenaireId) {
+        const axe = (axes.get(coupleId) ?? []).find((a) => a.id === axeId);
+        if (!axe || !peutRetirerSaPart(axe, partenaireId)) {
+          return false;
+        }
+        axe.contributions = [];
+        return true;
+      },
+      async supprimer(coupleId, axeId) {
+        axes.set(
+          coupleId,
+          (axes.get(coupleId) ?? []).filter((a) => a.id !== axeId),
+        );
       },
       async effacerPourCouple(coupleId) {
         axes.delete(coupleId);
@@ -201,11 +275,9 @@ export function creerDepotMemoire(): Depot {
         liste.push(copie(evenement));
         evenements.set(coupleId, liste);
       },
+      changerEvenement: changerDans(evenements),
       async supprimerEvenement(coupleId, id) {
-        evenements.set(
-          coupleId,
-          (evenements.get(coupleId) ?? []).filter((e) => e.id !== id),
-        );
+        return retirerDe(evenements, coupleId, id);
       },
       async projets(coupleId) {
         return copie(projets.get(coupleId) ?? []);
@@ -221,6 +293,15 @@ export function creerDepotMemoire(): Depot {
         liste.push(copie(projet));
         projets.set(coupleId, liste);
       },
+      changerProjet: changerDans(projets),
+      async supprimerProjet(coupleId, id) {
+        if (!retirerDe(projets, coupleId, id)) return false;
+        budgets.set(
+          coupleId,
+          (budgets.get(coupleId) ?? []).filter((b) => b.projetId !== id),
+        );
+        return true;
+      },
       async initiatives(coupleId) {
         return copie(initiatives.get(coupleId) ?? []);
       },
@@ -235,11 +316,9 @@ export function creerDepotMemoire(): Depot {
         liste.push(copie(initiative));
         initiatives.set(coupleId, liste);
       },
+      changerInitiative: changerDans(initiatives),
       async supprimerInitiative(coupleId, id) {
-        initiatives.set(
-          coupleId,
-          (initiatives.get(coupleId) ?? []).filter((i) => i.id !== id),
-        );
+        return retirerDe(initiatives, coupleId, id);
       },
       async rappelsEmis(coupleId) {
         return copie(rappelsEmis.get(coupleId) ?? []);
@@ -269,10 +348,58 @@ export function creerDepotMemoire(): Depot {
           ),
         );
       },
-      async ajouter(coupleId, message) {
+      async ajouter(coupleId, message, idClient) {
         const liste = messages.get(coupleId) ?? [];
+        if (idClient !== undefined) {
+          const cle = `${coupleId}/${message.auteurId}/${idClient}`;
+          if (idsClients.has(cle)) return false;
+          idsClients.set(cle, message.id);
+        }
         liste.push(copie(message));
         messages.set(coupleId, liste);
+        return true;
+      },
+      async parIdClient(coupleId, auteurId, idClient) {
+        const id = idsClients.get(`${coupleId}/${auteurId}/${idClient}`);
+        const trouve = (messages.get(coupleId) ?? []).find((m) => m.id === id);
+        return trouve ? copie(trouve) : undefined;
+      },
+      async page(coupleId, { limite, avant, maintenant }) {
+        const place = (m: MessageScelle): PositionMessage => ({
+          date: m.remettreLe ?? m.envoyeLe,
+          id: m.id,
+        });
+        const comparer = (a: PositionMessage, b: PositionMessage) =>
+          Date.parse(a.date) - Date.parse(b.date) ||
+          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+        return messagesRemis(coupleId, maintenant)
+          .filter((m) => !avant || comparer(place(m), avant) < 0)
+          .sort((a, b) => comparer(place(a), place(b)))
+          .slice(-limite)
+          .map(sansAudio);
+      },
+      async parIds(coupleId, ids, maintenant) {
+        return messagesRemis(coupleId, maintenant)
+          .filter((m) => ids.includes(m.id))
+          .map(sansAudio);
+      },
+      async modifiesDepuis(coupleId, depuis, limite, maintenant) {
+        return messagesRemis(coupleId, maintenant)
+          .filter((m) => {
+            const quand = modifications.get(m.id);
+            return !!quand && Date.parse(quand) >= Date.parse(depuis);
+          })
+          .slice(0, limite)
+          .map(sansAudio);
+      },
+      async nombreNonLus(coupleId, lecteurId, maintenant) {
+        return messagesRemis(coupleId, maintenant).filter(
+          (m) => m.auteurId !== lecteurId && !m.luLe && !m.retireLe,
+        ).length;
+      },
+      async audio(coupleId, messageId, maintenant) {
+        return messagesRemis(coupleId, maintenant).find((m) => m.id === messageId)
+          ?.vocal?.audioScelle;
       },
       async programmesAAnnoncer(maintenant) {
         return [...messages].flatMap(([coupleId, liste]) =>
@@ -310,7 +437,9 @@ export function creerDepotMemoire(): Depot {
       },
       async marquerLus(coupleId, lecteurId, quand) {
         for (const m of messages.get(coupleId) ?? []) {
-          if (m.auteurId !== lecteurId && !m.luLe) m.luLe = quand;
+          if (m.auteurId === lecteurId || m.luLe) continue;
+          m.luLe = quand;
+          modifications.set(m.id, quand);
         }
       },
       async messageParId(coupleId, id) {
@@ -324,6 +453,7 @@ export function creerDepotMemoire(): Depot {
           // message retiré d'un message qui n'a jamais existé.
           m.enveloppe = ENVELOPPE_RETIREE;
           m.retireLe = quand;
+          modifications.set(id, quand);
           m.reactions = [];
           // Une note vocale retirée doit l'être vraiment : garder l'audio
           // ferait mentir « ce message a été retiré ».
@@ -339,14 +469,16 @@ export function creerDepotMemoire(): Depot {
             ),
             copie(reaction),
           ];
+          modifications.set(messageId, reaction.majLe);
         }
       },
-      async retirerReaction(coupleId, messageId, partenaireId) {
+      async retirerReaction(coupleId, messageId, partenaireId, quand) {
         for (const m of messages.get(coupleId) ?? []) {
           if (m.id !== messageId) continue;
           m.reactions = (m.reactions ?? []).filter(
             (r) => r.partenaireId !== partenaireId,
           );
+          modifications.set(messageId, quand);
         }
       },
       async epingle(coupleId) {
@@ -387,6 +519,16 @@ export function creerDepotMemoire(): Depot {
         return copie(
           (complicite.get(coupleId) ?? []).filter((r) => r.jour === jour),
         );
+      },
+      async retirer(coupleId, jour, partenaireId) {
+        const toutes = complicite.get(coupleId) ?? [];
+        const duJour = toutes.filter((r) => r.jour === jour);
+        if (!peutRetirerSaReponse(duJour, partenaireId)) return false;
+        complicite.set(
+          coupleId,
+          toutes.filter((r) => r.jour !== jour),
+        );
+        return true;
       },
       async repondre(coupleId, reponse) {
         // Une seule réponse par personne et par jour : répondre à nouveau
@@ -436,6 +578,12 @@ export function creerDepotMemoire(): Depot {
         liste.push(copie(engage));
         parcours.set(coupleId, liste);
       },
+      async abandonner(coupleId, parcoursId) {
+        parcours.set(
+          coupleId,
+          (parcours.get(coupleId) ?? []).filter((e) => e.parcoursId !== parcoursId),
+        );
+      },
       async effacerPourCouple(coupleId) {
         parcours.delete(coupleId);
       },
@@ -463,6 +611,7 @@ export function creerDepotMemoire(): Depot {
         liste.push(copie(depense));
         depenses.set(coupleId, liste);
       },
+      changerDepense: changerDans(depenses),
       async supprimerDepense(coupleId, id) {
         depenses.set(
           coupleId,
@@ -482,6 +631,10 @@ export function creerDepotMemoire(): Depot {
         );
         liste.push(copie(facture));
         factures.set(coupleId, liste);
+      },
+      changerFacture: changerDans(factures),
+      async supprimerFacture(coupleId, id) {
+        return retirerDe(factures, coupleId, id);
       },
       async budgets(coupleId) {
         return copie(budgets.get(coupleId) ?? []);
@@ -529,6 +682,12 @@ export function creerDepotMemoire(): Depot {
           // Retirée puis remise : l'ordre d'insertion est celui de l'affichage.
           photos.delete(id);
           photos.set(id, { ...p, souvenirId });
+        }
+      },
+      async effacer(ids, quand) {
+        for (const id of ids) {
+          const p = photos.get(id);
+          if (p) p.effaceLe = quand;
         }
       },
       async effacerPourSouvenir(souvenirId, quand) {
@@ -611,7 +770,6 @@ export function creerDepotMemoire(): Depot {
         } else {
           liste.push({
             partenaireId,
-            code: 'disponible',
             majLe: quand,
             humeurCode: code,
             motHumeurScelle: motScelle,
@@ -619,6 +777,33 @@ export function creerDepotMemoire(): Depot {
           });
         }
         statuts.set(coupleId, liste);
+      },
+      async retirerStatut(coupleId, partenaireId) {
+        statuts.set(
+          coupleId,
+          (statuts.get(coupleId) ?? []).flatMap((s) => {
+            if (s.partenaireId !== partenaireId) return [s];
+            if (!s.humeurCode) return [];
+            const { code: _code, noteScellee: _note, ...reste } = s;
+            return [reste];
+          }),
+        );
+      },
+      async retirerHumeur(coupleId, partenaireId) {
+        statuts.set(
+          coupleId,
+          (statuts.get(coupleId) ?? []).flatMap((s) => {
+            if (s.partenaireId !== partenaireId) return [s];
+            if (!s.code) return [];
+            const {
+              humeurCode: _code,
+              motHumeurScelle: _mot,
+              humeurMajLe: _quand,
+              ...reste
+            } = s;
+            return [reste];
+          }),
+        );
       },
       async checkIns(coupleId) {
         return copie(
@@ -631,6 +816,12 @@ export function creerDepotMemoire(): Depot {
         const liste = checkIns.get(coupleId) ?? [];
         liste.push(copie(checkIn));
         checkIns.set(coupleId, liste);
+      },
+      async supprimerCheckIn(coupleId, id) {
+        checkIns.set(
+          coupleId,
+          (checkIns.get(coupleId) ?? []).filter((c) => c.id !== id),
+        );
       },
       async alertes(coupleId) {
         return copie(
@@ -676,6 +867,16 @@ export function creerDepotMemoire(): Depot {
         if (index >= 0) liste[index] = copie(confidence);
         else liste.push(copie(confidence));
         confidences.set(coupleId, liste);
+      },
+      async masquees(coupleId, partenaireId) {
+        return (confidences.get(coupleId) ?? [])
+          .map((c) => c.id)
+          .filter((id) => masquees.has(`${id}|${partenaireId}`));
+      },
+      async masquer(id, partenaireId, masquee) {
+        const cle = `${id}|${partenaireId}`;
+        if (masquee) masquees.add(cle);
+        else masquees.delete(cle);
       },
       async effacerPourCouple(coupleId) {
         confidences.delete(coupleId);
@@ -752,6 +953,63 @@ export function creerDepotMemoire(): Depot {
       },
     },
 
+    profils: {
+      async parCouple(coupleId) {
+        return [...(profils.get(coupleId)?.values() ?? [])].map(
+          ({ portrait, ...reste }) => ({
+            ...reste,
+            ...(portrait ? { photoVersion: portrait.version } : {}),
+          }),
+        );
+      },
+      async photo(coupleId, partenaireId) {
+        const portrait = profils.get(coupleId)?.get(partenaireId)?.portrait;
+        return portrait && copie(portrait);
+      },
+      async definirFiche(coupleId, partenaireId, fiche) {
+        const profil = profilDe(coupleId, partenaireId);
+        for (const champ of ['anniversaireScelle', 'motScelle'] as const) {
+          const valeur = fiche[champ];
+          if (valeur === null) delete profil[champ];
+          else if (valeur !== undefined) profil[champ] = valeur;
+        }
+      },
+      async definirPhoto(coupleId, partenaireId, photo) {
+        profilDe(coupleId, partenaireId).portrait = copie(photo);
+      },
+      async retirerPhoto(coupleId, partenaireId) {
+        delete profils.get(coupleId)?.get(partenaireId)?.portrait;
+      },
+      async versionCouverture(coupleId) {
+        return couvertures.get(coupleId)?.version;
+      },
+      async couverture(coupleId) {
+        const trouvee = couvertures.get(coupleId);
+        return trouvee && copie(trouvee);
+      },
+      async definirCouverture(coupleId, couverture) {
+        couvertures.set(coupleId, copie(couverture));
+      },
+      async retirerCouverture(coupleId) {
+        couvertures.delete(coupleId);
+      },
+      async definirPrenom(coupleId, partenaireId, prenom, initiales) {
+        const trouve = couples.get(coupleId);
+        if (!trouve) return;
+        const [a, b] = trouve.couple.partenaires;
+        const renommer = (p: typeof a) =>
+          p.id === partenaireId ? { ...p, prenom, initiales } : p;
+        couples.set(coupleId, {
+          ...trouve,
+          couple: { ...trouve.couple, partenaires: [renommer(a), renommer(b)] },
+        });
+      },
+      async effacerPourCouple(coupleId) {
+        profils.delete(coupleId);
+        couvertures.delete(coupleId);
+      },
+    },
+
     appareils: {
       async parPartenaire(partenaireId) {
         return copie(appareils.filter((a) => a.partenaireId === partenaireId));
@@ -766,6 +1024,20 @@ export function creerDepotMemoire(): Depot {
       async supprimerParJeton(jetonPush) {
         const index = appareils.findIndex((a) => a.jetonPush === jetonPush);
         if (index >= 0) appareils.splice(index, 1);
+      },
+      async effacerDeLaSession(partenaireId, session) {
+        for (let i = appareils.length - 1; i >= 0; i--) {
+          const a = appareils[i]!;
+          if (a.partenaireId === partenaireId && a.session === session)
+            appareils.splice(i, 1);
+        }
+      },
+      async effacerSaufSession(partenaireId, session) {
+        for (let i = appareils.length - 1; i >= 0; i--) {
+          const a = appareils[i]!;
+          if (a.partenaireId !== partenaireId) continue;
+          if (!session || a.session !== session) appareils.splice(i, 1);
+        }
       },
       async effacerPourPartenaire(partenaireId) {
         for (let i = appareils.length - 1; i >= 0; i--) {

@@ -11,6 +11,8 @@ import { appeler } from '@/lib/api/client';
 export interface StatutServeur {
   partenaireId: string;
   code: string;
+  /** Aucun statut posé : `code` n'est là que pour les anciennes versions. */
+  sansStatut?: true;
   noteScellee?: string;
   majLe: string;
   humeurCode?: string;
@@ -106,6 +108,16 @@ export function faireUnCheckInServeur(
   return appeler(`/couples/${coupleId}/presence/check-ins`, {
     methode: 'POST',
     corps: { lieuScelle, motScelle },
+  });
+}
+
+/** On ne retire que ce qui est à soi. L'autre n'est pas prévenu. */
+export function retirerDeLaPresence(
+  coupleId: string,
+  quoi: 'statut' | 'humeur' | `check-ins/${string}`,
+): Promise<void> {
+  return appeler<void>(`/couples/${coupleId}/presence/${quoi}`, {
+    methode: 'DELETE',
   });
 }
 

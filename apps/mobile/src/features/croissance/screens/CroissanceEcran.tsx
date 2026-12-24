@@ -1,28 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { EnTete, Segments } from '@/components/ui';
 import { useSectionDemandee } from '@/lib/useSectionDemandee';
 import { EcranOnglet } from '@/components/chrome/EcranOnglet';
-import { useAutre } from '@/features/reglages/stores/sessionStore';
 import { SectionAxes } from '../components/SectionAxes';
-import { GardeModuleSensible } from '@/features/reglages/components/GardeModuleSensible';
-import { SectionConfidences } from '../components/SectionConfidences';
 import { SectionScore } from '../components/SectionScore';
 import { SectionParcours } from '../components/SectionParcours';
 
-type Onglet = 'axes' | 'confidences' | 'parcours' | 'elan';
+type Onglet = 'axes' | 'parcours' | 'elan';
 
-/** Pôle ② — Communication profonde & croissance (P0). */
+/**
+ * Pôle ② — Croissance (P0) : ce que le couple travaille dans la durée.
+ *
+ * Les confidences vivaient ici. Les notifications du serveur y mènent encore,
+ * pour les applications d'avant : elles sont redirigées.
+ */
 export function CroissanceEcran() {
-  const autre = useAutre();
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  return section === 'confidences' ? <VersConfidences /> : <Croissance />;
+}
+
+function VersConfidences() {
+  const router = useRouter();
+  useEffect(() => {
+    // L'onglet reste monté : le paramètre effacé, Croissance s'ouvre la fois d'après.
+    router.setParams({ section: undefined });
+    router.navigate('/confidences' as never);
+  }, [router]);
+  return null;
+}
+
+function Croissance() {
   const [onglet, setOnglet] = useState<Onglet>('axes');
   useSectionDemandee(SEGMENTS, setOnglet);
 
   return (
     <EcranOnglet section="Croissance">
-      <EnTete
-        titre="Se dire les choses"
-        sousTitre={SOUS_TITRES[onglet](autre.prenom)}
-      />
+      <EnTete titre="Grandir ensemble" />
 
       <Segments
         etiquette="Sections de la croissance"
@@ -32,11 +46,6 @@ export function CroissanceEcran() {
       />
 
       {onglet === 'axes' ? <SectionAxes /> : null}
-      {onglet === 'confidences' ? (
-        <GardeModuleSensible module="confidences">
-          <SectionConfidences />
-        </GardeModuleSensible>
-      ) : null}
       {onglet === 'parcours' ? <SectionParcours /> : null}
       {onglet === 'elan' ? <SectionScore /> : null}
     </EcranOnglet>
@@ -45,14 +54,6 @@ export function CroissanceEcran() {
 
 const SEGMENTS = [
   { cle: 'axes', libelle: 'Axes' },
-  { cle: 'confidences', libelle: 'Confidences' },
   { cle: 'parcours', libelle: 'Parcours' },
   { cle: 'elan', libelle: 'Notre élan' },
 ] as const satisfies readonly { cle: Onglet; libelle: string }[];
-
-const SOUS_TITRES: Record<Onglet, (prenomAutre: string) => string> = {
-  axes: (autre) => `Ce que vous décidez de regarder avec ${autre}.`,
-  confidences: (autre) => `Ce que vous choisissez d’offrir à ${autre}.`,
-  parcours: () => 'Des séances de cinq minutes, chacun de son côté puis ensemble.',
-  elan: () => 'Vos gestes récents, à deux. Jamais une note de l’un ou de l’autre.',
-};

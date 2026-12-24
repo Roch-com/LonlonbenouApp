@@ -75,8 +75,7 @@ export function GardeModuleSensible({ module, children }: Props) {
       </View>
 
       <Texte variante="corpsDoux" style={styles.intro}>
-        Vous avez choisi de protéger cette partie par un code. Il est redemandé à
-        chaque fois que l’application repasse au premier plan.
+        Protégé par votre code.
       </Texte>
 
       {clavierOuvert ? (

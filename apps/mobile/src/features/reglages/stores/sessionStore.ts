@@ -58,22 +58,19 @@ const MODULES_INITIAUX: ModuleSensible[] = ['position', 'croissance', 'score'];
 export const LIBELLES_PARTAGE: Record<string, { titre: string; detail: string }> = {
   position: {
     titre: 'Partage de position',
-    detail: 'Statuts et présence, dans les mêmes conditions pour vous deux.',
+    detail: 'Position, statuts et check-ins.',
   },
   croissance: {
     titre: 'Axes de croissance',
-    detail:
-      'Travailler vos sujets à deux, chacun découvrant l’autre au même moment.',
+    detail: 'Vos deux réponses se découvrent au même moment.',
   },
   score: {
     titre: 'Score d’implication',
-    detail:
-      'Un repère commun sur vos gestes récents. Un seul score, le même pour vous deux.',
+    detail: 'Un seul score, le même pour vous deux.',
   },
   activite: {
     titre: 'Présence dans la conversation',
-    detail:
-      '« En ligne », « vu il y a… » et « écrit… ». Vous ne le voyez que si vous le montrez.',
+    detail: '« En ligne », « vu il y a… » et « écrit… ».',
   },
 };
 

@@ -45,6 +45,8 @@ export interface InvitationServeur {
   invitation: Invitation;
   /** Couple créé à la consommation. */
   coupleId?: string;
+  /** Prénom de qui invite. Effacé dès que l'invitation a servi. */
+  emetteurPrenom?: string;
 }
 
 export interface NotificationServeur {
@@ -97,6 +99,21 @@ export interface MessageScelle {
   vocal?: NoteVocaleScellee;
 }
 
+/** Place d'un message dans la conversation : sa date, puis son identifiant. */
+export interface PositionMessage {
+  /** Remise pour un message programmé, envoi pour les autres. ISO 8601. */
+  date: string;
+  id: string;
+}
+
+/**
+ * Message servi par page : l'audio reste au serveur, seule la durée descend.
+ * Il se demande à part, au moment d'écouter.
+ */
+export type MessageAllege = Omit<MessageScelle, 'vocal'> & {
+  vocal?: { dureeS: number };
+};
+
 /** Un message programmé arrivé à son heure. Ni texte ni enveloppe. */
 export interface ProgrammeEchu {
   id: string;
@@ -143,7 +160,8 @@ export interface EpingleServeur {
  */
 export interface StatutServeur {
   partenaireId: PartenaireId;
-  code: string;
+  /** Absent quand la personne n'a posé qu'une humeur, ou a retiré son statut. */
+  code?: string;
   /** Précision libre, scellée elle aussi : c'est du texte écrit par la personne. */
   noteScellee?: string;
   majLe: string;
@@ -169,6 +187,8 @@ export interface ReglagesFinancesServeur {
   actif: boolean;
   devise: string;
   reglesScellees?: string;
+  /** Budget mensuel du foyer, scellé comme tout montant. */
+  budgetScelle?: string;
   majLe: string;
 }
 
@@ -215,11 +235,53 @@ export interface AlerteServeur {
   resolueLe?: string;
 }
 
+/** Ce que le serveur sait d'un profil. Le prénom, lui, est avec le couple. */
+export interface ProfilServeur {
+  partenaireId: PartenaireId;
+  /** Change à chaque nouveau portrait. Absente : pas de portrait. */
+  photoVersion?: string;
+  /** `m1.<nonce>.<scellé>` tous les deux. */
+  anniversaireScelle?: string;
+  motScelle?: string;
+}
+
+/** Absent : inchangé. `null` : effacé. */
+export interface FicheProfil {
+  anniversaireScelle?: string | null;
+  motScelle?: string | null;
+}
+
+export interface PortraitScelle {
+  version: string;
+  photoScellee: string;
+}
+
+/** La photo du couple : une seule, que l'un comme l'autre peut changer. */
+export interface CouvertureScellee extends PortraitScelle {
+  poseePar: PartenaireId;
+}
+
 export interface Appareil {
   partenaireId: PartenaireId;
   jetonPush: string;
   plateforme: 'ios' | 'android';
+  /** Session qui l'a inscrit : la fermer doit aussi le faire taire. */
+  session?: string;
 }
+
+/**
+ * Lit, change et réécrit d'un seul tenant. `undefined` si l'élément n'existe
+ * plus, ou si le changement rend lui-même `undefined`.
+ *
+ * `enregistrerX` crée au besoin : l'appeler après une lecture ferait
+ * réapparaître ce que l'autre vient de supprimer. Toute modification passe donc
+ * par ici.
+ */
+export type Changer<T> = (
+  coupleId: string,
+  id: string,
+  changement: (actuel: T) => T | undefined,
+) => Promise<T | undefined>;
 
 export interface Depot {
   couples: {
@@ -233,6 +295,16 @@ export interface Depot {
     parCouple(coupleId: string): Promise<AxeCroissance[]>;
     parId(coupleId: string, axeId: string): Promise<AxeCroissance | undefined>;
     enregistrer(coupleId: string, axe: AxeCroissance): Promise<void>;
+    /**
+     * Retire la part d'une personne, seulement si elle est seule. Faux si
+     * l'autre a écrit entre-temps : le miroir vient de s'ouvrir.
+     */
+    retirerContribution(
+      coupleId: string,
+      axeId: string,
+      partenaireId: PartenaireId,
+    ): Promise<boolean>;
+    supprimer(coupleId: string, axeId: string): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
   invitations: {
@@ -261,14 +333,20 @@ export interface Depot {
   viePratique: {
     evenements(coupleId: string): Promise<Evenement[]>;
     enregistrerEvenement(coupleId: string, evenement: Evenement): Promise<void>;
-    supprimerEvenement(coupleId: string, id: string): Promise<void>;
+    changerEvenement: Changer<Evenement>;
+    /** Faux si l'événement n'existait pas. */
+    supprimerEvenement(coupleId: string, id: string): Promise<boolean>;
     projets(coupleId: string): Promise<Projet[]>;
     projetParId(coupleId: string, id: string): Promise<Projet | undefined>;
     enregistrerProjet(coupleId: string, projet: Projet): Promise<void>;
+    changerProjet: Changer<Projet>;
+    /** Emporte ses jalons et son enveloppe. */
+    supprimerProjet(coupleId: string, id: string): Promise<boolean>;
     initiatives(coupleId: string): Promise<Initiative[]>;
     initiativeParId(coupleId: string, id: string): Promise<Initiative | undefined>;
     enregistrerInitiative(coupleId: string, initiative: Initiative): Promise<void>;
-    supprimerInitiative(coupleId: string, id: string): Promise<void>;
+    changerInitiative: Changer<Initiative>;
+    supprimerInitiative(coupleId: string, id: string): Promise<boolean>;
     /** Clés des rappels déjà émis : c'est ce qui rend le planificateur idempotent. */
     rappelsEmis(coupleId: string): Promise<string[]>;
     noterRappelsEmis(coupleId: string, cles: readonly string[]): Promise<void>;
@@ -283,7 +361,51 @@ export interface Depot {
     definirClePublique(partenaireId: PartenaireId, cle: string): Promise<void>;
     /** Messages scellés, du plus ancien au plus récent. */
     messages(coupleId: string): Promise<MessageScelle[]>;
-    ajouter(coupleId: string, message: MessageScelle): Promise<void>;
+    /**
+     * Faux si un message porte déjà cet `idClient` : rien n'est alors écrit.
+     */
+    ajouter(
+      coupleId: string,
+      message: MessageScelle,
+      idClient?: string,
+    ): Promise<boolean>;
+    parIdClient(
+      coupleId: string,
+      auteurId: PartenaireId,
+      idClient: string,
+    ): Promise<MessageScelle | undefined>;
+    /*
+     * Lectures partielles. Toutes ignorent un message programmé dont l'heure
+     * n'est pas venue : `maintenant` n'est pas facultatif, à dessein.
+     */
+    /** Les plus récents avant `avant`, rendus du plus ancien au plus récent. */
+    page(
+      coupleId: string,
+      options: { limite: number; avant?: PositionMessage; maintenant: string },
+    ): Promise<MessageAllege[]>;
+    parIds(
+      coupleId: string,
+      ids: readonly string[],
+      maintenant: string,
+    ): Promise<MessageAllege[]>;
+    /** Retirés, lus ou réagis depuis cet instant. */
+    modifiesDepuis(
+      coupleId: string,
+      depuis: string,
+      limite: number,
+      maintenant: string,
+    ): Promise<MessageAllege[]>;
+    nombreNonLus(
+      coupleId: string,
+      lecteurId: PartenaireId,
+      maintenant: string,
+    ): Promise<number>;
+    /** L'audio scellé d'une note vocale. */
+    audio(
+      coupleId: string,
+      messageId: string,
+      maintenant: string,
+    ): Promise<string | undefined>;
     /** Messages programmés dont l'heure est venue et que rien n'a annoncés. */
     programmesAAnnoncer(maintenant: string): Promise<ProgrammeEchu[]>;
     marquerAnnonce(id: string, quand: string): Promise<void>;
@@ -305,6 +427,7 @@ export interface Depot {
       coupleId: string,
       messageId: string,
       partenaireId: PartenaireId,
+      quand: string,
     ): Promise<void>;
     epingle(coupleId: string): Promise<EpingleServeur | undefined>;
     /** Épingler remplace : un seul message épinglé à la fois. */
@@ -330,6 +453,12 @@ export interface Depot {
   complicite: {
     reponses(coupleId: string, jour: string): Promise<ReponseCompliciteServeur[]>;
     repondre(coupleId: string, reponse: ReponseCompliciteServeur): Promise<void>;
+    /** Seulement si elle est seule ce jour-là. Faux sinon. */
+    retirer(
+      coupleId: string,
+      jour: string,
+      partenaireId: PartenaireId,
+    ): Promise<boolean>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
   /**
@@ -356,6 +485,7 @@ export interface Depot {
       parcoursId: string,
     ): Promise<ParcoursEngage | undefined>;
     enregistrer(coupleId: string, engage: ParcoursEngage): Promise<void>;
+    abandonner(coupleId: string, parcoursId: string): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
   /** Pôle ③ — finances partagées, scellées. */
@@ -368,11 +498,14 @@ export interface Depot {
     depenses(coupleId: string): Promise<DepenseScellee[]>;
     depenseParId(coupleId: string, id: string): Promise<DepenseScellee | undefined>;
     enregistrerDepense(coupleId: string, depense: DepenseScellee): Promise<void>;
+    changerDepense: Changer<DepenseScellee>;
     supprimerDepense(coupleId: string, id: string): Promise<void>;
     /** Factures récurrentes. Échéance en clair, libellé et montant scellés. */
     factures(coupleId: string): Promise<FactureScellee[]>;
     factureParId(coupleId: string, id: string): Promise<FactureScellee | undefined>;
     enregistrerFacture(coupleId: string, facture: FactureScellee): Promise<void>;
+    changerFacture: Changer<FactureScellee>;
+    supprimerFacture(coupleId: string, id: string): Promise<boolean>;
     /** Enveloppes de projet, scellées elles aussi. */
     budgets(coupleId: string): Promise<BudgetProjetScelle[]>;
     definirBudget(coupleId: string, budget: BudgetProjetScelle): Promise<void>;
@@ -390,6 +523,8 @@ export interface Depot {
     /** Octets occupés par le couple, hors photos effacées. */
     poids(coupleId: string): Promise<number>;
     rattacher(souvenirId: string, ids: readonly string[]): Promise<void>;
+    /** Celles retirées d'un souvenir qui, lui, reste. */
+    effacer(ids: readonly string[], quand: string): Promise<void>;
     effacerPourSouvenir(souvenirId: string, quand: string): Promise<void>;
     effacerPourCouple(coupleId: string, quand: string): Promise<void>;
     /** Les effacées, et celles restées sans souvenir depuis avant `abandon`. */
@@ -417,8 +552,12 @@ export interface Depot {
       motScelle: string | undefined,
       quand: string,
     ): Promise<void>;
+    /** L'un sans l'autre : ils partagent une ligne, pas un sort. */
+    retirerStatut(coupleId: string, partenaireId: PartenaireId): Promise<void>;
+    retirerHumeur(coupleId: string, partenaireId: PartenaireId): Promise<void>;
     checkIns(coupleId: string): Promise<CheckInServeur[]>;
     ajouterCheckIn(coupleId: string, checkIn: CheckInServeur): Promise<void>;
+    supprimerCheckIn(coupleId: string, id: string): Promise<void>;
     alertes(coupleId: string): Promise<AlerteServeur[]>;
     enregistrerAlerte(coupleId: string, alerte: AlerteServeur): Promise<void>;
     alerteParId(coupleId: string, id: string): Promise<AlerteServeur | undefined>;
@@ -432,6 +571,14 @@ export interface Depot {
     parCouple(coupleId: string): Promise<Confidence[]>;
     parId(coupleId: string, id: string): Promise<Confidence | undefined>;
     enregistrer(coupleId: string, confidence: Confidence): Promise<void>;
+    /** Identifiants que cette personne a rangés hors de sa vue. */
+    masquees(coupleId: string, partenaireId: PartenaireId): Promise<string[]>;
+    masquer(
+      id: string,
+      partenaireId: PartenaireId,
+      masquee: boolean,
+      quand: string,
+    ): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
   cycle: {
@@ -452,6 +599,50 @@ export interface Depot {
     noterJournee(coupleId: string, journee: JourneeCycle): Promise<void>;
     effacerPourCouple(coupleId: string): Promise<void>;
   };
+  /** Pôle ⑥ — profil de chacun. */
+  profils: {
+    /** Sans les portraits : ils ne se lisent qu'un par un. */
+    parCouple(coupleId: string): Promise<ProfilServeur[]>;
+    photo(
+      coupleId: string,
+      partenaireId: PartenaireId,
+    ): Promise<PortraitScelle | undefined>;
+    definirFiche(
+      coupleId: string,
+      partenaireId: PartenaireId,
+      fiche: FicheProfil,
+      quand: string,
+    ): Promise<void>;
+    definirPhoto(
+      coupleId: string,
+      partenaireId: PartenaireId,
+      photo: PortraitScelle,
+      quand: string,
+    ): Promise<void>;
+    retirerPhoto(
+      coupleId: string,
+      partenaireId: PartenaireId,
+      quand: string,
+    ): Promise<void>;
+    /** Sans l'image : la version suffit à savoir s'il faut la redemander. */
+    versionCouverture(coupleId: string): Promise<string | undefined>;
+    couverture(coupleId: string): Promise<CouvertureScellee | undefined>;
+    definirCouverture(
+      coupleId: string,
+      couverture: CouvertureScellee,
+      quand: string,
+    ): Promise<void>;
+    retirerCouverture(coupleId: string): Promise<void>;
+    /** Le prénom seul : réécrire tout le couple écraserait un partage basculé au même instant. */
+    definirPrenom(
+      coupleId: string,
+      partenaireId: PartenaireId,
+      prenom: string,
+      initiales: string,
+    ): Promise<void>;
+    /** Les deux profils et la couverture. */
+    effacerPourCouple(coupleId: string): Promise<void>;
+  };
   appareils: {
     parPartenaire(partenaireId: PartenaireId): Promise<Appareil[]>;
     enregistrer(appareil: Appareil): Promise<void>;
@@ -461,6 +652,14 @@ export interface Depot {
      * indéfiniment vers un appareil qui n'écoute plus.
      */
     supprimerParJeton(jetonPush: string): Promise<void>;
+    /** Fermeture d'une session : son téléphone ne doit plus rien recevoir. */
+    effacerDeLaSession(partenaireId: PartenaireId, session: string): Promise<void>;
+    /**
+     * Fermeture de toutes les autres. Emporte aussi les inscriptions sans
+     * session connue : l'appareil présent se réinscrit seul, un téléphone perdu
+     * non.
+     */
+    effacerSaufSession(partenaireId: PartenaireId, session?: string): Promise<void>;
     effacerPourPartenaire(partenaireId: PartenaireId): Promise<void>;
   };
 }

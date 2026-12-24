@@ -41,11 +41,6 @@ export function SosEcran() {
       />
 
       <Carte>
-        <Texte variante="corpsDoux">
-          Vous pouvez envoyer l’alerte telle quelle. Les précisions ci-dessous sont
-          facultatives : ne perdez pas de temps si vous n’en avez pas.
-        </Texte>
-
         <View style={styles.champs}>
           <Champ
             etiquette="Où êtes-vous ?"
@@ -97,7 +92,7 @@ export function SosEcran() {
 }
 
 const styles = StyleSheet.create({
-  champs: { gap: espacements.md, marginTop: espacements.md },
+  champs: { gap: espacements.md },
   confirmation: { gap: espacements.sm },
   question: { textAlign: 'center' },
 });

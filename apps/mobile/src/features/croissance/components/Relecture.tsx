@@ -56,8 +56,7 @@ export function Relecture({ texte }: Props) {
       ))}
 
       <Texte variante="meta">
-        Ce ne sont que des pistes. Vous pouvez enregistrer votre phrase telle
-        qu’elle est — c’est la vôtre.
+        De simples pistes : votre phrase vous appartient.
       </Texte>
     </View>
   );

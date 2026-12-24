@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LIEUX_SUGGERES } from '@lonlonbenu/shared';
-import { Bouton, Carte, Champ, Puce, Texte } from '@/components/ui';
+import { BoutonAjout } from '@/components/chrome';
+import { Champ, FeuilleModale, Puce } from '@/components/ui';
 import { espacements } from '@/design/theme';
-import { ilYA } from '@/lib/temps';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import { usePresenceLisible } from '../hooks/useLecturesDechiffrees';
+import { FormulaireFeuille } from '@/features/vie-pratique/components/FormulaireFeuille';
 import { usePresence } from '../stores/presenceStore';
 
 /**
@@ -17,69 +17,58 @@ export function CheckIn() {
   const coupleId = useSessionServeur((e) => e.coupleId);
   const partenaireId = useSessionServeur((e) => e.partenaireId);
   const faireUnCheckIn = usePresence((e) => e.faireUnCheckIn);
-  const { checkIns } = usePresenceLisible();
+  const erreur = usePresence((e) => e.erreur);
 
+  const [visible, setVisible] = useState(false);
   const [lieu, setLieu] = useState('');
   const [mot, setMot] = useState('');
 
-  const dernier = checkIns.find((c) => c.partenaireId === partenaireId);
+  if (!coupleId || !partenaireId) return null;
 
-  const valider = async () => {
-    if (!lieu.trim() || !coupleId || !partenaireId) return;
-    if (await faireUnCheckIn(coupleId, partenaireId, lieu, mot)) {
-      setLieu('');
-      setMot('');
-    }
-  };
+  const fermer = () => setVisible(false);
 
   return (
-    <Carte>
-      <Texte variante="surtitre">Check-in</Texte>
-      <Texte variante="corpsDoux" style={styles.intro}>
-        Dites où vous êtes, quand vous en avez envie.
-      </Texte>
-
-      <View style={styles.puces}>
-        {LIEUX_SUGGERES.map((suggestion) => (
-          <Puce
-            key={suggestion}
-            libelle={suggestion}
-            active={lieu === suggestion}
-            onPress={() => setLieu(suggestion)}
+    <>
+      <BoutonAjout libelle="Dire où je suis" onPress={() => setVisible(true)} />
+      <FeuilleModale visible={visible} onFermer={fermer} titre="Où êtes-vous ?">
+        <FormulaireFeuille
+          libelle="Partager"
+          complet={!!lieu.trim()}
+          onValider={() => faireUnCheckIn(coupleId, partenaireId, lieu, mot)}
+          onFini={() => {
+            setLieu('');
+            setMot('');
+            fermer();
+          }}
+          onAnnuler={fermer}
+          erreur={erreur}
+        >
+          <View style={styles.puces}>
+            {LIEUX_SUGGERES.map((suggestion) => (
+              <Puce
+                key={suggestion}
+                libelle={suggestion}
+                active={lieu === suggestion}
+                onPress={() => setLieu(suggestion)}
+              />
+            ))}
+          </View>
+          <Champ
+            placeholder="Ou un autre endroit…"
+            value={lieu}
+            onChangeText={setLieu}
           />
-        ))}
-      </View>
-
-      <View style={styles.champs}>
-        <Champ
-          placeholder="Ou un autre endroit…"
-          value={lieu}
-          onChangeText={setLieu}
-        />
-        <Champ
-          placeholder="Un mot, si vous voulez"
-          value={mot}
-          onChangeText={setMot}
-        />
-        <Bouton
-          libelle="Partager ma présence"
-          onPress={() => void valider()}
-          disabled={!lieu.trim()}
-        />
-      </View>
-
-      {dernier ? (
-        <Texte variante="petit" style={styles.dernier}>
-          Dernier check-in : {dernier.lieu} · {ilYA(dernier.faitLe)}
-        </Texte>
-      ) : null}
-    </Carte>
+          <Champ
+            placeholder="Un mot, si vous voulez"
+            value={mot}
+            onChangeText={setMot}
+          />
+        </FormulaireFeuille>
+      </FeuilleModale>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  intro: { marginBottom: espacements.md },
   puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
-  champs: { gap: espacements.sm, marginTop: espacements.md },
-  dernier: { marginTop: espacements.md },
 });

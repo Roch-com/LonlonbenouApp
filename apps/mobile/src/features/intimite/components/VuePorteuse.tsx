@@ -30,9 +30,9 @@ interface Props {
 }
 
 const ONGLETS = [
-  { cle: 'jour', libelle: 'Aujourd’hui' },
+  { cle: 'jour', libelle: 'Jour' },
   { cle: 'calendrier', libelle: 'Calendrier' },
-  { cle: 'historique', libelle: 'Historique' },
+  { cle: 'historique', libelle: 'Cycles' },
   { cle: 'reglages', libelle: 'Réglages' },
 ] as const;
 type Onglet = (typeof ONGLETS)[number]['cle'];
@@ -99,16 +99,15 @@ function EtatDuJour({ etat }: { etat: EtatCycle }) {
         </Texte>
         <Texte variante="petit" style={styles.centre}>
           {estimations.irregulier
-            ? `Vos cycles vont de ${estimations.dureeMin} à ${estimations.dureeMax} jours : une fourchette est plus juste qu’une date.`
+            ? `Vos cycles vont de ${estimations.dureeMin} à ${estimations.dureeMax} jours.`
             : estimations.fiable
               ? `Cycle estimé à ${estimations.dureeCycle} jours.`
-              : 'Un premier repère, qui s’affinera à chaque cycle saisi.'}
+              : 'S’affine à chaque cycle saisi.'}
         </Texte>
         {etat.cycleInhabituellementLong ? (
           <Texte variante="petit" style={styles.long}>
-            Ce cycle dure plus longtemps que d’habitude. Cela peut arriver pour bien
-            des raisons, et l’application n’en tire aucune conclusion. Si cela vous
-            questionne, un·e professionnel·le de santé pourra vous répondre.
+            Ce cycle est plus long que d’habitude. Les raisons peuvent être
+            nombreuses ; un·e professionnel·le de santé pourra vous répondre.
           </Texte>
         ) : null}
       </View>
@@ -136,9 +135,7 @@ function Fertilite({ etat }: { etat: EtatCycle }) {
       <Texte variante="petit" style={styles.espace}>
         Ovulation estimée : {quand(lecture.fenetre.ovulation, jourLocal())}
         {etat.ovulationParTest ? ', d’après votre test positif' : ''}.
-        {lecture.fenetre.elargie
-          ? ' La fenêtre est élargie parce que vos cycles varient.'
-          : ''}
+        {lecture.fenetre.elargie ? ' Fenêtre élargie : vos cycles varient.' : ''}
       </Texte>
       <Texte variante="meta" style={styles.espace}>
         {lecture.reserve}
@@ -180,13 +177,13 @@ function SaisieRegles({ coupleId, moiId, vue, lectureSeule }: Props) {
   return (
     <Carte>
       <Texte variante="surtitre">Mes règles</Texte>
-      <Texte variante="corpsDoux" style={styles.espace}>
-        {ouverte
-          ? `Premier jour : ${quand(ouverte.debutLe, aujourdhui)}. Notez leur dernier jour quand elles se terminent.`
-          : vue.regles.length === 0
-            ? 'Indiquez le premier jour de vos dernières règles. Rien n’est calculé avant.'
-            : 'Quand elles reviennent, notez leur premier jour.'}
-      </Texte>
+      {ouverte || vue.regles.length === 0 ? (
+        <Texte variante="corpsDoux" style={styles.espace}>
+          {ouverte
+            ? `Premier jour : ${quand(ouverte.debutLe, aujourdhui)}`
+            : 'Indiquez le premier jour de vos dernières règles.'}
+        </Texte>
+      ) : null}
       <View style={styles.champs}>
         <ChampDate
           etiquette={ouverte ? 'Dernier jour' : 'Premier jour'}

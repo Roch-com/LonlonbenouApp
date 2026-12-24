@@ -13,6 +13,8 @@ const CODES: Record<string, number> = {
   donnees_invalides: 400,
   position_non_scellee: 400,
   date_invalide: 400,
+  curseur_invalide: 400,
+  identifiant_invalide: 400,
   deja_remis: 409,
   pas_mon_message: 403,
   deja_retire: 409,
@@ -20,6 +22,10 @@ const CODES: Record<string, number> = {
 };
 
 const repondre = (motif: string | undefined) => CODES[motif ?? ''] ?? 400;
+
+/** `a,b,c` → identifiants. Une valeur absente ou répétée ne fait rien tomber. */
+const listeDIds = (valeur: unknown): string[] =>
+  typeof valeur === 'string' ? valeur.split(',').filter(Boolean) : [];
 
 export function enregistrerRoutesChat(
   app: FastifyInstance,
@@ -95,13 +101,72 @@ export function enregistrerRoutesChat(
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { coupleId } = requete.params as { coupleId: string };
-      const resultat = await chat.lister(coupleId, requete.identite!.partenaireId);
+      const moi = requete.identite!.partenaireId;
+      const demande = requete.query as Record<string, string | undefined>;
+
+      // La page ne se sert qu'à qui la demande : un téléphone resté sur une
+      // ancienne version n'envoie pas `limite` et attend tout l'historique.
+      if (demande['limite'] !== undefined) {
+        const lue = await chat.page(coupleId, moi, {
+          limite: Number(demande['limite']),
+          ...(demande['avant'] ? { avant: demande['avant'] } : {}),
+          ...(demande['depuis'] ? { depuis: demande['depuis'] } : {}),
+          avec: listeDIds(demande['avec']),
+        });
+        if (!lue.ok) {
+          return reponse.code(repondre(lue.motif)).send({ motif: lue.motif });
+        }
+        return lue.page;
+      }
+
+      const resultat = await chat.lister(coupleId, moi);
       if (!resultat.ok) {
         return reponse
           .code(repondre(resultat.motif))
           .send({ motif: resultat.motif });
       }
       return { messages: resultat.messages };
+    },
+  );
+
+  /** Quelques messages désignés : ceux qu'on cite sans avoir leur page. */
+  app.get(
+    '/couples/:coupleId/chat/messages',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId } = requete.params as { coupleId: string };
+      const { ids } = requete.query as { ids?: string };
+      const resultat = await chat.parIds(
+        coupleId,
+        requete.identite!.partenaireId,
+        listeDIds(ids),
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { messages: resultat.messages };
+    },
+  );
+
+  /** L'audio scellé d'une note vocale, au moment où on l'écoute. */
+  app.get(
+    '/couples/:coupleId/chat/messages/:id/audio',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, id } = requete.params as { coupleId: string; id: string };
+      const resultat = await chat.audio(
+        coupleId,
+        requete.identite!.partenaireId,
+        id,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { audioScelle: resultat.audioScelle };
     },
   );
 
@@ -118,6 +183,7 @@ export function enregistrerRoutesChat(
         enveloppe?: string;
         remettreLe?: string;
         vocal?: { audioScelle?: string; dureeS?: number };
+        idClient?: string;
       };
       if (!corps?.enveloppe) {
         return reponse.code(400).send({ motif: 'champs_manquants' });
@@ -137,6 +203,7 @@ export function enregistrerRoutesChat(
         corps.enveloppe,
         corps.remettreLe,
         vocal,
+        typeof corps.idClient === 'string' ? corps.idClient : undefined,
       );
       if (!resultat.ok) {
         return reponse
@@ -145,7 +212,8 @@ export function enregistrerRoutesChat(
       }
       // Un message programmé n'a pas à être poussé : il n'existe pas encore
       // pour l'autre, et le lui envoyer le ferait apparaître avant l'heure.
-      if (!resultat.message?.remettreLe) {
+      // Un envoi repris non plus : il l'a été la première fois.
+      if (!resultat.message?.remettreLe && !resultat.dejaRecu) {
         await prevenir(coupleId, requete.identite!.partenaireId, {
           sorte: 'message',
           message: resultat.message,
@@ -267,10 +335,7 @@ export function enregistrerRoutesChat(
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { coupleId } = requete.params as { coupleId: string };
-      const resultat = await chat.epingle(
-        coupleId,
-        requete.identite!.partenaireId,
-      );
+      const resultat = await chat.epingle(coupleId, requete.identite!.partenaireId);
       if (!resultat.ok) {
         return reponse
           .code(repondre(resultat.motif))

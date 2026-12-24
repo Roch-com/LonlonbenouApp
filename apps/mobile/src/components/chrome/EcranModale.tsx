@@ -11,6 +11,8 @@ interface Props {
   children: ReactNode;
   defilable?: boolean;
   onFermer?: () => void;
+  /** Page ouverte depuis une autre : une flèche de retour remplace la croix. */
+  retour?: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export function EcranModale({
   children,
   defilable = true,
   onFermer,
+  retour,
 }: Props) {
   const { enTete, contenu } = separerEnTete(children);
   const titre = enTete?.titre ?? section;
@@ -37,6 +40,7 @@ export function EcranModale({
         {...(titre ? { titre } : {})}
         {...(surtitre && surtitre !== titre ? { surtitre } : {})}
         {...(onFermer ? { onFermer } : {})}
+        {...(retour ? { retour } : {})}
       />
       <View style={styles.feuille}>
         <Ecran sousEnTete defilable={defilable}>

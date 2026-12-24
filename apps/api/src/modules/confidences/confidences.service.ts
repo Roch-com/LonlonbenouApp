@@ -19,6 +19,9 @@
  * L'envoi est **irréversible** : il n'existe ni suppression, ni modification
  * d'une confidence envoyée. Un texte offert appartient aussi à celui qui l'a
  * reçu ; le reprendre serait le lui retirer.
+ *
+ * Chacun peut en revanche en **masquer** une chez soi. Rien n'est effacé, l'autre
+ * la garde, et rien ne lui dit qu'on l'a rangée.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -69,6 +72,13 @@ export interface ServiceConfidences {
     id: string,
     reactionScellee?: string,
   ): Promise<{ ok: boolean; motif?: RefusConfidence; confidence?: Confidence }>;
+  /** Range une confidence hors de sa propre vue, ou la ressort. */
+  masquer(
+    coupleId: string,
+    lecteurId: PartenaireId,
+    id: string,
+    masquee: boolean,
+  ): Promise<{ ok: boolean; motif?: RefusConfidence }>;
 }
 
 const TYPES: readonly TypeConfidence[] = ['gratitude', 'lettre'];
@@ -96,13 +106,19 @@ export function creerServiceConfidences(
       const acces = await autoriser(depot, coupleId, lecteurId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
-      const toutes = await depot.confidences.parCouple(coupleId);
+      const [toutes, masquees] = await Promise.all([
+        depot.confidences.parCouple(coupleId),
+        // Les miennes seulement : celles de l'autre ne sont jamais lues ici.
+        depot.confidences.masquees(coupleId, lecteurId),
+      ]);
       // Le filtrage a lieu ici, avant sérialisation. En pratique le dépôt ne
       // contient que des confidences envoyées, donc rien n'est retiré — mais la
       // règle est appliquée là où elle doit l'être, et non supposée acquise.
       return {
         ok: true,
-        confidences: confidencesVisiblesPar(toutes, lecteurId, type),
+        confidences: confidencesVisiblesPar(toutes, lecteurId, type).map((c) =>
+          masquees.includes(c.id) ? { ...c, masquee: true } : c,
+        ),
       };
     },
 
@@ -195,6 +211,22 @@ export function creerServiceConfidences(
         await prevenirLAutre(expediteur, acces.couple, lecteurId, 'confidence');
       }
       return { ok: true, confidence: misAJour };
+    },
+
+    async masquer(coupleId, lecteurId, id, masquee) {
+      const acces = await autoriser(depot, coupleId, lecteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const confidence = await depot.confidences.parId(coupleId, id);
+      if (!confidence) return { ok: false, motif: 'introuvable' };
+
+      await depot.confidences.masquer(
+        id,
+        lecteurId,
+        masquee,
+        new Date().toISOString(),
+      );
+      return { ok: true };
     },
   };
 }

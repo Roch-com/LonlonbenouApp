@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
-  FlatList,
   Keyboard,
   Pressable,
   StyleSheet,
@@ -11,13 +10,12 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, Bouton, Carte, EnTeteApp, Texte } from '@/components/ui';
 import {
   chrome,
-  colors,
   espacements,
   margeEcran,
   ombres,
@@ -30,58 +28,28 @@ import {
   useServeurFaitAutorite,
 } from '@/features/reglages/stores/sessionServeurStore';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
-import { cleDuJour, jourLisible } from '@/lib/temps';
 import { ActionsMessage, type ActionMessage } from '../components/ActionsMessage';
-import { BulleMessage } from '../components/BulleMessage';
+import { AlertesConversation } from '../components/AlertesConversation';
+import { FilMessages, type FilMessagesRef } from '../components/FilMessages';
 import { LignePresence } from '../components/LignePresence';
 import { BandeauEpingle } from '../components/BandeauEpingle';
-import { PointsDeSaisie } from '../components/PointsDeSaisie';
 import { SelecteurEmoji } from '../components/SelecteurEmoji';
 import { BoutonVocal } from '../components/BoutonVocal';
-import { SelecteurHumeur } from '../components/SelecteurHumeur';
+import { BoutonHumeur } from '../components/FeuilleHumeur';
 import {
+  useAnnexesLisibles,
   useFilLisible,
   type MessageLisible,
 } from '../hooks/useLecturesDechiffrees';
-import {
-  useChat,
-  useMessagesNonLus,
-  useNombreDeVerification,
-} from '../stores/chatStore';
+import { apercuDuMessage } from '../services/apercuMessage';
+import { useChat, useMessagesNonLus } from '../stores/chatStore';
 import { useActivite } from '../stores/activiteStore';
 import { useAppels } from '../stores/appelStore';
 import { usePresence } from '../stores/presenceStore';
-import { dureeLisible, type Theme } from '@lonlonbenu/shared';
+import { brouillonActuel, useBrouillon } from '@/lib/brouillons';
+import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-
-/**
- * Pôle ① — Chat du couple, chiffré de bout en bout.
- *
- * Le serveur achemine des enveloppes qu'il ne peut pas ouvrir. Le clair
- * n'apparaît qu'ici, après déchiffrement local.
- */
-/** Hauteur approchée de la barre de saisie, pour poser le bouton au-dessus. */
-const HAUTEUR_BARRE_SAISIE = 64;
-
-/**
- * Les emojis de réaction rapide.
- *
- * Six, comme dans les messageries qu'on connaît : assez pour couvrir ce qu'on
- * veut dire d'un geste, assez peu pour tenir sur une rangée sans défilement.
- * Ils sont volontairement tendres — c'est une conversation de couple, pas un
- * fil de commentaires.
- */
-/**
- * Ce qu'on montre d'un message qu'on cite ou auquel on répond.
- *
- * Une note vocale n'a pas de texte : sans ce détour, l'aperçu serait vide et
- * la citation ressemblerait à un défaut d'affichage.
- */
-function apercuDuMessage(message: MessageLisible): string {
-  if (message.retire) return 'Ce message a été retiré';
-  if (message.vocal) return `Note vocale · ${dureeLisible(message.vocal.dureeS)}`;
-  return message.texte;
-}
+import { useCouleurs } from '@/design/ThemeProvider';
 
 /**
  * Rythme du sondage de repli.
@@ -99,9 +67,24 @@ function apercuDuMessage(message: MessageLisible): string {
  */
 const INTERVALLE_FILET_MS = 10 * 60_000;
 
+/**
+ * Les emojis de réaction rapide.
+ *
+ * Six, comme dans les messageries qu'on connaît : assez pour couvrir ce qu'on
+ * veut dire d'un geste, assez peu pour tenir sur une rangée sans défilement.
+ * Ils sont volontairement tendres — c'est une conversation de couple, pas un
+ * fil de commentaires.
+ */
 const EMOJIS_REACTION = ['❤️', '😍', '😂', '😮', '🥺', '👍'] as const;
 
+/**
+ * Pôle ① — Chat du couple, chiffré de bout en bout.
+ *
+ * Le serveur achemine des enveloppes qu'il ne peut pas ouvrir. Le clair
+ * n'apparaît qu'ici, après déchiffrement local.
+ */
 export function ChatEcran() {
+  const colors = useCouleurs();
   const marges = useSafeAreaInsets();
   const router = useRouter();
   const autre = useAutre();
@@ -112,8 +95,6 @@ export function ChatEcran() {
   const connecte = useServeurFaitAutorite();
 
   const cles = useChat((e) => e.cles);
-  const horsLigne = useChat((e) => e.horsLigne);
-  const erreur = useChat((e) => e.erreur);
   const preparerLesCles = useChat((e) => e.preparerLesCles);
   const charger = useChat((e) => e.charger);
   const envoyer = useChat((e) => e.envoyer);
@@ -124,11 +105,13 @@ export function ChatEcran() {
   const battre = useActivite((e) => e.battre);
 
   const fil = useFilLisible();
-  const nombre = useNombreDeVerification();
+  const annexes = useAnnexesLisibles();
+  const { chargerPlus, completer, chercherAnnexes, renvoyer, supprimerLocal } =
+    useChat.getState();
 
-  const [brouillon, setBrouillon] = useState('');
-  const [verificationOuverte, setVerificationOuverte] = useState(false);
-  const liste = useRef<FlatList>(null);
+  const cleBrouillon = `chat:${partenaireId ?? ''}`;
+  const [brouillon, setBrouillon] = useBrouillon(cleBrouillon);
+  const liste = useRef<FilMessagesRef>(null);
 
   /**
    * « J'écris », en référence plutôt qu'en état.
@@ -139,21 +122,10 @@ export function ChatEcran() {
    */
   const ecritRef = useRef(false);
 
-  /**
-   * Vrai quand la vue est à quelques lignes du bas.
-   *
-   * Sert à décider si l'arrivée d'un message doit faire défiler. Sans cette
-   * condition, la liste sautait en bas à chaque changement de contenu — y
-   * compris pendant qu'on relisait une conversation d'il y a trois jours, ce
-   * qui rendait la remontée dans l'historique proprement impossible.
-   */
-  const [presDuBas, setPresDuBas] = useState(true);
-  const presDuBasRef = useRef(true);
-
   /** Message sur lequel la feuille d'actions est ouverte. */
-  const [visee, setVisee] = useState<(typeof fil)[number] | undefined>();
+  const [visee, setVisee] = useState<MessageLisible | undefined>();
   /** Message auquel le brouillon répond, s'il y en a un. */
-  const [reponseA, setReponseA] = useState<(typeof fil)[number] | undefined>();
+  const [reponseA, setReponseA] = useState<MessageLisible | undefined>();
 
   const epingle = useChat((e) => e.epingle);
   const epingler = useChat((e) => e.epingler);
@@ -161,14 +133,54 @@ export function ChatEcran() {
   const reagir = useChat((e) => e.reagir);
 
   /**
-   * Le message épinglé, résolu depuis le fil déchiffré.
+   * Le message épinglé, dans le fil ou à part s'il est plus ancien.
    *
    * Absent si l'épingle désigne un message qu'on ne trouve plus — le bandeau
    * disparaît alors plutôt que d'afficher un vide.
    */
   const messageEpingle = useMemo(
-    () => (epingle ? fil.find((m) => m.id === epingle.messageId) : undefined),
-    [epingle, fil],
+    () =>
+      epingle
+        ? (fil.find((m) => m.id === epingle.messageId) ??
+          annexes.get(epingle.messageId))
+        : undefined,
+    [epingle, fil, annexes],
+  );
+
+  // L'épingle et les citations plus anciennes que ce qui est chargé. Les
+  // messages scellés font foi : le fil ouvert, lui, se remplit peu à peu.
+  const messagesScelles = useChat((e) => e.messages);
+  const resteDesAnciens = useChat((e) => !!e.curseur);
+  useEffect(() => {
+    if (!connecte || !coupleId || !resteDesAnciens) return;
+    const charges = new Set(messagesScelles.map((m) => m.id));
+    const cites = [epingle?.messageId, ...fil.map((m) => m.repondA)];
+    const manquants = cites.filter((id) => !!id && !charges.has(id)) as string[];
+    if (manquants.length > 0) void chercherAnnexes(coupleId, manquants);
+  }, [
+    connecte,
+    coupleId,
+    resteDesAnciens,
+    messagesScelles,
+    epingle,
+    fil,
+    // Au-delà d'une cinquantaine, le reste se demande au tour suivant.
+    annexes,
+    chercherAnnexes,
+  ]);
+
+  const remonter = useCallback(() => {
+    if (connecte && coupleId) void chargerPlus(coupleId);
+  }, [connecte, coupleId, chargerPlus]);
+
+  const chercher = useCallback(
+    async (id: string) => {
+      const present = (messages: readonly { id: string }[]) =>
+        messages.some((m) => m.id === id);
+      if (connecte && coupleId) await completer(coupleId, present);
+      return present(useChat.getState().messages);
+    },
+    [connecte, coupleId, completer],
   );
 
   const envoyerVocal = useChat((e) => e.envoyerVocal);
@@ -180,10 +192,6 @@ export function ChatEcran() {
   const [erreurVocale, setErreurVocale] = useState<string>();
   const erreurAppel = useAppels((e) => e.erreur);
 
-  /** Faux jusqu'au premier cadrage de la liste. Voir `onContentSizeChange`. */
-  const premierCadrage = useRef(false);
-  const [envoiEnCours, setEnvoiEnCours] = useState(false);
-
   /** Stable d'un rendu à l'autre : les bulles sont mémoïsées. */
   const viser = useCallback((message: MessageLisible) => {
     // Un retour tactile confirme que l'appui long a été compris, avant même
@@ -194,136 +202,30 @@ export function ChatEcran() {
 
   const [clavierOuvert, setClavierOuvert] = useState(false);
   const [emojisOuverts, setEmojisOuverts] = useState(false);
-  const navigation = useNavigation();
 
-  /**
-   * La barre d'onglets s'efface quand le clavier monte.
-   *
-   * Elle est en position absolue : sans cela elle se retrouve posée sur le
-   * clavier, et l'espace qu'on lui réserve pousse le champ de saisie hors de
-   * l'écran — on écrivait sans voir ce qu'on écrivait. C'est aussi ce que font
-   * les messageries : pendant qu'on écrit, la navigation n'a rien à faire là.
-   */
+  // La barre d'onglets, elle, s'efface par `tabBarHideOnKeyboard`.
   useEffect(() => {
-    const parent = navigation.getParent();
     const montre = Keyboard.addListener('keyboardDidShow', () => {
       setClavierOuvert(true);
       setEmojisOuverts(false);
-      parent?.setOptions({ tabBarStyle: { display: 'none' } });
     });
-    const cache = Keyboard.addListener('keyboardDidHide', () => {
-      setClavierOuvert(false);
-      parent?.setOptions({ tabBarStyle: undefined });
-    });
-
+    const cache = Keyboard.addListener('keyboardDidHide', () =>
+      setClavierOuvert(false),
+    );
     return () => {
       montre.remove();
       cache.remove();
-      // Quitter l'écran clavier ouvert laisserait la barre cachée ailleurs.
-      parent?.setOptions({ tabBarStyle: undefined });
     };
-  }, [navigation]);
+  }, []);
 
-  /**
-   * Fil prêt à afficher : séparateurs de jour intercalés, et pour chaque
-   * message ce qu'il faut savoir de ses voisins.
-   *
-   * Calculé une fois par changement du fil plutôt qu'à chaque ligne rendue :
-   * `renderItem` est rappelé au défilement, et y refaire ces comparaisons
-   * coûterait à chaque image.
-   */
-  const lignes = useMemo(() => {
-    type Ligne =
-      | { sorte: 'jour'; cle: string; libelle: string }
-      | {
-          sorte: 'message';
-          cle: string;
-          message: (typeof fil)[number];
-          suiteDuPrecedent: boolean;
-          dernierDuGroupe: boolean;
-        };
-
-    const resultat: Ligne[] = [];
-    let jourCourant: string | undefined;
-
-    fil.forEach((message, i) => {
-      const jour = cleDuJour(message.envoyeLe);
-      if (jour !== jourCourant) {
-        jourCourant = jour;
-        resultat.push({
-          sorte: 'jour',
-          cle: `jour-${jour}`,
-          libelle: jourLisible(message.envoyeLe),
-        });
-      }
-
-      const precedent = fil[i - 1];
-      const suivant = fil[i + 1];
-      const memeAuteur = (voisin?: (typeof fil)[number]) =>
-        !!voisin && voisin.auteurId === message.auteurId;
-
-      resultat.push({
-        sorte: 'message',
-        cle: message.id,
-        message,
-        suiteDuPrecedent:
-          memeAuteur(precedent) &&
-          cleDuJour(precedent!.envoyeLe) === jour &&
-          precedent!.type === message.type,
-        dernierDuGroupe:
-          !memeAuteur(suivant) ||
-          cleDuJour(suivant!.envoyeLe) !== jour ||
-          suivant!.type !== message.type,
-      });
-    });
-
-    return resultat;
-  }, [fil]);
-
-  /**
-   * Ce qu'affiche chaque bulle qui répond à une autre.
-   *
-   * Résolu une fois pour tout le fil plutôt qu'à chaque bulle : chercher le
-   * message cité dans `renderItem` referait un parcours complet de la liste
-   * à chaque ligne rendue, donc à chaque image du défilement.
-   */
-  const citations = useMemo(() => {
-    const parId = new Map(fil.map((m) => [m.id, m]));
-    const table = new Map<string, { auteurEstMoi: boolean; texte: string }>();
-
-    for (const message of fil) {
-      if (!message.repondA) continue;
-      const source = parId.get(message.repondA);
-      // Le message cité peut avoir été envoyé avant une réinstallation, et
-      // rester illisible : on n'affiche pas un rappel vide.
-      if (!source || source.illisible) continue;
-
-      table.set(message.id, {
-        auteurEstMoi: source.auteurId === partenaireId,
-        texte: apercuDuMessage(source),
-      });
-    }
-
-    return table;
-  }, [fil, partenaireId]);
-
+  // Les messages, eux, se chargent à la prise de focus, plus bas. Les lire ici
+  // aussi faisait partir tout l'historique deux fois à l'ouverture.
   useEffect(() => {
     if (!connecte || !coupleId || !partenaireId) return;
-    void (async () => {
-      await preparerLesCles(coupleId);
-      await charger(coupleId, partenaireId);
-      await chargerPresence(coupleId, partenaireId);
-      await marquerLus(coupleId);
-    })();
-  }, [
-    connecte,
-    coupleId,
-    partenaireId,
-    preparerLesCles,
-    charger,
-    chargerPresence,
-    marquerLus,
-  ]);
+    void preparerLesCles(coupleId);
+    void chargerPresence(coupleId, partenaireId);
+  }, [connecte, coupleId, partenaireId, preparerLesCles, chargerPresence]);
+
   /**
    * Filet de sécurité, pas mécanisme principal.
    *
@@ -332,11 +234,6 @@ export function ChatEcran() {
    * Ce sondage ne sert plus qu'aux cas où le canal a lâché sans qu'on le
    * sache — réseau qui bascule, socket fermé par un intermédiaire, serveur
    * redémarré.
-   *
-   * D'où trente secondes au lieu de quatre. L'ancien rythme redemandait tout
-   * l'historique quinze fois par minute ; sur une conversation qui grandit,
-   * c'est ce qui chauffait le téléphone et vidait le forfait pour ne
-   * découvrir, la plupart du temps, rien de neuf.
    *
    * Il s'arrête dès que l'écran perd le premier plan et dès que l'application
    * passe en arrière-plan.
@@ -354,10 +251,14 @@ export function ChatEcran() {
 
       relire();
       const minuterie = setInterval(relire, INTERVALLE_FILET_MS);
+      // En arrière-plan le canal se tait : au retour, on rattrape tout de
+      // suite plutôt qu'au prochain passage du filet.
+      const reveil = AppState.addEventListener('change', relire);
 
       return () => {
         vivant = false;
         clearInterval(minuterie);
+        reveil.remove();
       };
     }, [connecte, coupleId, partenaireId, charger]),
   );
@@ -371,7 +272,13 @@ export function ChatEcran() {
   useFocusEffect(
     useCallback(() => {
       if (!connecte || !coupleId || nonLus === 0) return;
-      if (AppState.currentState === 'active') void marquerLus(coupleId);
+      const marquer = () => {
+        if (AppState.currentState === 'active') void marquerLus(coupleId);
+      };
+      marquer();
+      // Arrivé pendant que l'application était rangée : lu au retour.
+      const reveil = AppState.addEventListener('change', marquer);
+      return () => reveil.remove();
     }, [connecte, coupleId, nonLus, marquerLus]),
   );
 
@@ -417,12 +324,9 @@ export function ChatEcran() {
     return (
       <View style={[styles.fond, styles.centre, { paddingTop: marges.top }]}>
         <Carte>
-          <Texte variante="titre">
-            Une conversation a besoin de deux appareils
-          </Texte>
+          <Texte variante="titre">Votre conversation</Texte>
           <Texte variante="corpsDoux" style={styles.intro}>
-            Les messages sont chiffrés de bout en bout : il faut un compte de chaque
-            côté pour que les clés puissent s’échanger.
+            Reliez vos deux comptes pour commencer à vous écrire.
           </Texte>
           <View style={styles.action}>
             <Bouton
@@ -448,76 +352,85 @@ export function ChatEcran() {
    * Un message retiré ne garde qu'une action : le décrocher s'il était
    * épinglé. Il n'y a plus de texte à copier ni à citer.
    */
-  const actionsSurMessage: ActionMessage[] = visee
+  const actionsSurMessage: ActionMessage[] = visee?.envoi
     ? [
-        ...(visee.illisible || visee.retire
-          ? []
-          : [
-              {
-                icone: 'corner-up-left' as const,
-                libelle: 'Répondre',
-                onPress: () => setReponseA(visee),
-              },
-              {
-                icone: 'copy' as const,
-                libelle: 'Copier le texte',
-                onPress: () => void Clipboard.setStringAsync(visee.texte),
-              },
-            ]),
-        ...(visee.retire
-          ? []
-          : [
-              epingle?.messageId === visee.id
-                ? {
-                    icone: 'bookmark' as const,
-                    libelle: 'Décrocher l’épingle',
-                    onPress: () => void epingler(coupleId!),
-                  }
-                : {
-                    icone: 'bookmark' as const,
-                    libelle: 'Épingler ce message',
-                    onPress: () => void epingler(coupleId!, visee.id),
-                  },
-            ]),
-        ...(visee.auteurId === partenaireId && !visee.retire
-          ? [
-              {
-                icone: 'trash-2' as const,
-                libelle: 'Retirer pour nous deux',
-                destructive: true,
-                onPress: () => void retirer(coupleId!, visee.id),
-              },
-            ]
-          : []),
+        {
+          icone: 'refresh-cw',
+          libelle: 'Réessayer',
+          onPress: () => void renvoyer(coupleId!, visee.id),
+        },
+        {
+          icone: 'trash-2',
+          libelle: 'Supprimer',
+          destructive: true,
+          onPress: () => supprimerLocal(visee.id),
+        },
       ]
-    : [];
+    : visee
+      ? [
+          ...(visee.illisible || visee.retire
+            ? []
+            : [
+                {
+                  icone: 'corner-up-left' as const,
+                  libelle: 'Répondre',
+                  onPress: () => setReponseA(visee),
+                },
+                // Une note vocale n'a pas de texte à copier.
+                ...(visee.vocal
+                  ? []
+                  : [
+                      {
+                        icone: 'copy' as const,
+                        libelle: 'Copier le texte',
+                        onPress: () => void Clipboard.setStringAsync(visee.texte),
+                      },
+                    ]),
+              ]),
+          ...(visee.retire
+            ? []
+            : [
+                epingle?.messageId === visee.id
+                  ? {
+                      icone: 'bookmark' as const,
+                      libelle: 'Décrocher l’épingle',
+                      onPress: () => void epingler(coupleId!),
+                    }
+                  : {
+                      icone: 'bookmark' as const,
+                      libelle: 'Épingler ce message',
+                      onPress: () => void epingler(coupleId!, visee.id),
+                    },
+              ]),
+          ...(visee.auteurId === partenaireId && !visee.retire
+            ? [
+                {
+                  icone: 'trash-2' as const,
+                  libelle: 'Retirer pour nous deux',
+                  destructive: true,
+                  onPress: () => void retirer(coupleId!, visee.id),
+                },
+              ]
+            : []),
+        ]
+      : [];
 
   /**
    * Envoi d'un message.
    *
-   * ## Le champ se vide avant la réponse du serveur
+   * Le texte est lu à la source et le champ vidé aussitôt : deux appuis avant
+   * le rendu suivant trouvent le second vide, et rien ne part en double.
    *
-   * Il attendait l'aller-retour complet. Pendant ce temps le texte restait
-   * visible et le bouton actif : on croyait que rien n'était parti, on
-   * réappuyait, et le message partait autant de fois qu'on avait appuyé — dix
-   * fois n'était pas rare. Vider tout de suite supprime la cause.
-   *
-   * ## Et un verrou par-dessus
-   *
-   * Le champ vidé ne suffit pas : deux appuis très rapprochés peuvent tomber
-   * avant le premier rendu. `envoiEnCours` ferme la porte jusqu'au retour.
-   *
-   * En cas d'échec, le texte revient dans le champ. Un message perdu parce
-   * que le réseau a lâché serait pire que le voir partir deux fois.
+   * Un envoi qui échoue reste dans le fil. Le texte ne revient dans le champ
+   * que s'il n'a même pas pu y entrer.
    */
-  const envoyerLe = async (type: 'texte' | 'note_douce' = 'texte') => {
-    const texte = brouillon.trim();
-    if (!texte || !coupleId || !partenaireId || envoiEnCours) return;
+  const envoyerLe = async () => {
+    const texte = brouillonActuel(cleBrouillon).trim();
+    if (!texte || !coupleId || !partenaireId) return;
 
     const citation = reponseA;
     setBrouillon('');
     setReponseA(undefined);
-    setEnvoiEnCours(true);
 
     // Le message est parti : on n'écrit plus. Sans ce signal, « écrit… »
     // s'afficherait encore chez l'autre au-dessus du message reçu.
@@ -526,15 +439,10 @@ export function ChatEcran() {
       void battre(coupleId, false);
     }
 
-    try {
-      const ok = await envoyer(coupleId, partenaireId, texte, type, citation?.id);
-      if (!ok) {
-        setBrouillon(texte);
-        if (citation) setReponseA(citation);
-      }
-    } finally {
-      setEnvoiEnCours(false);
-    }
+    const ok = await envoyer(coupleId, partenaireId, texte, 'texte', citation?.id);
+    if (ok) return;
+    setBrouillon((actuel) => (actuel ? `${texte}\n${actuel}` : texte));
+    if (citation) setReponseA(citation);
   };
 
   return (
@@ -573,6 +481,8 @@ export function ChatEcran() {
         }
       />
 
+      <AlertesConversation prenomAutre={autre.prenom} />
+
       {/* Sous l'en-tête et au-dessus du fil : il doit rester visible quoi
           qu'on fasse défiler, c'est tout l'intérêt d'une épingle. */}
       {messageEpingle ? (
@@ -580,199 +490,21 @@ export function ChatEcran() {
           message={messageEpingle}
           deMoi={messageEpingle.auteurId === partenaireId}
           prenomAutre={autre.prenom}
-          onOuvrir={() => {
-            const index = lignes.findIndex(
-              (l) => l.sorte === 'message' && l.message.id === messageEpingle.id,
-            );
-            // `viewPosition: 0.5` amène le message au milieu de l'écran : en
-            // haut, il serait collé sous le bandeau et on ne verrait pas ce
-            // qui l'entoure.
-            if (index >= 0) {
-              liste.current?.scrollToIndex({
-                index,
-                animated: true,
-                viewPosition: 0.5,
-              });
-            }
-          }}
+          onOuvrir={() => liste.current?.allerAuMessage(messageEpingle.id)}
           onDecrocher={() => coupleId && void epingler(coupleId)}
         />
       ) : null}
 
-      <FlatList
+      <FilMessages
         ref={liste}
-        data={lignes}
-        keyExtractor={(l) => l.cle}
-        // Virtualisation resserrée. Par défaut, la liste garde une vingtaine
-        // d'écrans montés de part et d'autre : sur un long fil et un téléphone
-        // modeste, c'est ce qui fait saccader le défilement.
-        //
-        // `removeClippedSubviews` n'est pas activé : il vide les vues sorties
-        // du champ, et sur des bulles de hauteurs inégales il laisse des trous
-        // blancs à la remontée.
-        initialNumToRender={15}
-        maxToRenderPerBatch={10}
-        windowSize={11}
-        updateCellsBatchingPeriod={50}
-        contentContainerStyle={[styles.contenu, { paddingTop: espacements.md }]}
-        ListHeaderComponent={
-          <View style={styles.entete}>
-            <SelecteurHumeur />
-
-            {!cles?.echangePret ? (
-              <Carte discrete>
-                <Texte variante="petit">
-                  {cles?.mienne
-                    ? `${autre.prenom} n’a pas encore ouvert la conversation sur son appareil. Tant que sa clé n’est pas publiée, rien ne peut être chiffré pour lui.`
-                    : 'Préparation de vos clés de chiffrement…'}
-                </Texte>
-              </Carte>
-            ) : null}
-
-            {fil.some((m) => m.illisible) ? (
-              <Carte discrete>
-                <Texte variante="surtitre">Messages d’avant</Texte>
-                <Texte variante="petit" style={styles.intro}>
-                  Certains messages ont été chiffrés avec des clés qui n’existent
-                  plus sur cet appareil — après une réinstallation, par exemple. Ils
-                  restent illisibles ici, et le resteront : personne, pas même le
-                  serveur, ne peut les rouvrir. C’est la contrepartie du chiffrement
-                  de bout en bout.
-                </Texte>
-                <Texte variante="meta" style={styles.intro}>
-                  Tout ce que vous vous écrivez maintenant s’ouvre normalement.
-                </Texte>
-              </Carte>
-            ) : null}
-
-            {horsLigne ? (
-              <Carte discrete>
-                <Texte variante="petit">
-                  Sans connexion. Vous voyez la conversation telle qu’elle était ;
-                  rien ne peut partir pour l’instant.
-                </Texte>
-              </Carte>
-            ) : null}
-
-            {erreur ? (
-              <Carte discrete>
-                <Texte variante="petit" style={styles.erreur}>
-                  {erreur}
-                </Texte>
-              </Carte>
-            ) : null}
-
-            {nombre ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setVerificationOuverte((v) => !v)}
-              >
-                <Texte variante="meta" style={styles.sceau}>
-                  Chiffré de bout en bout · toucher pour vérifier
-                </Texte>
-                {verificationOuverte ? (
-                  <Carte discrete>
-                    <Texte variante="sousTitre" style={styles.nombre}>
-                      {nombre}
-                    </Texte>
-                    <Texte variante="meta">
-                      Comparez ce nombre à voix haute avec {autre.prenom}. S’il
-                      diffère, quelqu’un s’est interposé — et le serveur ne pourrait
-                      pas vous le dire lui-même.
-                    </Texte>
-                  </Carte>
-                ) : null}
-              </Pressable>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          <Texte variante="corpsDoux" style={styles.vide}>
-            Rien encore. Le premier mot est souvent le plus simple.
-          </Texte>
-        }
-        renderItem={({ item }) =>
-          item.sorte === 'jour' ? (
-            <View style={styles.jour}>
-              <Texte variante="meta" style={styles.jourTexte}>
-                {item.libelle}
-              </Texte>
-            </View>
-          ) : (
-            <BulleMessage
-              message={item.message}
-              deMoi={item.message.auteurId === partenaireId}
-              suiteDuPrecedent={item.suiteDuPrecedent}
-              dernierDuGroupe={item.dernierDuGroupe}
-              cite={citations.get(item.message.id)}
-              onAppuiLong={viser}
-              {...(item.message.retire || item.message.illisible
-                ? {}
-                : { onGlisserPourRepondre: setReponseA })}
-            />
-          )
-        }
-        ListFooterComponent={
-          // Dans le fil et pas seulement dans l'en-tête : c'est là que le
-          // regard se trouve quand on attend une réponse.
-          activiteAutre?.ecrit ? (
-            <View style={styles.saisieBulle}>
-              <PointsDeSaisie taille={6} />
-            </View>
-          ) : null
-        }
-        onScroll={({ nativeEvent }) => {
-          const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-          const restant =
-            contentSize.height - layoutMeasurement.height - contentOffset.y;
-          // Une hauteur d'écran de tolérance : on considère qu'on « suit » la
-          // conversation sans exiger d'être collé au dernier pixel.
-          const proche = restant < layoutMeasurement.height * 0.5;
-          presDuBasRef.current = proche;
-          if (proche !== presDuBas) setPresDuBas(proche);
-        }}
-        scrollEventThrottle={64}
-        onContentSizeChange={() => {
-          // À l'ouverture, on **saute** au dernier message au lieu d'y
-          // défiler. L'animation traversait tout l'historique : sur une
-          // conversation de plusieurs mois, on regardait la liste dérouler
-          // des semaines de messages avant d'arriver au dernier.
-          if (!premierCadrage.current) {
-            premierCadrage.current = true;
-            liste.current?.scrollToEnd({ animated: false });
-            return;
-          }
-          // Ensuite seulement, l'animation a du sens : elle accompagne
-          // l'arrivée d'un message pendant qu'on regarde.
-          if (presDuBasRef.current) {
-            liste.current?.scrollToEnd({ animated: true });
-          }
-        }}
+        fil={fil}
+        moiId={partenaireId}
+        onAppuiLong={viser}
+        onRepondre={setReponseA}
+        annexes={annexes}
+        onChargerAnciens={remonter}
+        onChercher={chercher}
       />
-
-      {/* La barre d'onglets est en position absolue : sans sa hauteur ajoutée
-          ici, le champ de saisie disparaissait derrière elle. */}
-      {!presDuBas ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Revenir aux derniers messages"
-          onPress={() => liste.current?.scrollToEnd({ animated: true })}
-          style={({ pressed }) => [
-            styles.retourBas,
-            {
-              // Même calcul que la barre de saisie : sans cela le bouton
-              // resterait à sa place quand le clavier monte et la barre
-              // passerait par-dessus.
-              bottom:
-                (clavierOuvert ? 0 : marges.bottom + chrome.barreOnglets) +
-                HAUTEUR_BARRE_SAISIE,
-            },
-            pressed && styles.envoiPresse,
-          ]}
-        >
-          <Feather name="chevron-down" size={20} color={colors.texte} />
-        </Pressable>
-      ) : null}
 
       {reponseA ? (
         <View style={styles.reponse}>
@@ -795,16 +527,32 @@ export function ChatEcran() {
         </View>
       ) : null}
 
+      {erreurVocale || erreurAppel ? (
+        <Pressable
+          onPress={() => {
+            setErreurVocale(undefined);
+            useAppels.setState({ erreur: undefined });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Masquer ce message"
+          style={styles.erreurVocale}
+        >
+          <Texte variante="petit">{erreurVocale ?? erreurAppel}</Texte>
+        </Pressable>
+      ) : null}
+
       <View
         style={[
           styles.barre,
           {
             // Clavier fermé, il faut dégager la barre d'onglets ; clavier
             // ouvert, elle est masquée et lui réserver sa hauteur creuserait
-            // un vide sous le champ de saisie.
-            paddingBottom: clavierOuvert
-              ? espacements.sm
-              : marges.bottom + chrome.barreOnglets + espacements.sm,
+            // un vide sous le champ de saisie. Le panneau d'emoji la dégage
+            // lui-même.
+            paddingBottom:
+              clavierOuvert || emojisOuverts
+                ? espacements.sm
+                : marges.bottom + chrome.barreOnglets + espacements.sm,
           },
         ]}
       >
@@ -846,6 +594,9 @@ export function ChatEcran() {
           }}
           multiline
         />
+        {/* Dès qu'on écrit, le champ reprend toute la place. */}
+        {brouillon ? null : <BoutonHumeur />}
+
         {/* Le micro cède la place à la flèche dès qu'on écrit : c'est
             l'usage, et ça évite deux boutons d'envoi côte à côte. */}
         {brouillon.trim() ? (
@@ -853,10 +604,10 @@ export function ChatEcran() {
             accessibilityRole="button"
             accessibilityLabel="Envoyer"
             onPress={() => void envoyerLe()}
-            disabled={!cles?.echangePret || envoiEnCours}
+            disabled={!cles?.echangePret}
             style={({ pressed }) => [
               styles.envoi,
-              (!cles?.echangePret || envoiEnCours) && styles.envoiInactif,
+              !cles?.echangePret && styles.envoiInactif,
               pressed && styles.envoiPresse,
             ]}
           >
@@ -877,20 +628,9 @@ export function ChatEcran() {
         )}
       </View>
 
-      {erreurVocale || erreurAppel ? (
-        <Pressable
-          onPress={() => setErreurVocale(undefined)}
-          accessibilityRole="button"
-          accessibilityLabel="Masquer ce message"
-          style={styles.erreurVocale}
-        >
-          <Texte variante="petit">{erreurVocale ?? erreurAppel}</Texte>
-        </Pressable>
-      ) : null}
-
       <ActionsMessage
         visible={!!visee}
-        emojis={visee && !visee.retire ? EMOJIS_REACTION : []}
+        emojis={visee && !visee.retire && !visee.envoi ? EMOJIS_REACTION : []}
         {...(visee
           ? {
               emojiChoisi: visee.reactions.find(
@@ -912,7 +652,7 @@ export function ChatEcran() {
       />
 
       {emojisOuverts ? (
-        <View style={{ paddingBottom: marges.bottom }}>
+        <View style={{ paddingBottom: marges.bottom + chrome.barreOnglets }}>
           <SelecteurEmoji
             onChoisir={(emoji) => setBrouillon((texte) => texte + emoji)}
           />
@@ -936,32 +676,6 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   centre: { justifyContent: 'center', paddingHorizontal: margeEcran },
   intro: { marginTop: espacements.xs },
   action: { marginTop: espacements.lg },
-  sceau: { textAlign: 'center', paddingVertical: espacements.xs },
-  entete: { gap: espacements.md, marginBottom: espacements.md },
-  contenu: {
-    paddingHorizontal: margeEcran,
-    paddingBottom: espacements.md,
-    gap: espacements.sm,
-  },
-  nombre: { marginTop: espacements.xs, letterSpacing: 2 },
-  /** Bulle vide à gauche, aux dimensions d'un message court. */
-  /**
-   * Bouton de retour en bas. Au-dessus de la barre de saisie et aligné à
-   * droite, là où le pouce l'atteint sans changer la prise du téléphone.
-   */
-  retourBas: {
-    position: 'absolute',
-    right: margeEcran,
-    width: 40,
-    height: 40,
-    borderRadius: rayons.rond,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.fondEleve,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.bordure,
-    ...ombres.flottant,
-  },
   /** Rappel du message auquel on répond, juste au-dessus du champ. */
   reponse: {
     flexDirection: 'row',
@@ -977,28 +691,6 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     borderLeftColor: colors.accent,
   },
   reponseTexte: { flex: 1, minWidth: 0, gap: 1 },
-  saisieBulle: {
-    alignSelf: 'flex-start',
-    marginTop: espacements.sm,
-    paddingVertical: espacements.sm + 2,
-    paddingHorizontal: espacements.md,
-    borderRadius: rayons.lg,
-    borderBottomLeftRadius: rayons.sm,
-    backgroundColor: colors.fondEleve,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.bordure,
-  },
-  jour: {
-    alignSelf: 'center',
-    marginVertical: espacements.md,
-    paddingVertical: espacements.xxs,
-    paddingHorizontal: espacements.sm,
-    borderRadius: rayons.rond,
-    backgroundColor: colors.fondNuance,
-  },
-  jourTexte: { textTransform: 'capitalize' },
-  vide: { textAlign: 'center', marginTop: espacements.xl },
-  erreur: { color: colors.tendresse },
   barre: {
     flexDirection: 'row',
     alignItems: 'flex-end',

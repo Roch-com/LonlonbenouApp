@@ -14,14 +14,17 @@
  */
 
 import {
+  corrigerReponse,
   estLaPorteuse,
   estScelleMessage,
   marquerEchangee,
   parcoursParId,
   PARCOURS,
+  peutAbandonnerSeul,
   recommanderParcours,
   repondreSeance,
   vueParcours,
+  type ParcoursEngage,
   type PartenaireId,
   type RecommandationParcours,
   type SignauxParcours,
@@ -41,7 +44,10 @@ export type RefusParcours =
   | 'deja_repondu'
   | 'parcours_termine'
   | 'reponses_incompletes'
-  | 'deja_echangee';
+  | 'deja_echangee'
+  | 'pas_encore_repondu'
+  /** Les deux ont écrit : corriger serait répondre à ce qu'on vient de lire. */
+  | 'reponses_ouvertes';
 
 export interface ServiceParcours {
   lister(
@@ -75,6 +81,30 @@ export interface ServiceParcours {
     lecteurId: PartenaireId,
     parcoursId: string,
     seanceId: string,
+  ): Promise<{ ok: boolean; motif?: RefusParcours; vue?: VueParcours }>;
+  /** Corrige sa réponse, tant que l'autre n'a pas écrit la sienne. */
+  corriger(
+    coupleId: string,
+    auteurId: PartenaireId,
+    parcoursId: string,
+    seanceId: string,
+    texteScelle: string,
+  ): Promise<{ ok: boolean; motif?: RefusParcours; vue?: VueParcours }>;
+  /**
+   * Abandonne, ou propose d'abandonner si l'autre a déjà écrit. La vue rendue
+   * dit lequel : `engage` à faux, ou `arret` posé. Recommencer, c'est
+   * abandonner puis engager de nouveau.
+   */
+  abandonner(
+    coupleId: string,
+    lecteurId: PartenaireId,
+    parcoursId: string,
+  ): Promise<{ ok: boolean; motif?: RefusParcours; vue?: VueParcours }>;
+  /** Renonce à la proposition d'abandon, ou la décline. */
+  poursuivre(
+    coupleId: string,
+    lecteurId: PartenaireId,
+    parcoursId: string,
   ): Promise<{ ok: boolean; motif?: RefusParcours; vue?: VueParcours }>;
 }
 
@@ -247,6 +277,77 @@ export function creerServiceParcours(depot: Depot): ServiceParcours {
         ok: true,
         vue: vueParcours(parcours, resultat.engage, lecteurId),
       };
+    },
+
+    async corriger(coupleId, auteurId, parcoursId, seanceId, texteScelle) {
+      const acces = await autoriser(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const parcours = parcoursParId(parcoursId);
+      if (!parcours) return { ok: false, motif: 'parcours_inconnu' };
+      if (!estScelleMessage(texteScelle)) {
+        return { ok: false, motif: 'texte_non_scelle' };
+      }
+
+      const engage = await depot.parcours.parId(coupleId, parcoursId);
+      if (!engage) return { ok: false, motif: 'parcours_non_engage' };
+
+      const resultat = corrigerReponse(
+        engage,
+        seanceId,
+        auteurId,
+        texteScelle,
+        new Date().toISOString(),
+      );
+      if (!resultat.ok) return { ok: false, motif: resultat.motif };
+
+      await depot.parcours.enregistrer(coupleId, resultat.engage);
+      return {
+        ok: true,
+        vue: vueParcours(parcours, resultat.engage, auteurId),
+      };
+    },
+
+    async abandonner(coupleId, lecteurId, parcoursId) {
+      const acces = await autoriser(depot, coupleId, lecteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const parcours = parcoursParId(parcoursId);
+      if (!parcours) return { ok: false, motif: 'parcours_inconnu' };
+
+      const engage = await depot.parcours.parId(coupleId, parcoursId);
+      // Déjà abandonné, peut-être par l'autre au même moment : c'est fait.
+      if (!engage) {
+        return { ok: true, vue: vueParcours(parcours, undefined, lecteurId) };
+      }
+
+      const accorde = !!engage.arret && engage.arret.par !== lecteurId;
+      if (accorde || peutAbandonnerSeul(engage, lecteurId)) {
+        await depot.parcours.abandonner(coupleId, parcoursId);
+        return { ok: true, vue: vueParcours(parcours, undefined, lecteurId) };
+      }
+
+      const propose: ParcoursEngage = {
+        ...engage,
+        arret: engage.arret ?? { par: lecteurId, le: new Date().toISOString() },
+      };
+      await depot.parcours.enregistrer(coupleId, propose);
+      return { ok: true, vue: vueParcours(parcours, propose, lecteurId) };
+    },
+
+    async poursuivre(coupleId, lecteurId, parcoursId) {
+      const acces = await autoriser(depot, coupleId, lecteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const parcours = parcoursParId(parcoursId);
+      if (!parcours) return { ok: false, motif: 'parcours_inconnu' };
+
+      const engage = await depot.parcours.parId(coupleId, parcoursId);
+      if (!engage) return { ok: false, motif: 'parcours_non_engage' };
+
+      const { arret: _, ...suite } = engage;
+      await depot.parcours.enregistrer(coupleId, suite);
+      return { ok: true, vue: vueParcours(parcours, suite, lecteurId) };
     },
   };
 }

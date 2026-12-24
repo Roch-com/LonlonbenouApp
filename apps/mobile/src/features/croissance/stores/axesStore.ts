@@ -29,8 +29,10 @@ import {
   cloturerServeur,
   contribuerServeur,
   listerAxes,
+  modifierAxeServeur,
   ouvrirAxeServeur,
   reconnaitreProgresServeur,
+  retirerDeLAxeServeur,
 } from '../api/axes.api';
 
 interface EtatAxes {
@@ -59,6 +61,18 @@ interface EtatAxes {
     besoin: string,
   ) => Promise<boolean>;
   cloturer: (coupleId: string, axeId: string, cloture: boolean) => Promise<boolean>;
+  modifier: (
+    coupleId: string,
+    axeId: string,
+    theme: ThemeAxe,
+    titre: string,
+    importance?: NiveauImportance,
+  ) => Promise<boolean>;
+  retirerMaPart: (coupleId: string, axeId: string) => Promise<boolean>;
+  /** Supprime, ou propose de le faire si l'autre y a écrit. Le serveur tranche. */
+  supprimer: (coupleId: string, axeId: string) => Promise<boolean>;
+  /** Renonce à la suppression proposée, ou la décline. */
+  garder: (coupleId: string, axeId: string) => Promise<boolean>;
   vider: () => void;
 }
 
@@ -77,10 +91,15 @@ export const useAxes = create<EtatAxes>()(
         }));
 
       /** Toute écriture suit le même chemin : serveur d'abord, état ensuite. */
-      const ecrire = async (operation: () => Promise<AxeVisible>) => {
+      const ecrire = async (
+        operation: () => Promise<AxeVisible | null>,
+        axeId?: string,
+      ) => {
         set({ erreur: undefined });
         try {
-          fusionner(await operation());
+          const axe = await operation();
+          if (axe) fusionner(axe);
+          else set((e) => ({ axes: e.axes.filter((a) => a.id !== axeId) }));
           return true;
         } catch (erreur) {
           set({
@@ -137,6 +156,24 @@ export const useAxes = create<EtatAxes>()(
 
         cloturer: (coupleId, axeId, cloture) =>
           ecrire(() => cloturerServeur(coupleId, axeId, cloture)),
+
+        modifier: (coupleId, axeId, theme, titre, importance) =>
+          ecrire(() =>
+            modifierAxeServeur(coupleId, axeId, {
+              theme,
+              titre,
+              ...(importance ? { importance } : {}),
+            }),
+          ),
+
+        retirerMaPart: (coupleId, axeId) =>
+          ecrire(() => retirerDeLAxeServeur(coupleId, axeId, 'contribution')),
+
+        supprimer: (coupleId, axeId) =>
+          ecrire(() => retirerDeLAxeServeur(coupleId, axeId, ''), axeId),
+
+        garder: (coupleId, axeId) =>
+          ecrire(() => retirerDeLAxeServeur(coupleId, axeId, 'suppression')),
 
         vider: () =>
           set({

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import type { Theme } from '@lonlonbenu/shared';
+import type { AxeVisible, Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useRouter } from 'expo-router';
 import { Bouton, Carte, EtatVide, Texte } from '@/components/ui';
@@ -11,6 +11,7 @@ import {
   useSessionServeur,
   useServeurFaitAutorite,
 } from '@/features/reglages/stores/sessionServeurStore';
+import { usePartageServeurActif } from '@/features/reglages/stores/partagesServeurStore';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
 import { CarteAxe } from './CarteAxe';
 import { NouvelAxe } from './NouvelAxe';
@@ -30,6 +31,7 @@ export function SectionAxes() {
   const etat = useSessionServeur((e) => e.etat);
   const coupleId = useSessionServeur((e) => e.coupleId);
   const partenaireId = useSessionServeur((e) => e.partenaireId);
+  const actif = usePartageServeurActif('croissance');
   const connecte = useServeurFaitAutorite();
 
   const axes = useAxes((e) => e.axes);
@@ -42,6 +44,10 @@ export function SectionAxes() {
   const contribuer = useAxes((e) => e.contribuer);
   const cloturer = useAxes((e) => e.cloturer);
   const reconnaitreProgres = useAxes((e) => e.reconnaitreProgres);
+  const modifier = useAxes((e) => e.modifier);
+  const retirerMaPart = useAxes((e) => e.retirerMaPart);
+  const supprimer = useAxes((e) => e.supprimer);
+  const garder = useAxes((e) => e.garder);
 
   useEffect(() => {
     if (connecte && coupleId && partenaireId) {
@@ -52,11 +58,9 @@ export function SectionAxes() {
   if (etat === 'anonyme') {
     return (
       <Carte>
-        <Texte variante="titre">Un espace qui vit sur le serveur</Texte>
+        <Texte variante="titre">Vos axes, à deux</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Les axes de croissance se travaillent à deux, depuis deux appareils. Ils
-          ont donc besoin d’un compte — c’est ce qui permet à ce que vous déposez
-          d’arriver jusqu’à {autre.prenom}.
+          Connectez-vous pour les partager avec {autre.prenom}.
         </Texte>
         <View style={styles.action}>
           <Bouton
@@ -73,8 +77,7 @@ export function SectionAxes() {
       <Carte>
         <Texte variante="titre">Il manque {autre.prenom}</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Votre compte existe, mais il n’est encore relié à personne. L’appairage se
-          fait une seule fois, avec un code à se transmettre.
+          Reliez vos comptes avec un code, une seule fois.
         </Texte>
         <View style={styles.action}>
           <Bouton
@@ -97,23 +100,49 @@ export function SectionAxes() {
   const enCours = axes.filter((a) => !a.clotureLe);
   const clotures = axes.filter((a) => a.clotureLe);
 
+  const carte = (axe: AxeVisible) => (
+    <CarteAxe
+      key={axe.id}
+      axe={axe}
+      autre={autre}
+      moiId={partenaireId}
+      lectureSeule={horsLigne}
+      erreur={erreur}
+      onContribuer={(ressenti, besoin) =>
+        contribuer(coupleId!, axe.id, ressenti, besoin)
+      }
+      onModifier={(theme, titre, importance) =>
+        modifier(coupleId!, axe.id, theme, titre, importance)
+      }
+      onRetirerMaPart={() => retirerMaPart(coupleId!, axe.id)}
+      onSupprimer={() => supprimer(coupleId!, axe.id)}
+      onGarder={() => void garder(coupleId!, axe.id)}
+      onCloturer={() => void cloturer(coupleId!, axe.id, true)}
+      onRouvrir={() => void cloturer(coupleId!, axe.id, false)}
+      onReconnaitreProgres={() => void reconnaitreProgres(coupleId!, axe.id)}
+    />
+  );
+
+  const consentement = (
+    <Carte>
+      <ConsentementServeur
+        coupleId={coupleId!}
+        module="croissance"
+        prenomAutre={autre.prenom}
+        onChange={() => void charger(coupleId!, partenaireId!)}
+      />
+    </Carte>
+  );
+
   return (
     <View style={styles.section}>
-      <Carte>
-        <ConsentementServeur
-          coupleId={coupleId!}
-          module="croissance"
-          prenomAutre={autre.prenom}
-          onChange={() => void charger(coupleId!, partenaireId!)}
-        />
-      </Carte>
+      {/* Une fois accordé des deux côtés, le réglage laisse la place aux axes. */}
+      {actif ? null : consentement}
 
       {horsLigne ? (
         <Carte discrete>
           <Texte variante="petit">
-            Sans connexion pour l’instant. Vous voyez l’état
-            {synchroniseeLe ? ` d’${ilYA(synchroniseeLe)}` : ' précédent'} ; rien ne
-            peut être déposé tant que le serveur n’est pas joignable.
+            Hors ligne{synchroniseeLe ? ` · à jour ${ilYA(synchroniseeLe)}` : ''}.
           </Texte>
         </Carte>
       ) : null}
@@ -129,8 +158,9 @@ export function SectionAxes() {
       {!horsLigne ? (
         <NouvelAxe
           prenomAutre={autre.prenom}
+          erreur={erreur}
           onOuvrir={(theme, titre, importance) =>
-            void ouvrirAxe(coupleId!, theme, titre, importance)
+            ouvrirAxe(coupleId!, theme, titre, importance)
           }
         />
       ) : null}
@@ -143,51 +173,22 @@ export function SectionAxes() {
 
       {!chargement && axes.length === 0 && !erreur ? (
         <EtatVide icone="compass">
-          Aucun axe pour l’instant. Un axe n’est pas un reproche : c’est un sujet
-          que vous décidez de regarder à deux.
+          Un sujet que vous décidez de regarder à deux, sans reproche.
         </EtatVide>
       ) : null}
 
-      {enCours.map((axe) => (
-        <CarteAxe
-          key={axe.id}
-          axe={axe}
-          autre={autre}
-          lectureSeule={horsLigne}
-          onContribuer={(ressenti, besoin) =>
-            void contribuer(coupleId!, axe.id, ressenti, besoin)
-          }
-          onCloturer={() => void cloturer(coupleId!, axe.id, true)}
-          onRouvrir={() => void cloturer(coupleId!, axe.id, false)}
-          onReconnaitreProgres={() => void reconnaitreProgres(coupleId!, axe.id)}
-          moiId={partenaireId}
-        />
-      ))}
+      {enCours.map(carte)}
 
       {clotures.length > 0 ? (
         <>
           <Texte variante="surtitre" style={styles.sousTitre}>
             Axes clôturés
           </Texte>
-          {clotures.map((axe) => (
-            <CarteAxe
-              key={axe.id}
-              axe={axe}
-              autre={autre}
-              lectureSeule={horsLigne}
-              onContribuer={(ressenti, besoin) =>
-                void contribuer(coupleId!, axe.id, ressenti, besoin)
-              }
-              onCloturer={() => void cloturer(coupleId!, axe.id, true)}
-              onRouvrir={() => void cloturer(coupleId!, axe.id, false)}
-              onReconnaitreProgres={() =>
-                void reconnaitreProgres(coupleId!, axe.id)
-              }
-              moiId={partenaireId}
-            />
-          ))}
+          {clotures.map(carte)}
         </>
       ) : null}
+
+      {actif ? consentement : null}
     </View>
   );
 }

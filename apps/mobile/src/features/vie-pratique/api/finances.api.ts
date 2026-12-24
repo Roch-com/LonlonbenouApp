@@ -6,6 +6,8 @@ export interface ReglagesFinancesServeur {
   devise: string;
   /** Parts de répartition, scellées : elles disent les revenus de chacun. */
   reglesScellees?: string;
+  /** Budget mensuel du foyer, scellé lui aussi. */
+  budgetScelle?: string;
   majLe: string;
 }
 
@@ -54,6 +56,8 @@ export async function definirReglagesServeur(
     devise?: string;
     /** `null` efface les règles et revient au partage égal. */
     reglesScellees?: string | null;
+    /** `null` retire le budget du mois. */
+    budgetScelle?: string | null;
   },
 ): Promise<ReglagesFinancesServeur> {
   const { reglages } = await appeler<{ reglages: ReglagesFinancesServeur }>(
@@ -70,6 +74,18 @@ export function ajouterDepenseServeur(
 ): Promise<unknown> {
   return appeler(`/couples/${coupleId}/finances/depenses`, {
     methode: 'POST',
+    corps: { jour, contenuScelle },
+  });
+}
+
+export function modifierDepenseServeur(
+  coupleId: string,
+  id: string,
+  jour: string,
+  contenuScelle: string,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/finances/depenses/${id}`, {
+    methode: 'PUT',
     corps: { jour, contenuScelle },
   });
 }
@@ -95,13 +111,36 @@ export function ajouterFactureServeur(
   });
 }
 
-/** Arrêt, jamais suppression : des dépenses passées renvoient à la facture. */
-export function arreterFactureServeur(
+export function modifierFactureServeur(
   coupleId: string,
   id: string,
+  premiereEcheance: string,
+  periodicite: string,
+  contenuScelle: string,
 ): Promise<unknown> {
-  return appeler(`/couples/${coupleId}/finances/factures/${id}/arreter`, {
+  return appeler(`/couples/${coupleId}/finances/factures/${id}`, {
+    methode: 'PUT',
+    corps: { premiereEcheance, periodicite, contenuScelle },
+  });
+}
+
+/** Un abonnement terminé s'arrête et peut reprendre ; il reste dans l'historique. */
+export function basculerFactureServeur(
+  coupleId: string,
+  id: string,
+  action: 'arreter' | 'reprendre',
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/finances/factures/${id}/${action}`, {
     methode: 'POST',
+  });
+}
+
+export function supprimerFactureServeur(
+  coupleId: string,
+  id: string,
+): Promise<void> {
+  return appeler<void>(`/couples/${coupleId}/finances/factures/${id}`, {
+    methode: 'DELETE',
   });
 }
 

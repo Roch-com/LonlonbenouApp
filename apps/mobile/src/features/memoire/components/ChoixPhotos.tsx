@@ -5,19 +5,34 @@ import { PHOTOS_PAR_SOUVENIR, type Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { Bouton, Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
+import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { choisirDesPhotos } from '../services/photos';
+import { useCleDuCouple } from '../stores/souvenirsStore';
+import { PhotoScellee } from './PhotoScellee';
 
 interface Props {
   choisies: readonly string[];
   onChanger: (fichiers: string[]) => void;
+  /** Photos déjà rangées dans le souvenir qu'on corrige. */
+  existantes?: readonly string[];
+  onRetirerExistante?: (id: string) => void;
   /** Pendant l'envoi : retirer une photo déjà partie n'aurait pas d'effet. */
   fige: boolean;
 }
 
-/** Choix des photos d'un souvenir, avant de l'enregistrer. */
-export function ChoixPhotos({ choisies, onChanger, fige }: Props) {
+/** Choix des photos d'un souvenir. Rien ne bouge avant l'enregistrement. */
+export function ChoixPhotos({
+  choisies,
+  onChanger,
+  existantes = [],
+  onRetirerExistante,
+  fige,
+}: Props) {
+  const coupleId = useSessionServeur((e) => e.coupleId);
+  const cle = useCleDuCouple();
   const [erreur, setErreur] = useState(false);
-  const reste = PHOTOS_PAR_SOUVENIR - choisies.length;
+  const total = existantes.length + choisies.length;
+  const reste = PHOTOS_PAR_SOUVENIR - total;
 
   const choisir = async () => {
     setErreur(false);
@@ -31,25 +46,37 @@ export function ChoixPhotos({ choisies, onChanger, fige }: Props) {
 
   return (
     <View style={styles.bloc}>
-      {choisies.length > 0 ? (
+      {total > 0 ? (
         <View style={styles.rangee}>
+          {coupleId
+            ? existantes.map((id, i) => (
+                <View key={id} style={styles.case}>
+                  <PhotoScellee
+                    cle={cle}
+                    coupleId={coupleId}
+                    id={id}
+                    taille="vignette"
+                    etiquette={`Photo ${i + 1}`}
+                    style={styles.image}
+                  />
+                  {fige || !onRetirerExistante ? null : (
+                    <Retrait rang={i + 1} onPress={() => onRetirerExistante(id)} />
+                  )}
+                </View>
+              ))
+            : null}
           {choisies.map((uri, i) => (
             <View key={uri} style={styles.case}>
               <Image
                 source={{ uri }}
                 style={styles.image}
-                accessibilityLabel={`Photo choisie ${i + 1}`}
+                accessibilityLabel={`Photo choisie ${existantes.length + i + 1}`}
               />
               {fige ? null : (
-                <Pressable
+                <Retrait
+                  rang={existantes.length + i + 1}
                   onPress={() => onChanger(choisies.filter((u) => u !== uri))}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Retirer la photo ${i + 1}`}
-                  hitSlop={10}
-                  style={styles.retirer}
-                >
-                  <Feather name="x" size={14} color="#FFFFFF" />
-                </Pressable>
+                />
               )}
             </View>
           ))}
@@ -58,9 +85,7 @@ export function ChoixPhotos({ choisies, onChanger, fige }: Props) {
 
       {reste > 0 ? (
         <Bouton
-          libelle={
-            choisies.length > 0 ? 'Ajouter une autre photo' : 'Ajouter des photos'
-          }
+          libelle={total > 0 ? 'Ajouter une autre photo' : 'Ajouter des photos'}
           icone="image"
           ton="secondaire"
           disabled={fige}
@@ -69,10 +94,24 @@ export function ChoixPhotos({ choisies, onChanger, fige }: Props) {
       ) : null}
       <Texte variante="meta">
         {erreur
-          ? 'La galerie n’a pas pu s’ouvrir. Vérifiez l’accès aux photos dans les réglages du téléphone.'
-          : `Jusqu’à ${PHOTOS_PAR_SOUVENIR} photos. Vous seuls pouvez les voir.`}
+          ? 'Galerie inaccessible. Vérifiez l’accès aux photos dans les réglages.'
+          : `Jusqu’à ${PHOTOS_PAR_SOUVENIR} photos, visibles de vous deux seuls.`}
       </Texte>
     </View>
+  );
+}
+
+function Retrait({ rang, onPress }: { rang: number; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Retirer la photo ${rang}`}
+      hitSlop={10}
+      style={styles.retirer}
+    >
+      <Feather name="x" size={14} color="#FFFFFF" />
+    </Pressable>
   );
 }
 

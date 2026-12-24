@@ -17,6 +17,7 @@ import { SectionAgenda } from '../components/SectionAgenda';
 import { SectionProjets } from '../components/SectionProjets';
 import { SectionFinances } from '../components/SectionFinances';
 import { SectionSorties } from '../components/SectionSorties';
+import { ecouterLeCanal } from '@/features/presence/services/signalisation';
 import { useCycle } from '@/features/intimite/stores/cycleStore';
 import { useFinances } from '../stores/financesStore';
 import { useViePratique } from '../stores/viePratiqueStore';
@@ -59,14 +60,25 @@ export function ViePratiqueEcran() {
     }
   }, [connecte, coupleId, partenaireId, charger, chargerCycle, chargerFinances]);
 
+  // L'autre vient de changer quelque chose ici : on relit, pour ne pas
+  // corriger une version qui n'existe plus.
+  useEffect(() => {
+    if (!connecte || !coupleId || !partenaireId) return;
+    return ecouterLeCanal((message) => {
+      if ((message as { sorte: string }).sorte !== 'vie_pratique') return;
+      void charger(coupleId, partenaireId);
+      void chargerFinances(coupleId, partenaireId);
+    });
+  }, [connecte, coupleId, partenaireId, charger, chargerFinances]);
+
   if (etat === 'anonyme' || (etat === 'connecte' && !coupleId)) {
     return (
       <EcranOnglet section="Vie pratique">
         <EnTete titre="S’organiser à deux" />
         <Carte>
           <Texte variante="corpsDoux">
-            Un agenda commun, des projets communs : il faut deux comptes reliés pour
-            que ce que l’un ajoute parvienne à {autre.prenom}.
+            Reliez vos deux comptes pour partager agenda et projets avec{' '}
+            {autre.prenom}.
           </Texte>
           <View style={styles.action}>
             <Bouton
@@ -83,7 +95,7 @@ export function ViePratiqueEcran() {
 
   return (
     <EcranOnglet section="Vie pratique">
-      <EnTete titre="S’organiser à deux" sousTitre={SOUS_TITRES[onglet]} />
+      <EnTete titre="S’organiser à deux" />
 
       <Segments
         etiquette="Sections de la vie pratique"
@@ -95,9 +107,7 @@ export function ViePratiqueEcran() {
       {horsLigne ? (
         <Carte discrete>
           <Texte variante="petit">
-            Sans connexion. Vous voyez l’état
-            {synchroniseeLe ? ` d’${ilYA(synchroniseeLe)}` : ' précédent'} ; rien ne
-            peut être ajouté tant que le serveur n’est pas joignable.
+            Hors ligne{synchroniseeLe ? ` · à jour ${ilYA(synchroniseeLe)}` : ''}.
           </Texte>
         </Carte>
       ) : null}
@@ -110,7 +120,7 @@ export function ViePratiqueEcran() {
         </Carte>
       ) : null}
 
-      {chargement && !horsLigne ? (
+      {chargement && !horsLigne && !synchroniseeLe ? (
         <Carte discrete>
           <Texte variante="corpsDoux">Lecture en cours…</Texte>
         </Carte>
@@ -130,13 +140,6 @@ const SEGMENTS = [
   { cle: 'sorties', libelle: 'Sorties' },
   { cle: 'comptes', libelle: 'Comptes' },
 ] as const satisfies readonly { cle: Onglet; libelle: string }[];
-
-const SOUS_TITRES: Record<Onglet, string> = {
-  agenda: 'Un seul calendrier, visible pareil des deux côtés.',
-  projets: 'Ce que vous voulez faire arriver, découpé en étapes.',
-  sorties: 'Les envies, les dates, et ce qu’il en reste.',
-  comptes: 'Les dépenses communes, et où en est l’équilibre.',
-};
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   action: { marginTop: espacements.lg },

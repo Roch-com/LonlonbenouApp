@@ -12,6 +12,7 @@ import type {
   Evenement,
   Initiative,
   Projet,
+  Repetition,
 } from '@lonlonbenu/shared';
 import { appeler } from '@/lib/api/client';
 
@@ -34,6 +35,32 @@ export interface BrouillonEvenement {
   lieu?: string;
   note?: string;
   rappelHeures?: number;
+  repetition?: Repetition;
+}
+
+/** Ce qu'un formulaire de projet rend. `null` efface le champ. */
+export interface SaisieProjet {
+  titre: string;
+  categorie: CategorieProjet | null;
+  intention: string | null;
+  echeance: string | null;
+  /** Projet surprise : caché à l'autre jusqu'à ce jour. */
+  revelerLe: string | null;
+}
+
+export interface SaisieJalon {
+  titre: string;
+  echeance: string | null;
+  /** `null` : l'étape revient aux deux (§8.10). */
+  assigneA: string | null;
+}
+
+export interface CorrectionInitiative {
+  titre: string;
+  categorie: CategorieSortie;
+  /** Une fois vécue seulement. */
+  souvenir?: string | null;
+  vecueLe?: string;
 }
 
 export function ajouterEvenementServeur(
@@ -42,6 +69,17 @@ export function ajouterEvenementServeur(
 ): Promise<unknown> {
   return appeler(`/couples/${coupleId}/vie-pratique/evenements`, {
     methode: 'POST',
+    corps: brouillon,
+  });
+}
+
+export function modifierEvenementServeur(
+  coupleId: string,
+  id: string,
+  brouillon: BrouillonEvenement,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/vie-pratique/evenements/${id}`, {
+    methode: 'PUT',
     corps: brouillon,
   });
 }
@@ -57,27 +95,42 @@ export function supprimerEvenementServeur(
 
 export function creerProjetServeur(
   coupleId: string,
-  titre: string,
-  intention?: string,
-  categorie?: CategorieProjet,
+  saisie: SaisieProjet,
 ): Promise<unknown> {
   return appeler(`/couples/${coupleId}/vie-pratique/projets`, {
     methode: 'POST',
-    corps: { titre, intention, ...(categorie ? { categorie } : {}) },
+    corps: saisie,
+  });
+}
+
+export function modifierProjetServeur(
+  coupleId: string,
+  projetId: string,
+  saisie: SaisieProjet,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/vie-pratique/projets/${projetId}`, {
+    methode: 'PUT',
+    corps: saisie,
+  });
+}
+
+export function supprimerProjetServeur(
+  coupleId: string,
+  projetId: string,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/vie-pratique/projets/${projetId}`, {
+    methode: 'DELETE',
   });
 }
 
 export function ajouterJalonServeur(
   coupleId: string,
   projetId: string,
-  titre: string,
-  echeance?: string,
-  /** Absent : le jalon revient aux deux (§8.10). */
-  assigneA?: string,
+  saisie: SaisieJalon,
 ): Promise<unknown> {
   return appeler(`/couples/${coupleId}/vie-pratique/projets/${projetId}/jalons`, {
     methode: 'POST',
-    corps: { titre, echeance, ...(assigneA ? { assigneA } : {}) },
+    corps: saisie,
   });
 }
 
@@ -85,10 +138,47 @@ export function cocherJalonServeur(
   coupleId: string,
   projetId: string,
   jalonId: string,
+  /** L'état voulu : deux personnes qui cochent ensemble ne se défont pas. */
+  fait: boolean,
 ): Promise<unknown> {
   return appeler(
     `/couples/${coupleId}/vie-pratique/projets/${projetId}/jalons/${jalonId}`,
-    { methode: 'PUT' },
+    { methode: 'PUT', corps: { fait } },
+  );
+}
+
+export function modifierJalonServeur(
+  coupleId: string,
+  projetId: string,
+  jalonId: string,
+  saisie: SaisieJalon,
+): Promise<unknown> {
+  return appeler(
+    `/couples/${coupleId}/vie-pratique/projets/${projetId}/jalons/${jalonId}/contenu`,
+    { methode: 'PUT', corps: saisie },
+  );
+}
+
+export function deplacerJalonServeur(
+  coupleId: string,
+  projetId: string,
+  jalonId: string,
+  sens: 'haut' | 'bas',
+): Promise<unknown> {
+  return appeler(
+    `/couples/${coupleId}/vie-pratique/projets/${projetId}/jalons/${jalonId}/rang`,
+    { methode: 'PUT', corps: { sens } },
+  );
+}
+
+export function supprimerJalonServeur(
+  coupleId: string,
+  projetId: string,
+  jalonId: string,
+): Promise<unknown> {
+  return appeler(
+    `/couples/${coupleId}/vie-pratique/projets/${projetId}/jalons/${jalonId}`,
+    { methode: 'DELETE' },
   );
 }
 
@@ -133,6 +223,29 @@ export function vivreInitiativeServeur(
   return appeler(`/couples/${coupleId}/vie-pratique/initiatives/${id}`, {
     methode: 'PUT',
     corps: { action: 'vivre', souvenir },
+  });
+}
+
+export function corrigerInitiativeServeur(
+  coupleId: string,
+  id: string,
+  correction: CorrectionInitiative,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/vie-pratique/initiatives/${id}`, {
+    methode: 'PUT',
+    corps: { action: 'modifier', ...correction },
+  });
+}
+
+/** Retirer la date d'une sortie prévue, ou revenir sur une sortie notée vécue. */
+export function revenirSurInitiativeServeur(
+  coupleId: string,
+  id: string,
+  action: 'deprogrammer' | 'rouvrir',
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/vie-pratique/initiatives/${id}`, {
+    methode: 'PUT',
+    corps: { action },
   });
 }
 

@@ -39,6 +39,8 @@ interface EtatComplicite {
 
   charger: (coupleId: string, jour: string) => Promise<void>;
   repondre: (coupleId: string, jour: string, texte: string) => Promise<boolean>;
+  /** Possible tant que l'autre n'a pas répondu. */
+  retirer: (coupleId: string, jour: string) => Promise<boolean>;
   vider: () => void;
 }
 
@@ -78,6 +80,22 @@ export const useComplicite = create<EtatComplicite>()((set) => ({
           methode: 'PUT',
           corps: { jour, texteScelle: scellerMessage(cle, nonce, propre) },
         }),
+      });
+      return true;
+    } catch (cause) {
+      set({ erreur: messageLisible(cause) });
+      return false;
+    }
+  },
+
+  async retirer(coupleId, jour) {
+    set({ erreur: undefined });
+    try {
+      set({
+        vue: await appeler<VueEchange>(
+          `/couples/${coupleId}/complicite?jour=${jour}`,
+          { methode: 'DELETE' },
+        ),
       });
       return true;
     } catch (cause) {

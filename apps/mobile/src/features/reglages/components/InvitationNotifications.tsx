@@ -33,8 +33,7 @@ export function InvitationNotifications() {
       onPress={() => router.push('/notifications')}
     >
       <Texte variante="corps" style={styles.texte}>
-        Elles ne sont pas encore autorisées sur ce téléphone : app fermée, rien ne
-        vous parvient.
+        Autorisez-les pour être prévenu·e, même l’app fermée.
       </Texte>
     </CarteLien>
   );

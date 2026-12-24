@@ -147,6 +147,17 @@ LONLONBENU_R2_CLE_SECRETE     Secret Access Key du même jeton
 LONLONBENU_R2_ADRESSE         facultatif : adresse d'un compartiment européen
 ```
 
+Annonce d'une nouvelle version, servie par `/version`. Sans la première, ou si
+l'une est invalide, rien n'est annoncé. L'ordre à suivre est dans `CLAUDE.md` :
+
+```
+LONLONBENU_VERSION_DERNIERE   dernière version installable, par exemple 0.6.0
+LONLONBENU_VERSION_MINIMALE   facultatif : en dessous, la mise à jour est exigée
+LONLONBENU_LIEN_ANDROID       https:// ou market://details?…
+LONLONBENU_LIEN_IOS           https:// ou itms-apps://
+LONLONBENU_NOUVEAUTES         facultatif : trois au plus, séparées par |
+```
+
 ### Le fichier `.env`
 
 `npm run dev` et `npm run start` chargent `apps/api/.env` via `--env-file`.
@@ -353,6 +364,10 @@ faible :
 **L'envoi est irréversible** : ni `DELETE`, ni `PUT` sur le contenu. Un texte
 offert appartient aussi à celui qui l'a reçu ; le reprendre serait le lui
 retirer.
+
+Chacun peut la **masquer chez soi** (`PUT /confidences/:id/masquage`), et la
+ressortir. Rangé à part, dans `confidences_masquees` : l'autre n'en reçoit
+aucune trace.
 
 L'accusé de lecture n'est posable que par le **destinataire** — sans quoi il ne
 signifierait plus que l'autre a reçu — et ne se remet pas à jour à chaque

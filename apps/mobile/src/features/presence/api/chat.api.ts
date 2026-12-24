@@ -27,7 +27,32 @@ export interface MessageScelle {
   /** Message retiré par son auteur : l'enveloppe ne contient plus rien. */
   retireLe?: string;
   reactions?: ReactionScellee[];
-  vocal?: NoteVocaleScellee;
+  /** L'audio ne descend qu'à l'écoute : voir `lireAudio`. */
+  vocal?: { dureeS: number; audioScelle?: string };
+  /** Message de ce téléphone, pas encore confirmé par le serveur. */
+  envoi?: EnvoiLocal;
+}
+
+export interface EnvoiLocal {
+  /** Le serveur reconnaît à lui un envoi qu'il avait déjà reçu. */
+  idClient: string;
+  /** Clé publique pour laquelle l'enveloppe a été scellée. */
+  clePour: string;
+  etat: 'en_cours' | 'echec';
+}
+
+export interface PageDeChat {
+  /** Du plus ancien au plus récent. */
+  messages: MessageScelle[];
+  /** Curseur vers les plus anciens. Absent : il n'y en a pas. */
+  suite?: string;
+  /** À redonner dans `depuis`. Absent d'un serveur qui ne pagine pas. */
+  instant?: string;
+  nonLus?: number;
+  epingle?: EpingleServeur;
+  annexes?: MessageScelle[];
+  modifies?: MessageScelle[];
+  modifiesTronques?: boolean;
 }
 
 export interface EpingleServeur {
@@ -60,22 +85,63 @@ export async function lireCles(coupleId: string): Promise<ClesDuCouple> {
   return cles;
 }
 
-export async function listerMessages(coupleId: string): Promise<MessageScelle[]> {
+/**
+ * Une page du fil, la dernière par défaut.
+ *
+ * Un serveur d'avant la pagination ignore les paramètres et rend tout : la
+ * réponse n'a alors pas d'`instant`.
+ */
+export function lirePage(
+  coupleId: string,
+  demande: {
+    limite: number;
+    avant?: string | undefined;
+    depuis?: string | undefined;
+    avec?: readonly string[];
+  },
+): Promise<PageDeChat> {
+  const parametres = [`limite=${demande.limite}`];
+  if (demande.avant) parametres.push(`avant=${encodeURIComponent(demande.avant)}`);
+  if (demande.depuis)
+    parametres.push(`depuis=${encodeURIComponent(demande.depuis)}`);
+  if (demande.avec?.length) parametres.push(`avec=${demande.avec.join(',')}`);
+  return appeler<PageDeChat>(`/couples/${coupleId}/chat?${parametres.join('&')}`);
+}
+
+/** Quelques messages désignés, sans leur page : une épingle, une citation. */
+export async function lireMessagesParIds(
+  coupleId: string,
+  ids: readonly string[],
+): Promise<MessageScelle[]> {
   const { messages } = await appeler<{ messages: MessageScelle[] }>(
-    `/couples/${coupleId}/chat`,
+    `/couples/${coupleId}/chat/messages?ids=${ids.join(',')}`,
   );
   return messages;
+}
+
+export async function lireAudio(coupleId: string, id: string): Promise<string> {
+  const { audioScelle } = await appeler<{ audioScelle: string }>(
+    `/couples/${coupleId}/chat/messages/${id}/audio`,
+  );
+  return audioScelle;
 }
 
 export async function envoyerEnveloppe(
   coupleId: string,
   enveloppe: string,
-  /** Note vocale accompagnant le message, déjà scellée. */
-  vocal?: NoteVocaleScellee,
+  options: {
+    idClient: string;
+    /** Note vocale accompagnant le message, déjà scellée. */
+    vocal?: NoteVocaleScellee | undefined;
+  },
 ): Promise<MessageScelle> {
+  const { idClient, vocal } = options;
   const { message } = await appeler<{ message: MessageScelle }>(
     `/couples/${coupleId}/chat`,
-    { methode: 'POST', corps: { enveloppe, ...(vocal ? { vocal } : {}) } },
+    {
+      methode: 'POST',
+      corps: { enveloppe, idClient, ...(vocal ? { vocal } : {}) },
+    },
   );
   return message;
 }

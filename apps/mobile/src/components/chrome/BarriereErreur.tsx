@@ -59,8 +59,7 @@ export class BarriereErreur extends Component<Props, Etat> {
         <Carte>
           <Texte variante="titre">Cette partie n’a pas pu s’afficher</Texte>
           <Texte variante="corpsDoux" style={styles.intro}>
-            Rien n’est perdu et rien n’a été envoyé de travers. Le reste de
-            l’application fonctionne normalement.
+            Rien n’est perdu. Le reste de l’app fonctionne.
           </Texte>
 
           <View style={styles.details}>

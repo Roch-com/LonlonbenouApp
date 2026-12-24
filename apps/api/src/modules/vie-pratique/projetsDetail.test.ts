@@ -71,7 +71,10 @@ describe('catégorie de projet', () => {
   it('accepte chacune des catégories du catalogue', async () => {
     const s = await monterServeur();
     for (const c of CATEGORIES_PROJET) {
-      const r = await creer(s, GAELLE, { titre: `Projet ${c.code}`, categorie: c.code });
+      const r = await creer(s, GAELLE, {
+        titre: `Projet ${c.code}`,
+        categorie: c.code,
+      });
       expect(r.statusCode).toBe(201);
     }
   });

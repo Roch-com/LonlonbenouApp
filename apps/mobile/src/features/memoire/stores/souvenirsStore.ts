@@ -35,6 +35,7 @@ import {
 import {
   ajouterSouvenirServeur,
   listerSouvenirs,
+  modifierSouvenirServeur,
   supprimerSouvenirServeur,
 } from '../api/souvenirs.api';
 
@@ -72,6 +73,19 @@ interface EtatSouvenirs {
     /** Fichiers choisis sur ce téléphone, dans l'ordre. */
     fichiers?: readonly string[],
   ) => Promise<boolean>;
+  modifier: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    jour: string,
+    contenu: ContenuSouvenir,
+    photos: {
+      /** Identifiants de photos à retirer du souvenir. */
+      retirees: readonly string[];
+      /** Fichiers à y ajouter, dans l'ordre. */
+      ajoutees: readonly string[];
+    },
+  ) => Promise<boolean>;
   supprimer: (coupleId: string, moiId: string, id: string) => Promise<boolean>;
   vider: () => void;
 }
@@ -90,6 +104,35 @@ export const useSouvenirs = create<EtatSouvenirs>()(
           erreur: undefined,
         });
       };
+
+      /** Dépose les fichiers un à un et rend leurs identifiants. */
+      const deposer = async (
+        cle: Uint8Array,
+        coupleId: string,
+        fichiers: readonly string[],
+      ) => {
+        const photos: string[] = [];
+        for (const [i, fichier] of fichiers.entries()) {
+          set({ progres: `Photo ${i + 1} sur ${fichiers.length}` });
+          photos.push(await deposerPhoto(cle, coupleId, fichier));
+        }
+        return photos;
+      };
+
+      const sceller = (cle: Uint8Array, contenu: ContenuSouvenir) =>
+        scellerMessage(
+          cle,
+          Crypto.getRandomBytes(LONGUEUR_NONCE),
+          JSON.stringify(contenu),
+        );
+
+      const signaler = (erreur: unknown) =>
+        set({
+          erreur:
+            erreur instanceof ErreurApi && erreur.genre === 'hors_ligne'
+              ? 'Sans connexion, ce souvenir ne peut pas être enregistré. Votre saisie est restée dans le champ.'
+              : messageLisible(erreur),
+        });
 
       return {
         scelles: [],
@@ -125,30 +168,58 @@ export const useSouvenirs = create<EtatSouvenirs>()(
           }
 
           try {
-            const photos: string[] = [];
-            for (const [i, fichier] of fichiers.entries()) {
-              set({ progres: `Photo ${i + 1} sur ${fichiers.length}` });
-              photos.push(await deposerPhoto(cle, coupleId, fichier));
-            }
-
-            const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
             await ajouterSouvenirServeur(
               coupleId,
               sorte,
               jour,
-              scellerMessage(cle, nonce, JSON.stringify(contenu)),
+              sceller(cle, contenu),
+              await deposer(cle, coupleId, fichiers),
+            );
+            oublierLesDepots();
+            await relire(coupleId, moiId);
+            return true;
+          } catch (erreur) {
+            signaler(erreur);
+            return false;
+          } finally {
+            set({ progres: undefined });
+          }
+        },
+
+        async modifier(coupleId, moiId, id, jour, contenu, { retirees, ajoutees }) {
+          set({ erreur: undefined });
+          const cle = await cleDuCouple();
+          if (!cle) {
+            set({ erreur: MESSAGE_SANS_CLE });
+            return false;
+          }
+
+          try {
+            let photos: string[] | undefined;
+            if (retirees.length > 0 || ajoutees.length > 0) {
+              const nouvelles = await deposer(cle, coupleId, ajoutees);
+              // La liste envoyée remplace l'ancienne : on repart de celle du
+              // serveur, sans quoi une photo que l'autre vient d'ajouter
+              // disparaîtrait.
+              await relire(coupleId, moiId);
+              const actuelles = get().scelles.find((s) => s.id === id)?.photos ?? [];
+              photos = [
+                ...actuelles.filter((p) => !retirees.includes(p)),
+                ...nouvelles,
+              ];
+            }
+            await modifierSouvenirServeur(
+              coupleId,
+              id,
+              jour,
+              sceller(cle, contenu),
               photos,
             );
             oublierLesDepots();
             await relire(coupleId, moiId);
             return true;
           } catch (erreur) {
-            set({
-              erreur:
-                erreur instanceof ErreurApi && erreur.genre === 'hors_ligne'
-                  ? 'Sans connexion, ce souvenir ne peut pas être enregistré. Votre saisie est restée dans le champ.'
-                  : messageLisible(erreur),
-            });
+            signaler(erreur);
             return false;
           } finally {
             set({ progres: undefined });

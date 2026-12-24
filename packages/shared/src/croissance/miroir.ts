@@ -137,7 +137,46 @@ export function deposerContribution(
     throw new Error('Un axe n’accueille que les deux partenaires du couple');
   }
 
-  return { ...axe, contributions };
+  // Ce qui vient d'être écrit n'était pas dans l'axe que l'un proposait
+  // d'effacer : la proposition tombe.
+  const { suppression: _, ...reste } = axe;
+  return { ...reste, contributions };
+}
+
+/**
+ * Peut-on retirer sa part ?
+ *
+ * Tant que le miroir est fermé, oui : personne ne l'a lue. Une fois ouvert,
+ * non — déposer, lire, retirer laisserait l'un lu et l'autre couvert. Il reste
+ * à corriger sa part, ou à effacer l'axe d'un commun accord.
+ */
+export function peutRetirerSaPart(
+  axe: Pick<AxeCroissance, 'contributions'>,
+  partenaireId: PartenaireId,
+): boolean {
+  return (
+    axe.contributions.length === 1 &&
+    axe.contributions[0]!.partenaireId === partenaireId
+  );
+}
+
+/**
+ * Peut-on supprimer l'axe sans demander ?
+ *
+ * Seulement qui l'a ouvert, et tant que l'autre n'y a rien laissé : ni part, ni
+ * progrès reconnu. Au-delà, l'effacer détruirait les mots de quelqu'un d'autre,
+ * et il faut l'accord des deux — la même règle dans les deux sens.
+ */
+export function peutSupprimerSeul(
+  axe: Pick<AxeCroissance, 'ouvertPar' | 'reconnaissances'>,
+  lautreAContribue: boolean,
+  moiId: PartenaireId,
+): boolean {
+  return (
+    axe.ouvertPar === moiId &&
+    !lautreAContribue &&
+    !(axe.reconnaissances ?? []).some((r) => r.partenaireId !== moiId)
+  );
 }
 
 /**

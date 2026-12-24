@@ -22,10 +22,12 @@ import {
 } from '@/design/ThemeProvider';
 import { GardeVerrou } from '@/features/reglages/components/GardeVerrou';
 import { GardeOnboarding } from '@/features/reglages/components/GardeOnboarding';
+import { CoucheMiseAJour } from '@/features/reglages/components/CoucheMiseAJour';
 import { configurerAffichagePush } from '@/features/reglages/services/affichagePush';
 import { useInscriptionPush } from '@/features/reglages/hooks/useInscriptionPush';
 import { useRepriseAuPremierPlan } from '@/features/reglages/hooks/useRepriseAuPremierPlan';
 import { Ouverture } from '@/components/chrome/Ouverture';
+import { SynchroProfil } from '@/features/reglages/components/SynchroProfil';
 import { CoucheAppel } from '@/features/presence/components/CoucheAppel';
 import { demarrerLaSurveillance } from '@/lib/surveillance';
 // Import pour effet de bord : les tâches d’arrière-plan doivent être définies
@@ -37,6 +39,19 @@ import '@/features/presence/services/tachesPosition';
 // une erreur survenue pendant ce rendu — le cas le plus fréquent — échapperait
 // au suivi.
 const surveille = demarrerLaSurveillance();
+
+/** Les pages de « Mon compte » : elles se suivent, elles glissent de côté. */
+const PAGES_DU_COMPTE = [
+  'adresse',
+  'changer-mot-de-passe',
+  'appareils',
+  'verrou',
+  'verrou-modules',
+  'apparence',
+  'questions',
+  'exporter',
+  'supprimer-compte',
+] as const;
 
 function DispositionRacine() {
   const colors = useCouleurs();
@@ -147,6 +162,13 @@ function DispositionRacine() {
                   }}
                 />
                 <Stack.Screen
+                  name="profil"
+                  options={{
+                    presentation: 'modal',
+                    animation: 'slide_from_bottom',
+                  }}
+                />
+                <Stack.Screen
                   name="nous"
                   options={{
                     presentation: 'modal',
@@ -168,6 +190,30 @@ function DispositionRacine() {
                   }}
                 />
                 <Stack.Screen
+                  name="version"
+                  options={{
+                    presentation: 'modal',
+                    animation: 'slide_from_bottom',
+                  }}
+                />
+                <Stack.Screen
+                  name="presence-reglages"
+                  options={{
+                    presentation: 'modal',
+                    animation: 'slide_from_right',
+                  }}
+                />
+                {PAGES_DU_COMPTE.map((page) => (
+                  <Stack.Screen
+                    key={page}
+                    name={page}
+                    options={{
+                      presentation: 'modal',
+                      animation: 'slide_from_right',
+                    }}
+                  />
+                ))}
+                <Stack.Screen
                   name="dissociation"
                   options={{
                     presentation: 'modal',
@@ -178,7 +224,11 @@ function DispositionRacine() {
               {/* Par-dessus la pile : un appel entrant doit s'afficher quel
                   que soit l'écran ouvert. */}
               <CoucheAppel />
+              <SynchroProfil />
             </GardeOnboarding>
+            {/* Hors de l'onboarding, qui parle lui aussi au serveur, mais sous le
+                verrou. */}
+            <CoucheMiseAJour />
           </GardeVerrou>
         </Ouverture>
       </KeyboardProvider>

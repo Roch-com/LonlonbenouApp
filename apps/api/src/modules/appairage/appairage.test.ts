@@ -83,6 +83,23 @@ describe('vérification', () => {
     expect(axes.json().motif).toBe('partage_inactif');
   });
 
+  it('fait naître le couple avec ses deux prénoms', async () => {
+    const { app, depot } = await monter();
+    const emise = await emettre(app);
+    const { coupleId } = (await accepter(app, emise.invitationId, emise.code)).json();
+
+    const enregistre = await depot.couples.parId(coupleId);
+    expect(
+      enregistre?.couple.partenaires.map((p) => [p.id, p.prenom, p.initiales]),
+    ).toEqual([
+      [ROCHAMBEAU, 'Rochambeau', 'R'],
+      [GAELLE, 'Gaëlle', 'G'],
+    ]);
+    // Le prénom n'a plus rien à faire dans une invitation consommée.
+    const invitation = await depot.invitations.parId(emise.invitationId);
+    expect(invitation?.emetteurPrenom).toBeUndefined();
+  });
+
   it('tolère minuscules, espaces et tirets', async () => {
     const { app } = await monter();
     const emise = await emettre(app);

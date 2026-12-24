@@ -44,7 +44,6 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
  * finis. L’écran n’a donc rien à masquer — il affiche ce qu’il reçoit.
  */
 export function CompliciteEcran() {
-  const autre = useAutre();
   const coupleId = useSessionServeur((e) => e.coupleId);
   const vue = useConnexion((e) => e.vue);
   const erreur = useConnexion((e) => e.erreur);
@@ -61,14 +60,7 @@ export function CompliciteEcran() {
 
   return (
     <EcranModale section="Complicité">
-      <EnTete
-        titre="Se retrouver"
-        sousTitre={
-          onglet === 'rituels'
-            ? 'Des idées, jamais des devoirs. Rien ne se coche ici.'
-            : `Ce qui vous touche, et ce qui touche ${autre.prenom}.`
-        }
-      />
+      <EnTete titre="Se retrouver" />
 
       <Segments
         etiquette="Sections de la complicité"
@@ -173,8 +165,7 @@ function SectionLangages({
             {repondues} sur {QUESTIONS_LANGAGES.length}
           </Texte>
           <Texte variante="corps" style={styles.espace}>
-            Ce qui vous touche le plus, entre les deux. Il n’y a pas de bonne
-            réponse — seulement la vôtre.
+            Ce qui vous touche le plus, entre les deux ?
           </Texte>
         </Carte>
 
@@ -267,8 +258,7 @@ function SectionLangages({
       {langages.etat === 'les_deux' ? (
         <Carte>
           <Texte variante="corps">
-            Ces résultats se discutent, ils ne se concluent pas. Personne n’est « un
-            type » : c’est une préférence, pas une nature.
+            Des préférences à discuter, pas des étiquettes.
           </Texte>
           <View style={styles.espace}>
             <Bouton

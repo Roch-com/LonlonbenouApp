@@ -56,6 +56,11 @@ dans le code.
   dans les deux, et la barre d'état y reste claire.
 - Une rubrique vide passe par `EtatVide`, un titre de carte par `surtitre`
   (sans capitales).
+- **Un texte se mérite.** Pas de phrase sous le titre d'un écran, pas
+  d'explication d'un réglage déjà accordé, une garantie se dit une seule fois
+  (« Qui voit quoi » la porte en entier). Restent : ce qui précède un
+  consentement, ce qui est irréversible, les réserves médicales, le rappel fait
+  au partenaire sur le cycle. Deux lignes au plus.
 - Vérifier à **360 points de large**, la largeur du couple pilote.
 
 ### Le logo — « Le Creux »
@@ -187,6 +192,32 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
   preview` doit montrer `EXPO_PUBLIC_API_URL`. Hors développement, l'absence
   d'adresse est désormais signalée à l'écran plutôt que déguisée en panne de
   réseau (`estConfigurationManquante` dans `lib/api/configuration.ts`).
+- **Mises à jour.** Deux chemins, à ne pas confondre :
+
+  - *Mineure* (JavaScript seul) : `eas update`, rien à annoncer. L'application
+    la télécharge en silence et propose de redémarrer ; elle ne redémarre
+    **jamais d'elle-même**. Le brouillon de la conversation est gardé
+    (`lib/brouillons.ts`), pas la saisie d'un formulaire ouvert.
+  - *Majeure* (nouveau binaire, `expo.version` montée) : c'est `GET /version`
+    qui l'annonce, depuis l'environnement du serveur et **sans toucher la base**.
+
+  Pour annoncer une majeure, dans cet ordre : **le binaire d'abord, l'annonce
+  ensuite.**
+
+  1. Construire et mettre en ligne le binaire, puis ouvrir son lien depuis un
+     téléphone.
+  2. Dans Render : `LONLONBENU_LIEN_ANDROID` et/ou `LONLONBENU_LIEN_IOS`
+     (`https://`, ou `market://details?…` / `itms-apps://`),
+     `LONLONBENU_NOUVEAUTES` (trois au plus, 80 caractères, séparées par `|`),
+     puis `LONLONBENU_VERSION_DERNIERE`, qui allume l'annonce.
+  3. Vérifier `/version`. `annonce: null` veut dire qu'une valeur manque ou est
+     fausse : une seule suffit à tout taire, et le journal de démarrage la nomme.
+  4. `LONLONBENU_VERSION_MINIMALE` en dernier, et seulement si l'ancienne version
+     ne peut plus fonctionner : en dessous, seul le SOS reste accessible. Le
+     serveur doit donc continuer d'accepter le SOS des anciennes versions.
+
+  Un binaire antérieur à cette fonction n'affiche rien tant qu'il n'a pas reçu
+  par `eas update` le JavaScript qui la porte.
 - **Ne jamais interroger la base plus souvent qu'elle ne s'endort.** Le
   balayage des rappels tournait toutes les cinq minutes dans le processus du
   serveur ; Neon suspend son calcul après cinq minutes d'inactivité. La base
@@ -298,6 +329,28 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
 - [x] Accueil et cloche mènent à ce qu'ils annoncent : `useAttentes` est leur
       source unique, `?section=…` ouvre le bon onglet (`useSectionDemandee`).
       L'identité des non-lus est celle **du serveur**, jamais `useMoi().id`.
+
+- [x] Gestion de compte, photos de profil et du couple, vie pratique complète
+      (migrations 023 à 028). Ce qu'il ne faut pas défaire :
+
+      - **Un bouton « + » unique**, `BoutonAjout`, à la même place sur chaque
+        écran. Pas de formulaire ouvert en permanence. Toucher un élément ouvre
+        sa fiche, où se trouvent Modifier et Supprimer.
+      - Confidences est un onglet ; Croissance s'ouvre depuis l'accueil et le
+        menu. `/croissance?section=confidences` redirige : d'anciennes
+        notifications y mènent encore.
+      - **Séparer les comptes commence par le serveur.** Le téléphone n'efface
+        rien tant qu'il n'a pas confirmé (`lib/coupure.ts`), et celui de l'autre
+        se vide aussi, en le disant. Toute nouvelle donnée locale s'ajoute à
+        `features/reglages/services/dissociation.ts`.
+      - **L'export rejoue les règles des écrans** (`compte.service.ts`) : axes
+        couverts, projets surprise et messages programmés de l'autre n'y sont
+        pas. Une nouvelle entité exportée passe par son filtre.
+      - « Qui a payé » porte l'identité **du serveur** (`usePersonnes`).
+      - La conversation se lit par pages (`chat.page`) ; toute lecture partielle
+        ignore un message programmé dont l'heure n'est pas venue.
+      - Une logique mobile à tester vit dans `apps/mobile/src/lib`, sans
+        importer de module natif, même indirectement.
 
 ### Ce qui reste, et pourquoi
 

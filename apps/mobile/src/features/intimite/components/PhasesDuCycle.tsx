@@ -52,8 +52,7 @@ export function PhasesDuCycle({ etat }: { etat: EtatCycle }) {
         <Jauge possibilite={aujourdhui} />
       </View>
       <Texte variante="petit">
-        Une estimation, jamais une certitude : même « faible », elle n’est pas
-        nulle.
+        Une estimation : même « faible », elle n’est pas nulle.
       </Texte>
 
       <View style={styles.separateur} />
@@ -84,7 +83,9 @@ export function PhasesDuCycle({ etat }: { etat: EtatCycle }) {
                   ? `Le ${jourCourt(p.debut)}`
                   : `Du ${jourCourt(p.debut)} au ${jourCourt(p.fin)}`}
               </Texte>
-              <Texte variante="petit">{EXPLICATIONS[p.phase]}</Texte>
+              {p.enCours ? (
+                <Texte variante="petit">{EXPLICATIONS[p.phase]}</Texte>
+              ) : null}
               <View style={styles.possibilite}>
                 <Jauge possibilite={p.possibilite} />
                 <Texte variante="meta">

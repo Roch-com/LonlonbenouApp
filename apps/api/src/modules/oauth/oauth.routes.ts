@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Depot } from '../../domaine/depot.ts';
+import { nettoyerNomAppareil } from '../compte/sessions.service.ts';
 import type {
   MotifOAuth,
   ServeurAutorisation,
@@ -113,10 +114,12 @@ export function enregistrerRoutesOAuth(
       code_verifier?: string;
       refresh_token?: string;
       client_id?: string;
+      appareil?: unknown;
     };
     if (!corps?.client_id) {
       return reponse.code(400).send({ erreur: 'invalid_request' });
     }
+    const appareil = nettoyerNomAppareil(corps.appareil);
 
     if (corps.grant_type === 'authorization_code') {
       if (!corps.code || !corps.code_verifier) {
@@ -126,6 +129,7 @@ export function enregistrerRoutesOAuth(
         code: corps.code,
         verificateurPkce: corps.code_verifier,
         clientId: corps.client_id,
+        appareil,
       });
       if (!resultat.ok) {
         const { statut, erreur } = ERREURS[resultat.motif];
@@ -141,6 +145,7 @@ export function enregistrerRoutesOAuth(
       const resultat = await autorisation.rafraichir({
         refreshToken: corps.refresh_token,
         clientId: corps.client_id,
+        appareil,
       });
       if (!resultat.ok) {
         const { statut, erreur } = ERREURS[resultat.motif];
@@ -163,6 +168,13 @@ export function enregistrerRoutesOAuth(
 
     const corps = requete.body as { refresh_token?: string } | undefined;
     await autorisation.revoquer(charge.jti, corps?.refresh_token);
+    // Sans cela, un téléphone déconnecté continuait d'être notifié.
+    if (charge.session) {
+      await depot.appareils.effacerDeLaSession(
+        charge.partenaireId,
+        charge.session,
+      );
+    }
     return reponse.code(204).send();
   });
 

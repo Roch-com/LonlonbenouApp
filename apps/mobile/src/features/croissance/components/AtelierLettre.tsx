@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AMORCES_LETTRE, etatDiffere } from '@lonlonbenu/shared';
+import { etatDiffere } from '@lonlonbenu/shared';
 import type { Brouillon } from '../stores/confidencesStore';
-import { Bouton, Carte, Champ, Puce, Texte } from '@/components/ui';
+import { Bouton, Carte, FeuilleActions, Texte } from '@/components/ui';
+import { BoutonActions } from '@/components/ui/BoutonActions';
 import { espacements } from '@/design/theme';
+import { brouillonActuel, useBrouillons } from '@/lib/brouillons';
 import { ilYA } from '@/lib/temps';
+import { FormulaireLettre, type SaisieLettre } from './FormulaireLettre';
 
 interface Props {
   brouillons: readonly Brouillon[];
   prenomAutre: string;
   /** Faux hors ligne : on peut ecrire, pas encore offrir. */
   envoiPossible: boolean;
-  onCreer: (titre: string, texte: string) => void;
   onModifier: (id: string, titre: string, texte: string) => void;
   onEnvoyer: (id: string) => void;
   onSupprimer: (id: string) => void;
@@ -20,104 +22,115 @@ interface Props {
 }
 
 /**
- * Écriture des lettres. Un brouillon reste privé aussi longtemps qu'on veut :
+ * Les lettres en cours d'écriture. Un brouillon reste privé aussi longtemps qu'on veut :
  * rien ne part sans un geste explicite, et il n'y a aucun compte à rebours.
  */
 export function AtelierLettre({
   brouillons,
   prenomAutre,
   envoiPossible,
-  onCreer,
   onModifier,
   onEnvoyer,
   onSupprimer,
   onDifferer,
 }: Props) {
-  const [enCoursId, setEnCoursId] = useState<string | null>(null);
-  const [redaction, setRedaction] = useState(false);
-  const [titre, setTitre] = useState('');
-  const [texte, setTexte] = useState('');
   const [aConfirmer, setAConfirmer] = useState<string | null>(null);
 
-  const reinitialiser = () => {
-    setRedaction(false);
-    setEnCoursId(null);
-    setTitre('');
-    setTexte('');
+  // Le brouillon reste retenu pendant que la feuille se referme.
+  const [choisi, setChoisi] = useState<Brouillon>();
+  const [feuille, setFeuille] = useState(false);
+
+  /** Présente : la feuille montre la lettre à reprendre, pas ses actions. */
+  const [saisie, setSaisie] = useState<SaisieLettre>();
+
+  const ouvrir = (brouillon: Brouillon, reprendre: boolean) => {
+    setChoisi(brouillon);
+    setSaisie(reprendre ? repriseDe(brouillon) : undefined);
+    setFeuille(true);
   };
 
   const enregistrer = () => {
-    if (!texte.trim()) return;
-    if (enCoursId) onModifier(enCoursId, titre, texte);
-    else onCreer(titre, texte);
-    reinitialiser();
+    if (choisi && saisie?.texte.trim()) {
+      onModifier(choisi.id, saisie.titre, saisie.texte);
+    }
+    if (choisi) garderLaReprise(choisi.id);
   };
 
-  const reprendre = (brouillon: Brouillon) => {
-    setEnCoursId(brouillon.id);
-    setTitre(brouillon.titre ?? '');
-    setTexte(brouillon.texte);
-    setRedaction(true);
-  };
+  const nom = (b: Brouillon) => b.titre ?? 'Lettre sans titre';
 
   return (
     <View style={styles.section}>
-      {redaction ? (
-        <Carte>
-          <Texte variante="surtitre">
-            {enCoursId ? 'Reprendre le brouillon' : 'Nouvelle lettre'}
-          </Texte>
-          <Texte variante="corpsDoux" style={styles.intro}>
-            Ce texte reste privé tant que vous ne l’envoyez pas. {prenomAutre} ne
-            sait pas qu’il existe.
-          </Texte>
-
-          {!enCoursId ? (
-            <View style={styles.puces}>
-              {AMORCES_LETTRE.map((amorce) => (
-                <Puce
-                  key={amorce}
-                  libelle={amorce}
-                  active={titre === amorce}
-                  onPress={() => setTitre(amorce)}
-                />
-              ))}
-            </View>
-          ) : null}
-
-          <View style={styles.champs}>
-            <Champ
-              etiquette="Titre (facultatif)"
-              value={titre}
-              onChangeText={setTitre}
-            />
-            <Champ
-              etiquette="Votre lettre"
-              placeholder="Prenez le temps qu’il faut."
-              value={texte}
-              onChangeText={setTexte}
-              multiline
-              style={styles.zoneTexte}
-            />
-            <Bouton
-              libelle="Garder en brouillon"
-              onPress={enregistrer}
-              disabled={!texte.trim()}
-            />
-            <Bouton libelle="Annuler" ton="discret" onPress={reinitialiser} />
-          </View>
-        </Carte>
-      ) : (
-        <Bouton
-          libelle="Écrire une lettre"
-          ton="secondaire"
-          onPress={() => setRedaction(true)}
+      {choisi ? (
+        <FeuilleActions
+          visible={feuille}
+          onFermer={() => {
+            // Fermée d'un geste, la feuille garde ce qui a été écrit.
+            enregistrer();
+            setFeuille(false);
+          }}
+          titre={nom(choisi)}
+          actions={[
+            {
+              libelle: 'Modifier',
+              icone: 'edit-2',
+              onPress: () => {
+                setSaisie(repriseDe(choisi));
+                return false;
+              },
+            },
+            choisi.differeDepuis
+              ? {
+                  libelle: 'Finalement, la libérer',
+                  icone: 'unlock',
+                  onPress: () => onDifferer(choisi.id, false),
+                }
+              : {
+                  libelle: 'La garder jusqu’à demain',
+                  icone: 'clock',
+                  onPress: () => onDifferer(choisi.id, true),
+                },
+            {
+              libelle: 'Supprimer',
+              icone: 'trash-2',
+              grave: true,
+              onPress: () => {
+                garderLaReprise(choisi.id);
+                onSupprimer(choisi.id);
+              },
+            },
+          ]}
+          titreFormulaire="Reprendre la lettre"
+          formulaire={
+            saisie ? (
+              <FormulaireLettre
+                saisie={saisie}
+                onChanger={(suite) => {
+                  setSaisie(suite);
+                  garderLaReprise(choisi.id, suite);
+                }}
+                onEnregistrer={enregistrer}
+                onFini={() => setFeuille(false)}
+                onAnnuler={() => {
+                  garderLaReprise(choisi.id);
+                  setFeuille(false);
+                }}
+              />
+            ) : undefined
+          }
         />
-      )}
+      ) : null}
 
       {brouillons.map((brouillon) => (
         <Carte key={brouillon.id} discrete>
-          <Texte variante="surtitre">Brouillon · visible de vous seul·e</Texte>
+          <View style={styles.entete}>
+            <Texte variante="surtitre" style={styles.mention}>
+              Brouillon · pour vous seulement
+            </Texte>
+            <BoutonActions
+              de={nom(brouillon)}
+              onPress={() => ouvrir(brouillon, false)}
+            />
+          </View>
           {brouillon.titre ? (
             <Texte variante="sousTitre" style={styles.titreBrouillon}>
               {brouillon.titre}
@@ -136,17 +149,6 @@ export function AtelierLettre({
           <Texte variante="meta" style={styles.pied}>
             {etatDiffere(brouillon.differeDepuis).lecture}
           </Texte>
-
-          {!brouillon.differeDepuis ? (
-            <View style={styles.actions}>
-              <Bouton
-                libelle="La garder jusqu’à demain"
-                ton="discret"
-                pleineLargeur={false}
-                onPress={() => onDifferer(brouillon.id, true)}
-              />
-            </View>
-          ) : null}
 
           {aConfirmer === brouillon.id ? (
             <View style={styles.actions}>
@@ -172,7 +174,7 @@ export function AtelierLettre({
               <Bouton
                 libelle="Reprendre"
                 ton="secondaire"
-                onPress={() => reprendre(brouillon)}
+                onPress={() => ouvrir(brouillon, true)}
               />
               <Bouton
                 libelle={
@@ -187,18 +189,6 @@ export function AtelierLettre({
                   !envoiPossible || !etatDiffere(brouillon.differeDepuis).pret
                 }
               />
-              {brouillon.differeDepuis ? (
-                <Bouton
-                  libelle="Finalement, la libérer"
-                  ton="discret"
-                  onPress={() => onDifferer(brouillon.id, false)}
-                />
-              ) : null}
-              <Bouton
-                libelle="Supprimer ce brouillon"
-                ton="discret"
-                onPress={() => onSupprimer(brouillon.id)}
-              />
             </View>
           )}
         </Carte>
@@ -207,12 +197,32 @@ export function AtelierLettre({
   );
 }
 
+const contenuDe = (b: Brouillon): SaisieLettre => ({
+  titre: b.titre ?? '',
+  texte: b.texte,
+});
+
+/**
+ * Ce qui se retape dans un brouillon, tant qu'il n'est pas enregistré : si
+ * l'application se ferme, on le retrouve en reprenant la lettre.
+ */
+const cleDeReprise = (id: string) => `lettre.reprise:${id}`;
+
+function garderLaReprise(id: string, saisie?: SaisieLettre): void {
+  useBrouillons
+    .getState()
+    .ecrire(cleDeReprise(id), saisie ? JSON.stringify(saisie) : '');
+}
+
+function repriseDe(brouillon: Brouillon): SaisieLettre {
+  const garde = brouillonActuel(cleDeReprise(brouillon.id));
+  return garde ? (JSON.parse(garde) as SaisieLettre) : contenuDe(brouillon);
+}
+
 const styles = StyleSheet.create({
   section: { gap: espacements.md },
-  intro: { marginTop: espacements.xs, marginBottom: espacements.md },
-  puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
-  champs: { gap: espacements.sm, marginTop: espacements.md },
-  zoneTexte: { minHeight: 140, textAlignVertical: 'top' },
+  entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
+  mention: { flex: 1, minWidth: 0 },
   titreBrouillon: { marginTop: espacements.xs },
   pied: { marginTop: espacements.xs },
   actions: { gap: espacements.xs, marginTop: espacements.md },

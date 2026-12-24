@@ -14,7 +14,12 @@
  * d'ailleurs. Le planificateur ne s'accorde aucun privilège.
  */
 
-import { etatDuCycle, rappelsDus, rappelsPrivesDuCycle } from '@lonlonbenu/shared';
+import {
+  etatDuCycle,
+  prochainRappelAgenda,
+  rappelsDus,
+  rappelsPrivesDuCycle,
+} from '@lonlonbenu/shared';
 import type { Depot } from '../../domaine/depot.ts';
 import type { Expediteur } from '../notifications/expedition.ts';
 
@@ -32,6 +37,11 @@ export async function executerLesRappels(
   depot: Depot,
   expediteur: Expediteur,
   maintenant: Date = new Date(),
+  /**
+   * Reçoit l'heure du prochain rappel d'agenda. Après un redémarrage, c'est ce
+   * passage qui retrouve les échéances que la mémoire a perdues.
+   */
+  armer: (quand: Date) => void = () => undefined,
 ): Promise<RapportRappels> {
   const couples = await depot.couples.actifs();
   let emis = 0;
@@ -67,6 +77,9 @@ export async function executerLesRappels(
         depot.finances.factures(enregistrement.id),
       ]);
 
+    const suivant = prochainRappelAgenda(evenements, maintenant.toISOString());
+    if (suivant) armer(suivant);
+
     const [a, b] = enregistrement.couple.partenaires;
     const rappels = rappelsDus(
       {
@@ -84,8 +97,8 @@ export async function executerLesRappels(
     const prives = await rappelsDuCycle(enregistrement.id, dejaEmis);
     if (rappels.length === 0 && prives.length === 0) continue;
 
-    // Un rappel commun s'adresse toujours aux deux : c'est `rappelsDus` qui le
-    // décide, et le planificateur se contente de le respecter.
+    // Un rappel commun s'adresse aux deux, celui d'une surprise à son auteur
+    // seul : c'est `rappelsDus` qui le décide, et le planificateur le respecte.
     await expediteur.publier(
       [
         ...rappels.flatMap((rappel) =>

@@ -7,6 +7,7 @@ import { Ecran, EnTeteApp, RECOUVREMENT } from '@/components/ui';
 import { useNomEspace } from '@/features/reglages/stores/sessionServeurStore';
 import { useAttentes } from '@/features/reglages/hooks/useAttentes';
 import { BandeauReveil } from './BandeauReveil';
+import { CadreAjout, PLACE_BOUTON_AJOUT } from './BoutonAjout';
 import { enCascade, separerEnTete } from './composition';
 import { FeuilleAttentes } from './FeuilleAttentes';
 import { MenuPrincipal } from './MenuPrincipal';
@@ -75,16 +76,21 @@ export function EcranOnglet({
       <View style={heros ? styles.plein : styles.feuille}>
         <BandeauReveil />
 
-        <Ecran
-          dansOnglets
-          sousEnTete
-          defilable={defilable}
-          {...(heros ? { heros } : {})}
-          {...(onRafraichir ? { onRafraichir } : {})}
-          {...(rafraichissement !== undefined ? { rafraichissement } : {})}
-        >
-          {enCascade(contenu, enTete?.sousTitre)}
-        </Ecran>
+        <CadreAjout>
+          {(avecAjout) => (
+            <Ecran
+              dansOnglets
+              sousEnTete
+              defilable={defilable}
+              reserveBas={avecAjout ? PLACE_BOUTON_AJOUT : 0}
+              {...(heros ? { heros } : {})}
+              {...(onRafraichir ? { onRafraichir } : {})}
+              {...(rafraichissement !== undefined ? { rafraichissement } : {})}
+            >
+              {enCascade(contenu, enTete?.sousTitre)}
+            </Ecran>
+          )}
+        </CadreAjout>
       </View>
 
       <FeuilleAttentes

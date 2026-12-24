@@ -29,6 +29,15 @@ export function definitionCategorieEvenement(
   return trouve;
 }
 
+/** Au même jour de la semaine, au même quantième, ou à la même date. */
+export type Repetition = 'semaine' | 'mois' | 'annee';
+
+export const REPETITIONS: readonly { code: Repetition; libelle: string }[] = [
+  { code: 'semaine', libelle: 'Chaque semaine' },
+  { code: 'mois', libelle: 'Chaque mois' },
+  { code: 'annee', libelle: 'Chaque année' },
+] as const;
+
 export interface Evenement {
   id: string;
   titre: string;
@@ -51,6 +60,12 @@ export interface Evenement {
   visibilite: Visibilite;
   /** Heures avant le début. `undefined` = aucun rappel. */
   rappelHeures?: number;
+  /**
+   * L'événement revient. `debut` reste la première date : les suivantes s'en
+   * déduisent (`calendrier/recurrence.ts`), rien d'autre n'est enregistré.
+   * Modifier ou supprimer vaut donc pour toute la série.
+   */
+  repetition?: Repetition;
 }
 
 /** Délais de rappel proposés, en heures. */

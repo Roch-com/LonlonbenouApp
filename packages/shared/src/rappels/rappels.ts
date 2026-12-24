@@ -10,17 +10,20 @@
  *   - **Un rappel s'adresse toujours aux deux.** Le calendrier, les projets et
  *     les sorties sont partagés : il n'y a pas de raison qu'un seul soit
  *     prévenu, et prévenir l'un seulement reviendrait à lui confier la charge.
+ *     Seule exception : un projet surprise ne rappelle rien qu'à son auteur,
+ *     sans quoi la notification dévoilerait le cadeau.
  *   - **Chaque rappel a une clé d'idempotence.** On ne redit pas deux fois la
  *     même chose : c'est ce qui distingue un rappel utile d'un harcèlement.
  */
 
 import { joursEntre } from '../temps/jours';
 import { debutEnMs } from '../calendrier/agenda';
+import { prochaineOccurrence } from '../calendrier/recurrence';
 import { jalonFait } from '../projets/avancement';
 import type { PartenaireId } from '../types/couple';
 import type { Evenement } from '../types/calendrier';
 import type { Initiative } from '../types/initiatives';
-import type { Projet } from '../types/projets';
+import { encoreSecret, type Projet } from '../types/projets';
 import { facturesAVenir, texteRappelFacture } from '../finances/factures';
 import type { FactureScellee } from '../finances/factures';
 
@@ -69,22 +72,27 @@ export function rappelsDus(
   const emis = new Set(dejaEmis);
   const rappels: RappelPlanifie[] = [];
 
-  const ajouter = (cle: string, texte: string) => {
+  const ajouter = (
+    cle: string,
+    texte: string,
+    destinataires: readonly PartenaireId[] = partenaires,
+  ) => {
     if (emis.has(cle)) return;
     emis.add(cle);
-    rappels.push({ cle, destinataires: partenaires, texte });
+    rappels.push({ cle, destinataires, texte });
   };
 
-  for (const evenement of sources.evenements) {
-    if (evenement.rappelHeures === undefined) continue;
+  for (const enregistre of sources.evenements) {
+    if (enregistre.rappelHeures === undefined) continue;
 
+    const evenement = prochaineOccurrence(enregistre, maintenant);
     const debut = debutEnMs(evenement);
     // Horodatage illisible : on ne rappelle rien. `debutEnMs` rend `NaN`, et
     // toute comparaison avec `NaN` étant fausse, la garde ci-dessous ne
     // retenait pas l'événement — elle envoyait le rappel immédiatement.
     if (!Number.isFinite(debut)) continue;
 
-    const seuil = debut - evenement.rappelHeures * MS_PAR_HEURE;
+    const seuil = debut - enregistre.rappelHeures * MS_PAR_HEURE;
     // Ni trop tôt, ni après coup.
     if (instant < seuil || instant >= debut) continue;
 
@@ -92,13 +100,16 @@ export function rappelsDus(
       ? ''
       : ` à ${heureCourte(evenement.debut)}`;
     ajouter(
-      `evenement:${evenement.id}:${evenement.rappelHeures}`,
+      // La date est dans la clé : déplacer l'événement réarme son rappel, et
+      // chaque occurrence d'un événement qui revient a le sien.
+      `evenement:${evenement.id}:${enregistre.rappelHeures}:${evenement.debut}`,
       `${evenement.titre}${quand}${evenement.lieu ? ` · ${evenement.lieu}` : ''}`,
     );
   }
 
   for (const projet of sources.projets) {
     if (projet.archiveLe) continue;
+    const prevenus = encoreSecret(projet, maintenant) ? [projet.creePar] : partenaires;
 
     for (const jalon of projet.jalons) {
       if (jalonFait(jalon) || !jalon.echeance) continue;
@@ -112,6 +123,7 @@ export function rappelsDus(
         ecart === 0
           ? `« ${jalon.titre} », c’est pour aujourd’hui — projet ${projet.titre}.`
           : `« ${jalon.titre} », c’est pour demain — projet ${projet.titre}.`,
+        prevenus,
       );
     }
   }
@@ -134,4 +146,26 @@ export function rappelsDus(
   }
 
   return rappels;
+}
+
+/**
+ * Le prochain instant où un rappel d'agenda sera dû.
+ *
+ * Le réveil du serveur ne repasse que toutes les deux heures : sans cette
+ * échéance, un rappel demandé une heure avant partait trop tard, ou jamais.
+ */
+export function prochainRappelAgenda(
+  evenements: readonly Evenement[],
+  maintenant: string = new Date().toISOString(),
+): Date | undefined {
+  const instant = Date.parse(maintenant);
+  const seuils = evenements
+    .filter((e) => e.rappelHeures !== undefined)
+    .map(
+      (e) =>
+        debutEnMs(prochaineOccurrence(e, maintenant)) -
+        e.rappelHeures! * MS_PAR_HEURE,
+    )
+    .filter((seuil) => seuil > instant);
+  return seuils.length > 0 ? new Date(Math.min(...seuils)) : undefined;
 }

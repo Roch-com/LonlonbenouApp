@@ -8,6 +8,9 @@
  * existence et leur date suffisent, et c'est heureux — le serveur n'en connaît
  * pas davantage.
  *
+ * Le fil peut n'être chargé que par sa fin : l'appelant vérifie avec
+ * `useHistoriqueCouvert` que la période comptée y est tout entière.
+ *
  * Deux exclusions volontaires :
  *   - les brouillons de lettres, qui sont privés — les compter ferait fuiter
  *     leur existence par le score ;
@@ -30,6 +33,8 @@ export function useGestes(): Geste[] {
     const gestes: Geste[] = [];
 
     for (const m of fil) {
+      // Pas encore parti : ce n'est pas encore un geste pour l'autre.
+      if (m.envoi) continue;
       gestes.push({
         auteurId: m.auteurId,
         type: m.type === 'note_douce' ? 'note_douce' : 'message',
@@ -41,7 +46,10 @@ export function useGestes(): Geste[] {
       (s): s is NonNullable<typeof s> => !!s,
     );
     for (const s of statuts) {
-      gestes.push({ auteurId: s.partenaireId, type: 'statut', faitLe: s.majLe });
+      // Une humeur seule n'est pas un statut posé.
+      if (!s.sansStatut) {
+        gestes.push({ auteurId: s.partenaireId, type: 'statut', faitLe: s.majLe });
+      }
       if (s.humeurCode) {
         gestes.push({
           auteurId: s.partenaireId,

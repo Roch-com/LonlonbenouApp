@@ -32,9 +32,8 @@ export function EtapePartagesInitiaux() {
       <Carte>
         <Texte variante="titre">Carte & Présence</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Chacun active de son côté. Tant que vous n’êtes pas deux, rien n’est
-          visible — ni pour vous, ni pour {autre.prenom}. Vous pourrez revenir
-          là-dessus à tout moment, sans avoir à vous justifier.
+          Rien n’est visible tant que {autre.prenom} et vous ne l’avez pas activé
+          tous les deux.
         </Texte>
         {/* Sur le serveur dès que les comptes sont reliés : un consentement
             donné ici et gardé en local n'aurait jamais atteint l'autre. */}
@@ -52,9 +51,7 @@ export function EtapePartagesInitiaux() {
       <Carte>
         <Texte variante="titre">Cycle</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Si l’un de vous suit son cycle, c’est cette personne — et elle seule — qui
-          décide de ce qui est partagé, et qui peut en changer. Personne ne peut le
-          régler à sa place, pas même ici.
+          La personne qui suit son cycle décide seule de ce qui est partagé.
         </Texte>
 
         {coupleId ? (
@@ -67,8 +64,7 @@ export function EtapePartagesInitiaux() {
           </View>
         ) : (
           <Texte variante="meta" style={styles.mention}>
-            Ce module a besoin de vos deux comptes reliés. Vous le trouverez dans
-            l’app dès que ce sera fait — rien ne presse.
+            Disponible une fois vos comptes reliés.
           </Texte>
         )}
       </Carte>

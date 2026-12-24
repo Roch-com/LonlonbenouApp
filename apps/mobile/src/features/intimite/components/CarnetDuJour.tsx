@@ -125,7 +125,7 @@ export function CarnetDuJour({ coupleId, moiId, vue, lectureSeule }: Props) {
       {/* Dit au moment où l'on note, pas dans un réglage oublié. */}
       <Texte variante="meta" style={styles.mention}>
         {partage
-          ? 'À votre niveau de partage, votre partenaire voit l’énergie et l’humeur d’aujourd’hui. Rien d’autre de ce carnet.'
+          ? 'Votre partenaire voit l’énergie et l’humeur du jour, rien d’autre.'
           : 'Visible de vous seule.'}
       </Texte>
 
@@ -175,8 +175,7 @@ export function CarnetDuJour({ coupleId, moiId, vue, lectureSeule }: Props) {
         })}
       </Groupe>
       <Texte variante="meta" style={styles.mention}>
-        Les symptômes, le flux et les notes ne sont montrés à votre partenaire à
-        aucun niveau.
+        Flux, symptômes et notes ne sont jamais partagés.
       </Texte>
 
       <FeuilleModale

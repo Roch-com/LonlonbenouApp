@@ -1,12 +1,19 @@
 import { useState } from 'react';
-import { View } from 'react-native';
-import type { Theme } from '@lonlonbenu/shared';
+import { Pressable, View } from 'react-native';
+import { STATUTS, type Position, type Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Bouton, Carte, Champ, LigneContenu, Puce, Texte } from '@/components/ui';
-import { espacements } from '@/design/theme';
-import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
+import {
+  Bouton,
+  Carte,
+  FeuilleActions,
+  LigneContenu,
+  Texte,
+} from '@/components/ui';
+import { espacements, rayons } from '@/design/theme';
+import { releverLaPosition } from '../services/positionAppareil';
 import { usePosition } from '../stores/positionStore';
-import { LIEUX_SUGGERES, useLieux } from '../stores/lieuxStore';
+import { useLieux, type LieuFavori } from '../stores/lieuxStore';
+import { FormulaireLieu } from './FormulaireLieu';
 
 /**
  * Pôle ① — lieux favoris (§8.2).
@@ -27,106 +34,125 @@ import { LIEUX_SUGGERES, useLieux } from '../stores/lieuxStore';
  * ce projet refuse, même bien intentionnée.
  */
 export function LieuxFavoris() {
-  const coupleId = useSessionServeur((e) => e.coupleId);
   const mienne = usePosition((e) => e.mienne);
+  /** Relevée à l'ouverture du formulaire, et jamais envoyée d'ici. */
+  const [ici, setIci] = useState<Position>();
+  const position = ici ?? mienne;
   const permission = usePosition((e) => e.permission);
   const lieux = useLieux((e) => e.lieux);
   const ajouter = useLieux((e) => e.ajouter);
+  const modifier = useLieux((e) => e.modifier);
   const supprimer = useLieux((e) => e.supprimer);
-  const partenaireId = useSessionServeur((e) => e.partenaireId);
 
-  const [nom, setNom] = useState('');
-  const [statut, setStatut] = useState<string>();
+  // Le lieu reste retenu pendant que la feuille se referme.
+  const [choisi, setChoisi] = useState<LieuFavori>();
+  const [feuille, setFeuille] = useState(false);
+  /** L'identifiant du lieu corrigé, ou « nouveau ». */
+  const [saisie, setSaisie] = useState<string>();
 
   if (permission !== 'accordee') return null;
 
-  const enregistrer = () => {
-    if (!mienne || !nom.trim()) return;
-    ajouter(nom, mienne, statut);
-    setNom('');
-    setStatut(undefined);
-  };
+  const fermer = () => setSaisie(undefined);
 
   return (
     <Carte>
       <Texte variante="surtitre">Mes lieux</Texte>
       <Texte variante="petit" style={styles.mention}>
-        Ils restent sur ce téléphone. Votre partenaire voit « à la maison », jamais
-        l’adresse de la maison.
+        Gardés sur ce téléphone. L’adresse n’est jamais partagée.
       </Texte>
 
       {lieux.length > 0 ? (
         <View style={styles.liste}>
-          {lieux.map((lieu) => (
-            <LigneContenu
-              key={lieu.id}
-              icone="map-pin"
-              titre={lieu.nom}
-              detail={
-                lieu.statut
-                  ? `Propose « ${lieu.statut} » · ${lieu.rayonM} m`
-                  : `${lieu.rayonM} m autour`
-              }
-              onRetirer={() => supprimer(lieu.id)}
-            />
-          ))}
+          {lieux.map((lieu) =>
+            saisie === lieu.id ? (
+              <FormulaireLieu
+                key={lieu.id}
+                lieu={lieu}
+                onValider={(corrige) => modifier(lieu.id, corrige)}
+                onFermer={fermer}
+              />
+            ) : (
+              <Pressable
+                key={lieu.id}
+                onPress={() => {
+                  setChoisi(lieu);
+                  setFeuille(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${lieu.nom}, ${detail(lieu)}`}
+                accessibilityHint="Ouvre les actions"
+                style={({ pressed }) => [styles.touche, pressed && styles.pressee]}
+              >
+                <LigneContenu
+                  icone="map-pin"
+                  titre={lieu.nom}
+                  detail={detail(lieu)}
+                />
+              </Pressable>
+            ),
+          )}
         </View>
       ) : null}
 
-      <View style={styles.champs}>
-        <Texte variante="petit">
-          {mienne
-            ? 'Enregistrer l’endroit où vous êtes en ce moment :'
-            : 'En attente d’un premier relevé de position…'}
-        </Texte>
-
-        <View style={styles.puces}>
-          {LIEUX_SUGGERES.map((suggestion) => (
-            <Puce
-              key={suggestion.nom}
-              libelle={suggestion.nom}
-              active={nom === suggestion.nom}
-              onPress={() => {
-                setNom(suggestion.nom);
-                setStatut(suggestion.statut);
-              }}
-            />
-          ))}
-        </View>
-
-        <Champ
-          etiquette="Nom du lieu"
-          value={nom}
-          onChangeText={setNom}
-          placeholder="Maison, Travail…"
+      {saisie === 'nouveau' ? (
+        <FormulaireLieu
+          possible={!!position}
+          onValider={({ nom, statut, rayonM }) => {
+            if (position) ajouter(nom, position, statut, rayonM);
+          }}
+          onFermer={fermer}
         />
-
-        <Bouton
-          libelle="Enregistrer ici"
-          ton="secondaire"
-          icone="map-pin"
-          disabled={!mienne || !nom.trim()}
-          onPress={enregistrer}
-        />
-      </View>
-
-      {/* Poser son statut à la main reste possible : un lieu favori propose,
-          il ne décide pas à la place de la personne. */}
-      {coupleId && partenaireId && lieux.some((l) => l.statut) ? (
-        <View style={styles.champs}>
-          <Texte variante="meta">
-            Un lieu qui porte un statut le proposera à votre arrivée. Vous pouvez
-            toujours en poser un autre à la main juste au-dessus.
-          </Texte>
+      ) : (
+        <View style={styles.ajout}>
+          <Bouton
+            libelle="Enregistrer ce lieu"
+            ton="secondaire"
+            icone="map-pin"
+            onPress={() => {
+              setSaisie('nouveau');
+              setIci(undefined);
+              void releverLaPosition().then(setIci, () => undefined);
+            }}
+          />
         </View>
+      )}
+
+      {choisi ? (
+        <FeuilleActions
+          visible={feuille}
+          onFermer={() => setFeuille(false)}
+          titre={choisi.nom}
+          actions={[
+            {
+              libelle: 'Modifier',
+              icone: 'edit-2',
+              onPress: () => setSaisie(choisi.id),
+            },
+            {
+              libelle: 'Supprimer',
+              icone: 'trash-2',
+              grave: true,
+              onPress: () => supprimer(choisi.id),
+            },
+          ]}
+        />
       ) : null}
     </Carte>
   );
 }
 
-const styles = stylesDynamiques((_theme: Theme) => ({
+/** Le statut se lit en clair : son code n'a de sens que pour l'application. */
+function detail(lieu: LieuFavori): string {
+  const statut = STATUTS.find((s) => s.code === lieu.statut)?.libelle;
+  return statut
+    ? `Statut « ${statut} » à l’arrivée · ${lieu.rayonM} m`
+    : `${lieu.rayonM} m autour`;
+}
+
+const styles = stylesDynamiques(({ colors }: Theme) => ({
   mention: { marginTop: espacements.xs },
-  liste: { marginTop: espacements.lg, gap: espacements.md },
-  champs: { marginTop: espacements.lg, gap: espacements.sm },
-  puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
+  liste: { marginTop: espacements.md, gap: espacements.sm },
+  ajout: { marginTop: espacements.md },
+  touche: { borderRadius: rayons.md },
+  pressee: { backgroundColor: colors.effleurement },
 }));

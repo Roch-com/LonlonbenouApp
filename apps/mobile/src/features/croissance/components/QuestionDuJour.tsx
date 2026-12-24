@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { Bouton, Carte, Champ, Texte } from '@/components/ui';
+import { Bouton, Carte, Champ, FeuilleActions, Texte } from '@/components/ui';
+import { BoutonActions } from '@/components/ui/BoutonActions';
 import { espacements, rayons } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
@@ -24,19 +25,23 @@ const aujourdhui = () => new Date().toISOString().slice(0, 10);
  *
  * On peut réécrire sa réponse. Le miroir protège de l'influence, pas du droit
  * de se reprendre : une phrase qu'on regrette d'avoir mal dite doit pouvoir
- * être corrigée, y compris après que l'autre l'a lue.
+ * être corrigée, y compris après que l'autre l'a lue. La retirer, en revanche,
+ * n'est possible que tant que personne ne l'a lue : sinon il suffirait de
+ * répondre, de lire l'autre, puis de se reprendre.
  */
 export function QuestionDuJour() {
   const autre = useAutre();
   const coupleId = useSessionServeur((e) => e.coupleId);
   const charger = useComplicite((e) => e.charger);
   const repondre = useComplicite((e) => e.repondre);
+  const retirer = useComplicite((e) => e.retirer);
   const erreur = useComplicite((e) => e.erreur);
   const echange = useEchangeLisible();
 
   const [brouillon, setBrouillon] = useState('');
   const [ouvert, setOuvert] = useState(false);
   const [enCours, setEnCours] = useState(false);
+  const [feuille, setFeuille] = useState(false);
 
   const jour = aujourdhui();
 
@@ -60,9 +65,44 @@ export function QuestionDuJour() {
     }
   };
 
+  // Lu dans l'état, pas dans le texte : une réponse que ce téléphone ne sait
+  // plus ouvrir existe quand même, et se corrige ou se retire.
+  const jaiRepondu = echange.etat === 'moi_seul' || echange.etat === 'les_deux';
+  const reprendre = () => {
+    setBrouillon(echange.mienne ?? '');
+    setOuvert(true);
+  };
+
   return (
     <Carte>
-      <Texte variante="surtitre">La question du jour</Texte>
+      <View style={styles.entete}>
+        <Texte variante="surtitre" style={styles.surtitre}>
+          La question du jour
+        </Texte>
+        {jaiRepondu ? (
+          <BoutonActions de="ma réponse" onPress={() => setFeuille(true)} />
+        ) : null}
+      </View>
+      <FeuilleActions
+        visible={feuille}
+        onFermer={() => setFeuille(false)}
+        titre="Ma réponse"
+        actions={[
+          { libelle: 'Modifier', icone: 'edit-2', onPress: reprendre },
+          ...(echange.etat === 'moi_seul'
+            ? [
+                {
+                  libelle: 'Retirer',
+                  icone: 'trash-2' as const,
+                  grave: true,
+                  question: 'Retirer votre réponse du jour ?',
+                  onPress: () => retirer(coupleId, jour),
+                },
+              ]
+            : []),
+        ]}
+        erreur={erreur}
+      />
       <Texte variante="titre" style={styles.question}>
         {echange.question.texte}
       </Texte>
@@ -88,29 +128,26 @@ export function QuestionDuJour() {
       {ouvert ? (
         <View style={styles.champs}>
           <Champ
-            etiquette={echange.mienne ? 'Reprendre ma réponse' : 'Ma réponse'}
+            etiquette="Ma réponse"
             value={brouillon}
             onChangeText={setBrouillon}
             multiline
           />
           <Bouton
-            libelle="Répondre"
+            libelle={jaiRepondu ? 'Enregistrer' : 'Répondre'}
             enCours={enCours}
             disabled={!brouillon.trim()}
             onPress={() => void envoyer()}
           />
-          <Bouton libelle="Annuler" ton="discret" onPress={() => setOuvert(false)} />
-        </View>
-      ) : (
-        <View style={styles.champs}>
           <Bouton
-            libelle={echange.mienne ? 'Reprendre ma réponse' : 'Répondre'}
-            ton={echange.mienne ? 'discret' : 'secondaire'}
-            onPress={() => {
-              setBrouillon(echange.mienne ?? '');
-              setOuvert(true);
-            }}
+            libelle="Annuler"
+            ton="discret"
+            onPress={() => setOuvert(false)}
           />
+        </View>
+      ) : jaiRepondu ? null : (
+        <View style={styles.champs}>
+          <Bouton libelle="Répondre" ton="secondaire" onPress={reprendre} />
         </View>
       )}
 
@@ -124,6 +161,8 @@ export function QuestionDuJour() {
 }
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
+  entete: { flexDirection: 'row', alignItems: 'center', gap: espacements.sm },
+  surtitre: { flex: 1, minWidth: 0 },
   question: { marginTop: espacements.xs },
   reponse: {
     marginTop: espacements.md,

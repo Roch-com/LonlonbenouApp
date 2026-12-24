@@ -53,12 +53,11 @@ export function QuiVoitQuoiEcran() {
 
   if (!coupleId) {
     return (
-      <EcranModale section="Confidentialité">
+      <EcranModale section="Confidentialité" retour>
         <EnTete titre="Qui voit quoi" />
         <Carte>
           <Texte variante="corpsDoux">
-            Tant que vos comptes ne sont pas reliés, rien n’est partagé — il n’y a
-            donc rien à récapituler ici.
+            Vos comptes ne sont pas reliés : rien n’est partagé.
           </Texte>
           <View style={styles.action}>
             <Bouton
@@ -74,16 +73,14 @@ export function QuiVoitQuoiEcran() {
   const modules = Object.keys(LIBELLES_PARTAGE) as ModuleSensible[];
 
   return (
-    <EcranModale section="Confidentialité">
+    <EcranModale section="Confidentialité" retour>
       <EnTete
         titre="Qui voit quoi"
-        sousTitre={`L’état complet de ce que ${autre.prenom} et vous partagez, en ce moment.`}
       />
 
       <Carte discrete>
         <Texte variante="petit">
-          Un partage n’existe que si vous l’avez activé tous les deux. Il n’y a
-          aucun réglage permettant de voir sans être vu.
+          Un partage n’existe que si vous l’activez tous les deux. Personne ne peut voir sans être vu.
         </Texte>
       </Carte>
 
@@ -98,11 +95,9 @@ export function QuiVoitQuoiEcran() {
       ))}
 
       <Carte discrete>
-        <Texte variante="surtitre">Le cycle ne figure pas ici</Texte>
+        <Texte variante="surtitre">Le cycle, à part</Texte>
         <Texte variante="petit" style={styles.mention}>
-          Il ne se négocie pas à deux : la personne concernée choisit seule son
-          niveau, et personne ne peut le régler à sa place. Ce réglage vit dans
-          le module lui-même.
+          La personne concernée choisit seule ce qu’elle en partage.
         </Texte>
         <View style={styles.action}>
           <Bouton
@@ -177,27 +172,27 @@ function decrire(
     return {
       actif: true,
       icone: 'eye',
-      texte: `Visible par vous deux, dans les mêmes conditions.`,
+      texte: `Visible par vous deux.`,
     };
   }
   if (etat.monConsentement) {
     return {
       actif: false,
       icone: 'clock',
-      texte: `Vous l’avez activé. Rien n’est visible tant que ${prenomAutre} ne l’a pas fait de son côté.`,
+      texte: `En attente de ${prenomAutre}. Rien n’est visible d’ici là.`,
     };
   }
   if (etat.consentementDeLautre) {
     return {
       actif: false,
       icone: 'eye-off',
-      texte: `${prenomAutre} l’a activé de son côté. À vous de voir, sans empressement.`,
+      texte: `${prenomAutre} l’a activé de son côté. À vous de voir.`,
     };
   }
   return {
     actif: false,
     icone: 'eye-off',
-    texte: 'Éteint des deux côtés. Rien ne circule.',
+    texte: 'Éteint pour vous deux.',
   };
 }
 

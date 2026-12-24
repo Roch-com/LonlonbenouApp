@@ -80,7 +80,7 @@ export interface Parcours {
  * accompagnement professionnel en cas de crise ».
  */
 export const AVERTISSEMENT =
-  'Ces parcours sont des supports de conversation, pas un accompagnement thérapeutique. Si la situation est douloureuse ou bloquée, en parler à un professionnel reste la meilleure chose à faire.';
+  'Un support de conversation, pas une thérapie. Si la situation est douloureuse, parlez-en à un professionnel.';
 
 export const PARCOURS: readonly Parcours[] = [
   {

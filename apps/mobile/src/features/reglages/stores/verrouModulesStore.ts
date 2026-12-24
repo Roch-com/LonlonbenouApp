@@ -35,11 +35,11 @@ export const LIBELLES_VERROU: Record<
 > = {
   confidences: {
     titre: 'Espace de confidences',
-    detail: 'Gratitudes et lettres : redemander le code avant de les ouvrir.',
+    detail: 'Gratitudes et lettres.',
   },
   presence: {
     titre: 'Carte & Présence',
-    detail: 'Statuts, check-ins et position : redemander le code avant d’y entrer.',
+    detail: 'Statuts, check-ins et position.',
   },
 };
 

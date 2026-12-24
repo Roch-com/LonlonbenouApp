@@ -94,6 +94,7 @@ export function creerServiceDissociation(
       await depot.parcours.effacerPourCouple(coupleId);
       await depot.connexion.effacerPourCouple(coupleId);
       await depot.viePratique.effacerPourCouple(coupleId);
+      await depot.profils.effacerPourCouple(coupleId);
 
       // 3. L'annonce, aux deux. L'expéditeur délie lui-même les appareils une
       //    fois l'annonce réellement partie : les supprimer ici détruirait le

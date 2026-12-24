@@ -30,13 +30,13 @@ export function AccueilEcran() {
 
       <BandeauSos />
 
+      <CarteDuPartenaire />
+
       <AccesRapides />
 
       <BandeauAccueil />
 
       <InvitationNotifications />
-
-      <CarteDuPartenaire />
 
       <SelecteurStatut />
 
@@ -44,9 +44,6 @@ export function AccueilEcran() {
 
       <Carte compacte>
         <Texte variante="surtitre">Une note douce</Texte>
-        <Texte variante="petit" style={styles.intro}>
-          Un mot en un geste, sans ouvrir la conversation.
-        </Texte>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -78,6 +75,9 @@ function salutation(maintenant: Date = new Date()): string {
 }
 
 const styles = StyleSheet.create({
-  intro: { marginBottom: espacements.sm },
-  puces: { gap: espacements.xs, paddingRight: espacements.md },
+  puces: {
+    gap: espacements.xs,
+    paddingRight: espacements.md,
+    marginTop: espacements.xs,
+  },
 });

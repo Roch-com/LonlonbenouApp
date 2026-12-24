@@ -10,6 +10,8 @@ export { EnTete } from './EnTete';
 export { EnTeteApp, RECOUVREMENT } from './EnTeteApp';
 export { EnTeteModale } from './EnTeteModale';
 export { EtatVide } from './EtatVide';
+export { FeuilleActions } from './FeuilleActions';
+export type { ActionFeuille } from './FeuilleActions';
 export { FeuilleModale } from './FeuilleModale';
 export { Jeton } from './Jeton';
 export { LigneContenu } from './LigneContenu';

@@ -1,249 +1,215 @@
-import { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
-import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useCouleurs } from '@/design/ThemeProvider';
-import { useRouter } from 'expo-router';
-import * as LocalAuthentication from 'expo-local-authentication';
-import { Bouton, Carte, EnTete, Texte } from '@/components/ui';
+import { useCallback, useState } from 'react';
+import { Alert } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Bouton, EnTete } from '@/components/ui';
 import { EcranModale } from '@/components/chrome';
-import { espacements } from '@/design/theme';
-import { DefinitionPin } from '../components/DefinitionPin';
-import { ChoixTheme } from '../components/ChoixTheme';
-import { MesDonnees } from '../components/MesDonnees';
-import { VerrouDesModules } from '../components/VerrouDesModules';
-import { ReglagesNotifications } from '../components/ReglagesNotifications';
-import { DELAI_GRACE_MS, useVerrou } from '../stores/verrouStore';
-import { useSessionServeur } from '../stores/sessionServeurStore';
+import { useContexteTheme } from '@/design/ThemeProvider';
+import { LIBELLES_THEME } from '../components/ChoixTheme';
+import { LigneMiseAJour } from '../components/LigneMiseAJour';
+import { GroupeReglages, LigneReglage } from '../components/LigneReglage';
+import { ResumeProfil } from '../components/ResumeProfil';
+import { COURRIEL_SUPPORT, ecrireAuSupport } from '../services/support';
+import { chargerMonAdresse, useMonAdresse } from '../stores/adresseStore';
+import { estEnPause, usePreferencesDe } from '../stores/notificationsStore';
+import { usePush, type EtatPermission } from '../stores/pushStore';
+import { useNomEspace, useSessionServeur } from '../stores/sessionServeurStore';
+import { useMoi } from '../stores/sessionStore';
+import { useVerrouModules } from '../stores/verrouModulesStore';
+import { useVerrou } from '../stores/verrouStore';
 
-/** Pôle ⑥ — Sécurité & confidentialité. */
+const PERMISSIONS: Record<EtatPermission, string | undefined> = {
+  accordee: 'Autorisées',
+  refusee: 'Refusées',
+  jamais_demandee: 'À autoriser',
+  indisponible: undefined,
+};
+
+/**
+ * Pôle ⑥ — « Mon compte ».
+ *
+ * Une liste courte qui dit l'état de chaque chose et mène à sa page. Tout se
+ * réglait auparavant sur un seul écran, où il fallait faire défiler vingt puces
+ * de notifications pour trouver la déconnexion.
+ */
 export function ReglagesEcran() {
-  const colors = useCouleurs();
   const router = useRouter();
+  const moi = useMoi();
 
-  const actif = useVerrou((e) => e.actif);
-  const biometrie = useVerrou((e) => e.biometrie);
-  const activerVerrou = useVerrou((e) => e.activerVerrou);
-  const desactiverVerrou = useVerrou((e) => e.desactiverVerrou);
-  const basculerBiometrie = useVerrou((e) => e.basculerBiometrie);
-  const verrouiller = useVerrou((e) => e.verrouiller);
-
-  const etatSession = useSessionServeur((e) => e.etat);
+  const connecte = useSessionServeur((e) => e.etat === 'connecte');
   const coupleId = useSessionServeur((e) => e.coupleId);
   const seDeconnecter = useSessionServeur((e) => e.seDeconnecter);
+  const adresse = useMonAdresse();
+  const nomEspace = useNomEspace();
 
-  const [definitionEnCours, setDefinitionEnCours] = useState(false);
-  const [changementEnCours, setChangementEnCours] = useState(false);
-  const [biometrieDisponible, setBiometrieDisponible] = useState<boolean | null>(
-    null,
+  const verrou = useVerrou((e) => e.actif);
+  const proteges = useVerrouModules((e) => e.proteges.length);
+  const { preference } = useContexteTheme();
+  const enPause = estEnPause(usePreferencesDe(moi.id));
+  const permission = usePush((e) => e.permission);
+  const relirePermission = usePush((e) => e.relire);
+
+  const [sansCourrier, setSansCourrier] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      void relirePermission();
+      if (connecte) void chargerMonAdresse();
+    }, [connecte, relirePermission]),
   );
 
-  useEffect(() => {
-    void (async () => {
-      const materiel = await LocalAuthentication.hasHardwareAsync();
-      const enrole = await LocalAuthentication.isEnrolledAsync();
-      setBiometrieDisponible(materiel && enrole);
-    })();
-  }, []);
-
-  const enregistrerPin = async (pin: string) => {
-    const resultat = await activerVerrou(pin);
-    if (!resultat.ok)
-      return resultat.message ?? 'Ce code n’a pas pu être enregistré.';
-    setDefinitionEnCours(false);
-    setChangementEnCours(false);
-    return undefined;
-  };
+  const confirmerLaDeconnexion = () =>
+    Alert.alert('Se déconnecter de cet appareil ?', undefined, [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Se déconnecter', onPress: () => void seDeconnecter() },
+    ]);
 
   return (
-    <EcranModale section="Sécurité">
-      <EnTete
-        titre="Sécurité & réglages"
-        sousTitre="Ce qui protège votre espace, ce qui vous prévient, et ce qui y met fin."
-      />
+    <EcranModale section="Mon compte">
+      <EnTete titre="Mon compte" />
 
-      <Carte>
-        <Texte variante="surtitre">Verrou de l’application</Texte>
+      <ResumeProfil />
 
-        {definitionEnCours || changementEnCours ? (
-          <View style={styles.definition}>
-            <DefinitionPin
-              titre={changementEnCours ? 'Nouveau code' : undefined}
-              onValide={enregistrerPin}
-              onAnnuler={() => {
-                setDefinitionEnCours(false);
-                setChangementEnCours(false);
-              }}
+      <GroupeReglages titre="Compte">
+        <LigneReglage
+          icone="user"
+          libelle="Mon profil"
+          onPress={() => router.push('/profil')}
+        />
+        {connecte ? (
+          <>
+            <LigneReglage
+              icone="mail"
+              libelle="Adresse e-mail"
+              {...(adresse ? { detail: adresse } : {})}
+              onPress={() => router.push('/adresse')}
             />
-          </View>
-        ) : (
-          <>
-            <View style={styles.ligne}>
-              <View style={styles.texte}>
-                <Texte variante="corps">Demander à l’ouverture</Texte>
-                <Texte variante="petit">
-                  {actif
-                    ? 'Biométrie, avec votre code en secours.'
-                    : 'L’app s’ouvre sans rien demander.'}
-                </Texte>
-              </View>
-              <Switch
-                value={actif}
-                onValueChange={(valeur) => {
-                  if (valeur) setDefinitionEnCours(true);
-                  else void desactiverVerrou();
-                }}
-                trackColor={{ true: colors.accentDoux, false: colors.fondNuance }}
-                thumbColor={actif ? colors.accent : undefined}
-                accessibilityLabel="Verrou de l’application"
-              />
-            </View>
-
-            {actif ? (
-              <>
-                <View style={styles.ligne}>
-                  <View style={styles.texte}>
-                    <Texte variante="corps">Biométrie</Texte>
-                    <Texte variante="petit">
-                      {biometrieDisponible === false
-                        ? 'Aucun capteur configuré sur cet appareil — le code prend le relais.'
-                        : 'Empreinte ou visage, selon votre appareil.'}
-                    </Texte>
-                  </View>
-                  <Switch
-                    value={biometrie && biometrieDisponible !== false}
-                    disabled={biometrieDisponible === false}
-                    onValueChange={(v) => void basculerBiometrie(v)}
-                    trackColor={{
-                      true: colors.accentDoux,
-                      false: colors.fondNuance,
-                    }}
-                    thumbColor={biometrie ? colors.accent : undefined}
-                    accessibilityLabel="Déverrouillage biométrique"
-                  />
-                </View>
-
-                <View style={styles.actions}>
-                  <Bouton
-                    libelle="Changer mon code"
-                    ton="secondaire"
-                    onPress={() => setChangementEnCours(true)}
-                  />
-                  <Bouton
-                    libelle="Verrouiller maintenant"
-                    ton="discret"
-                    onPress={verrouiller}
-                  />
-                </View>
-
-                <Texte variante="meta" style={styles.mention}>
-                  L’app se reverrouille au lancement, et après{' '}
-                  {DELAI_GRACE_MS / 1000} secondes passées en arrière-plan — de quoi
-                  aller chercher une information ailleurs sans avoir à ressaisir
-                  votre code. Après plusieurs codes erronés, l’attente s’allonge,
-                  mais rien n’est jamais effacé : personne ne doit pouvoir détruire
-                  vos données en tapant de faux codes.
-                </Texte>
-              </>
-            ) : null}
-          </>
-        )}
-      </Carte>
-
-      <ChoixTheme />
-
-      <ReglagesNotifications />
-
-      <Carte>
-        <Texte variante="surtitre">Compte</Texte>
-        {etatSession === 'connecte' ? (
-          <>
-            <Texte variante="corps" style={styles.mention}>
-              Connecté
-              {coupleId
-                ? ' et relié à votre partenaire.'
-                : ', mais pas encore relié.'}
-            </Texte>
-            <Texte variante="meta">
-              Ce que vous partagez se synchronise entre vos deux téléphones.
-            </Texte>
-            <View style={styles.actions}>
-              {!coupleId ? (
-                <Bouton
-                  libelle="Relier nos comptes"
-                  ton="secondaire"
-                  onPress={() => router.push('/appairage')}
-                />
-              ) : null}
-              <Bouton
-                libelle="Se déconnecter de cet appareil"
-                ton="discret"
-                onPress={() => void seDeconnecter()}
-              />
-            </View>
+            <LigneReglage
+              icone="key"
+              libelle="Mot de passe"
+              onPress={() => router.push('/changer-mot-de-passe')}
+            />
+            <LigneReglage
+              icone="smartphone"
+              libelle="Appareils connectés"
+              onPress={() => router.push('/appareils')}
+            />
           </>
         ) : (
-          <>
-            <Texte variante="corps" style={styles.mention}>
-              Aucun compte sur cet appareil. Tout reste local, et rien ne parvient à
-              votre partenaire.
-            </Texte>
-            <View style={styles.actions}>
-              <Bouton
-                libelle="Se connecter"
-                ton="secondaire"
-                onPress={() => router.push('/connexion')}
-              />
-            </View>
-          </>
+          <LigneReglage
+            icone="log-in"
+            libelle="Se connecter"
+            detail="Aucun compte sur cet appareil"
+            onPress={() => router.push('/connexion')}
+          />
         )}
-      </Carte>
+      </GroupeReglages>
 
-      <VerrouDesModules />
-
-      <Carte>
-        <Texte variante="surtitre">Confidentialité</Texte>
-        <Texte variante="corps" style={styles.mention}>
-          Le récapitulatif de ce que vous partagez, et de ce qui est visible en ce
-          moment — des deux côtés.
-        </Texte>
-        <View style={styles.actions}>
-          <Bouton
-            libelle="Qui voit quoi"
-            ton="secondaire"
-            onPress={() => router.push('/qui-voit-quoi')}
+      <GroupeReglages titre="Notre couple">
+        {connecte && !coupleId ? (
+          <LigneReglage
+            icone="link"
+            libelle="Relier nos comptes"
+            detail="Pas encore reliés"
+            onPress={() => router.push('/appairage')}
           />
-        </View>
-      </Carte>
+        ) : null}
+        <LigneReglage
+          icone="heart"
+          libelle="Notre espace"
+          detail={nomEspace}
+          onPress={() => router.push('/nous')}
+        />
+        <LigneReglage
+          icone="eye"
+          libelle="Qui voit quoi"
+          onPress={() => router.push('/qui-voit-quoi')}
+        />
+      </GroupeReglages>
 
-      <MesDonnees />
+      <GroupeReglages titre="Sécurité">
+        <LigneReglage
+          icone="lock"
+          libelle="Verrou de l’application"
+          valeur={verrou ? 'Activé' : 'Désactivé'}
+          onPress={() => router.push('/verrou')}
+        />
+        <LigneReglage
+          icone="shield"
+          libelle="Verrou des modules"
+          valeur={verrou && proteges > 0 ? `${proteges} sur 2` : 'Désactivé'}
+          onPress={() => router.push('/verrou-modules')}
+        />
+      </GroupeReglages>
 
-      <Carte>
-        <Texte variante="surtitre">En cas de rupture</Texte>
-        <Texte variante="corps" style={styles.mention}>
-          La dissociation coupe tous les accès croisés, dans les deux sens et
-          immédiatement, et rend les données de cet appareil illisibles.
-        </Texte>
-        <View style={styles.actions}>
-          <Bouton
-            libelle="Séparer nos comptes"
-            ton="secondaire"
-            onPress={() => router.push('/dissociation')}
+      <GroupeReglages titre="Préférences">
+        <LigneReglage
+          icone="bell"
+          libelle="Notifications"
+          {...(enPause
+            ? { valeur: 'En pause' }
+            : { valeur: PERMISSIONS[permission] })}
+          onPress={() => router.push('/notifications')}
+        />
+        <LigneReglage
+          icone="sun"
+          libelle="Apparence"
+          valeur={LIBELLES_THEME[preference]}
+          onPress={() => router.push('/apparence')}
+        />
+      </GroupeReglages>
+
+      <GroupeReglages titre="Aide">
+        <LigneReglage
+          icone="help-circle"
+          libelle="Questions fréquentes"
+          onPress={() => router.push('/questions')}
+        />
+        {COURRIEL_SUPPORT ? (
+          <LigneReglage
+            icone="edit-3"
+            libelle="Nous écrire"
+            {...(sansCourrier ? { detail: COURRIEL_SUPPORT } : {})}
+            onPress={() =>
+              // Sans application de courriel, l'adresse s'affiche : on peut
+              // encore écrire d'ailleurs.
+              void ecrireAuSupport().then((ouvert) => setSansCourrier(!ouvert))
+            }
           />
-        </View>
-      </Carte>
+        ) : null}
+        <LigneMiseAJour />
+      </GroupeReglages>
+
+      <GroupeReglages titre="Données">
+        {connecte ? (
+          <LigneReglage
+            icone="download"
+            libelle="Exporter mes données"
+            onPress={() => router.push('/exporter')}
+          />
+        ) : null}
+        <LigneReglage
+          icone="git-branch"
+          libelle="Séparer nos comptes"
+          onPress={() => router.push('/dissociation')}
+        />
+        {connecte ? (
+          <LigneReglage
+            icone="trash-2"
+            libelle="Supprimer mon compte"
+            grave
+            onPress={() => router.push('/supprimer-compte')}
+          />
+        ) : null}
+      </GroupeReglages>
+
+      {connecte ? (
+        <Bouton
+          libelle="Se déconnecter"
+          icone="log-out"
+          ton="discret"
+          onPress={confirmerLaDeconnexion}
+        />
+      ) : null}
     </EcranModale>
   );
 }
-
-const styles = stylesDynamiques(() => ({
-  definition: { marginTop: espacements.lg },
-  ligne: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: espacements.md,
-    marginTop: espacements.md,
-  },
-  texte: { flex: 1, gap: espacements.xxs },
-  actions: { marginTop: espacements.md, gap: espacements.sm },
-  mention: { marginTop: espacements.md },
-}));

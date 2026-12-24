@@ -5,6 +5,7 @@ import limiteDebit from '@fastify/rate-limit';
 import type { KeyObject } from 'node:crypto';
 import {
   lirePreferences,
+  type AnnonceVersion,
   type CategorieNotification,
   type ThemeAxe,
 } from '@lonlonbenu/shared';
@@ -16,6 +17,7 @@ import {
   type NiveauImportance,
 } from '@lonlonbenu/shared';
 import { creerServiceAxes } from './modules/axes/axes.service.ts';
+import { enregistrerCorrectionsAxes } from './modules/axes/corrections.routes.ts';
 import { creerServiceAppairage } from './modules/appairage/appairage.service.ts';
 import { creerServiceDissociation } from './modules/dissociation/dissociation.service.ts';
 import { creerServicePartages } from './modules/partages/partages.service.ts';
@@ -37,8 +39,12 @@ import { creerServicePhotos } from './modules/memoire/photos.service.ts';
 import type { StockagePhotos } from './modules/memoire/stockagePhotos.ts';
 import { creerServiceMemoire } from './modules/memoire/memoire.service.ts';
 import { enregistrerRoutesMemoire } from './modules/memoire/memoire.routes.ts';
+import { creerServiceProfil } from './modules/profil/profil.service.ts';
+import { enregistrerRoutesProfil } from './modules/profil/profil.routes.ts';
 import { creerServiceCompte } from './modules/compte/compte.service.ts';
 import { enregistrerRoutesCompte } from './modules/compte/compte.routes.ts';
+import { creerServiceSessions } from './modules/compte/sessions.service.ts';
+import { enregistrerRoutesGestionCompte } from './modules/compte/gestion.routes.ts';
 import { enregistrerIdempotence } from './securite/idempotence.ts';
 import { creerServiceActivite } from './modules/activite/activite.service.ts';
 import { enregistrerRoutesActivite } from './modules/activite/activite.routes.ts';
@@ -48,6 +54,7 @@ import { creerServiceConfidences } from './modules/confidences/confidences.servi
 import { enregistrerRoutesConfidences } from './modules/confidences/confidences.routes.ts';
 import { creerServiceChat } from './modules/chat/chat.service.ts';
 import { creerServicePresence } from './modules/presence/presence.service.ts';
+import { enregistrerRetraitsPresence } from './modules/presence/retraits.routes.ts';
 import {
   enregistrerRoutesChat,
   enregistrerRoutesPresence,
@@ -64,6 +71,7 @@ import {
   creerTransportFactice,
   type Transport,
 } from './modules/notifications/transport.ts';
+import { enregistrerRoutesVersion } from './modules/version/version.routes.ts';
 import { enregistrerRoutesOAuth } from './modules/oauth/oauth.routes.ts';
 import { creerAuthentification } from './securite/authentification.ts';
 import { optionsJournal } from './observabilite.ts';
@@ -87,6 +95,8 @@ export interface OptionsServeur {
   courrier?: Courrier;
   /** Où vivent les photos. Absent, l'album fonctionne sans image. */
   stockagePhotos?: StockagePhotos;
+  /** Nouveau binaire à annoncer. Absent, les téléphones ne montrent rien. */
+  annonceVersion?: AnnonceVersion;
   /** Secret du déclencheur de tâches planifiées. Sans lui, la route n'existe pas. */
   secretTaches?: string;
   /**
@@ -149,7 +159,12 @@ export async function creerServeur(options: OptionsServeur = {}) {
   let passage: Promise<{ rapport: RapportRappels; prochaine?: Date }> | undefined;
   function balayer() {
     passage ??= (async () => {
-      const rapport = await executerLesRappels(depot, expediteur);
+      const rapport = await executerLesRappels(
+        depot,
+        expediteur,
+        new Date(),
+        reveil.armer,
+      );
       const prochaine = await remettreCeQuiEstEchu(depot, expediteur);
       await photos.purger();
       return { rapport, ...(prochaine ? { prochaine } : {}) };
@@ -169,6 +184,7 @@ export async function creerServeur(options: OptionsServeur = {}) {
   const activite = creerServiceActivite(depot);
   const memoire = creerServiceMemoire(depot, photos);
   const finances = creerServiceFinances(depot);
+  const profil = creerServiceProfil(depot);
   const complicite = creerServiceComplicite(depot);
   const parcours = creerServiceParcours(depot);
   const connexion = creerServiceConnexion(depot);
@@ -176,11 +192,17 @@ export async function creerServeur(options: OptionsServeur = {}) {
   const appels = creerServiceAppels(depot);
   // Un seul canal pour tout le temps réel : les appels et le chat s'y branchent.
   const canal = creerCanalTempsReel();
+  const sessions = creerServiceSessions(depot, depotOAuth, autorisation, canal);
   const cycle = creerServiceCycle(depot);
   const confidences = creerServiceConfidences(depot, expediteur);
   const chat = creerServiceChat(depot, expediteur, reveil.armer);
   const presence = creerServicePresence(depot, expediteur);
-  const viePratique = creerServiceViePratique(depot);
+  const viePratique = creerServiceViePratique(depot, reveil.armer);
+  /** L'autre téléphone relit la vie pratique. Il n'apprend pas ce qui a changé. */
+  const prevenirViePratique = async (coupleId: string, moiId: string) => {
+    const autreId = await appels.partenaireOppose(coupleId, moiId);
+    if (autreId) canal.pousser(autreId, { sorte: 'vie_pratique', coupleId });
+  };
   const authentifier = creerAuthentification(autorisation, depot);
 
   const app: FastifyInstance = Fastify(optionsJournal());
@@ -301,10 +323,18 @@ export async function creerServeur(options: OptionsServeur = {}) {
   surveillerLeServeur(app);
 
   enregistrerRoutesOAuth(app, autorisation, depot);
-  enregistrerRoutesMotDePasse(app, autorisation, depotOAuth, courrier);
+  enregistrerRoutesMotDePasse(app, autorisation, depotOAuth, courrier, sessions);
+  enregistrerRoutesGestionCompte(
+    app,
+    autorisation,
+    depotOAuth,
+    sessions,
+    courrier,
+    authentifier,
+  );
   enregistrerRoutesCompte(app, compte, authentifier);
   enregistrerRoutesMemoire(app, memoire, photos, authentifier);
-  enregistrerRoutesFinances(app, finances, authentifier);
+  enregistrerRoutesFinances(app, finances, authentifier, prevenirViePratique);
   enregistrerRoutesComplicite(app, complicite, authentifier);
   enregistrerRoutesParcours(app, parcours, authentifier);
   enregistrerRoutesConnexion(app, connexion, authentifier);
@@ -322,7 +352,16 @@ export async function creerServeur(options: OptionsServeur = {}) {
   enregistrerRoutesConfidences(app, confidences, authentifier);
   enregistrerRoutesChat(app, chat, authentifier, canal, appels.partenaireOppose);
   enregistrerRoutesPresence(app, presence, authentifier);
-  enregistrerRoutesViePratique(app, viePratique, authentifier);
+  enregistrerRetraitsPresence(app, presence, authentifier);
+  enregistrerCorrectionsAxes(app, axes, authentifier);
+  enregistrerRoutesProfil(
+    app,
+    profil,
+    authentifier,
+    canal,
+    appels.partenaireOppose,
+  );
+  enregistrerRoutesViePratique(app, viePratique, authentifier, prevenirViePratique);
 
   // ------------------------------------------------------- exigence 3 : appairage
 
@@ -330,8 +369,8 @@ export async function creerServeur(options: OptionsServeur = {}) {
     '/appairages',
     { preHandler: authentifier },
     async (requete, reponse) => {
-      const corps = requete.body as { prenom?: string };
-      if (!corps?.prenom) {
+      const corps = requete.body as { prenom?: unknown };
+      if (typeof corps?.prenom !== 'string' || !corps.prenom.trim()) {
         return reponse.code(400).send({ motif: 'champs_manquants' });
       }
 
@@ -350,8 +389,13 @@ export async function creerServeur(options: OptionsServeur = {}) {
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { invitationId } = requete.params as { invitationId: string };
-      const corps = requete.body as { prenom?: string; code?: string };
-      if (!corps?.prenom || !corps.code) {
+      const corps = requete.body as { prenom?: unknown; code?: unknown };
+      if (
+        typeof corps?.prenom !== 'string' ||
+        !corps.prenom.trim() ||
+        typeof corps.code !== 'string' ||
+        !corps.code
+      ) {
         return reponse.code(400).send({ motif: 'champs_manquants' });
       }
 
@@ -668,6 +712,12 @@ export async function creerServeur(options: OptionsServeur = {}) {
           .code(CODES[resultat.motif ?? ''] ?? 400)
           .send({ motif: resultat.motif });
       }
+      // L'autre téléphone, s'il est ouvert, se vide sans attendre son réveil.
+      for (const id of resultat.notifies ?? []) {
+        if (id !== requete.identite!.partenaireId) {
+          canal.pousser(id, { sorte: 'profil', coupleId });
+        }
+      }
       return { dissocieLe: resultat.dissocieLe, notifies: resultat.notifies };
     },
   );
@@ -687,6 +737,7 @@ export async function creerServeur(options: OptionsServeur = {}) {
       partenaireId: requete.identite!.partenaireId,
       jetonPush: corps.jetonPush,
       plateforme: corps.plateforme,
+      ...(requete.identite!.session ? { session: requete.identite!.session } : {}),
     });
     return reponse.code(201).send({ enregistre: true });
   });
@@ -799,6 +850,8 @@ export async function creerServeur(options: OptionsServeur = {}) {
    */
   app.get('/sante', async () => ({ etat: 'ok' }));
 
+  enregistrerRoutesVersion(app, options.annonceVersion);
+
   /**
    * Plateformes vers lesquelles ce serveur sait pousser.
    *
@@ -862,6 +915,7 @@ export async function creerServeur(options: OptionsServeur = {}) {
     courrier,
     autorisation,
     reveil,
+    canal,
     services: {
       photos,
       axes,

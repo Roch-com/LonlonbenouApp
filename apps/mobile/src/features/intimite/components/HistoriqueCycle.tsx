@@ -65,7 +65,7 @@ export function HistoriqueCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
         <Texte variante="surtitre">Mes cycles</Texte>
         {cycles.length === 0 ? (
           <Texte variante="corpsDoux" style={styles.espace}>
-            Vos cycles apparaîtront ici au fil de vos saisies.
+            Aucun cycle saisi pour l’instant.
           </Texte>
         ) : null}
 
@@ -110,7 +110,7 @@ export function HistoriqueCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
         <Texte variante="surtitre">Ce qui revient</Texte>
         {tendances.length === 0 ? (
           <Texte variante="corpsDoux" style={styles.espace}>
-            Un même ressenti noté sur au moins deux cycles apparaîtra ici.
+            Visible à partir de deux cycles notés.
           </Texte>
         ) : (
           <View style={styles.tendances}>
@@ -120,8 +120,7 @@ export function HistoriqueCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
               </Texte>
             ))}
             <Texte variante="meta">
-              Un relevé de vos notes, pas une explication. Il peut servir de point
-              de départ avec un·e professionnel·le de santé.
+              Un relevé de vos notes, pas un diagnostic.
             </Texte>
           </View>
         )}

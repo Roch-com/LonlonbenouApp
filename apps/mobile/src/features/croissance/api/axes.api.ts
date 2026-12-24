@@ -45,6 +45,39 @@ export async function reconnaitreProgresServeur(
   return axe;
 }
 
+export async function modifierAxeServeur(
+  coupleId: string,
+  axeId: string,
+  correction: {
+    theme: ThemeAxe;
+    titre: string;
+    /** Absente quand on n'a pas ouvert l'axe : elle n'est pas à soi. */
+    importance?: NiveauImportance;
+  },
+): Promise<AxeVisible> {
+  const { axe } = await appeler<{ axe: AxeVisible }>(
+    `/couples/${coupleId}/axes/${axeId}`,
+    { methode: 'PUT', corps: correction },
+  );
+  return axe;
+}
+
+/**
+ * `''` supprime l'axe, ou le propose ; `suppression` renonce à la proposition ;
+ * `contribution` retire sa part. Un axe nul n'existe plus.
+ */
+export async function retirerDeLAxeServeur(
+  coupleId: string,
+  axeId: string,
+  quoi: '' | 'suppression' | 'contribution',
+): Promise<AxeVisible | null> {
+  const { axe } = await appeler<{ axe: AxeVisible | null }>(
+    `/couples/${coupleId}/axes/${axeId}${quoi ? `/${quoi}` : ''}`,
+    { methode: 'DELETE' },
+  );
+  return axe;
+}
+
 export async function contribuerServeur(
   coupleId: string,
   axeId: string,

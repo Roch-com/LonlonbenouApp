@@ -3,21 +3,23 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import {
+  FENETRE_JOURS,
   LIBELLES_BANDE,
   evenementsAVenir,
   prochaineEcheanceProjet,
   quand,
   scoreDuCouple,
 } from '@lonlonbenu/shared';
-import { Carte, CarteLien, Texte } from '@/components/ui';
+import { CarteLien, Texte } from '@/components/ui';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { espacements } from '@/design/theme';
 import { useGestes } from '@/features/croissance/hooks/useGestes';
 import { useAttentes } from '@/features/reglages/hooks/useAttentes';
 import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore';
+import { usePartageServeurActif } from '@/features/reglages/stores/partagesServeurStore';
 import { useAutre, useMoi } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import { useFilLisible } from '../hooks/useLecturesDechiffrees';
+import { useHistoriqueCouvert, useNoteRecue } from '../hooks/useHistorique';
 import { Carrousel, type Diapositive } from './Carrousel';
 
 /**
@@ -37,15 +39,16 @@ import { Carrousel, type Diapositive } from './Carrousel';
 export function BandeauAccueil() {
   const moi = useMoi();
   const autre = useAutre();
-  const partenaireId = useSessionServeur((e) => e.partenaireId);
   const partenaires = useSessionServeur((e) => e.partenaires);
 
   const router = useRouter();
   const attentes = useAttentes();
   const evenements = useViePratique((e) => e.evenements);
   const projets = useViePratique((e) => e.projets);
-  const fil = useFilLisible();
   const gestes = useGestes();
+  const scoreActif = usePartageServeurActif('score');
+  // Un score calculé sur la moitié de la période serait faux, et trop bas.
+  const scoreCouvert = useHistoriqueCouvert(FENETRE_JOURS + 1, scoreActif);
 
   const maintenant = new Date().toISOString();
 
@@ -60,16 +63,7 @@ export function BandeauAccueil() {
 
   // §8.1 demande aussi « la dernière note douce reçue ». On ne montre que
   // celles de l'autre : relire les siennes n'a jamais fait plaisir à personne.
-  const noteRecue = useMemo(
-    () =>
-      [...fil]
-        .reverse()
-        .find(
-          (m) =>
-            m.type === 'note_douce' && m.auteurId !== partenaireId && !m.illisible,
-        ),
-    [fil, partenaireId],
-  );
+  const noteRecue = useNoteRecue();
 
   const score = useMemo(() => {
     // Le serveur fait autorité, mais il peut ne pas avoir encore répondu ;
@@ -166,7 +160,8 @@ export function BandeauAccueil() {
     });
   }
 
-  if (score) {
+  // Sans l’accord des deux, le score n’existe pas — ici non plus.
+  if (score && scoreActif && scoreCouvert) {
     diapositives.push({
       cle: 'elan',
       contenu: (
@@ -181,37 +176,18 @@ export function BandeauAccueil() {
           <Texte variante="corpsDoux">
             {score.joursVivants} jour
             {score.joursVivants > 1 ? 's vivants' : ' vivant'} sur les{' '}
-            {score.fenetreJours} derniers. Jamais une note de l’un ou de l’autre.
+            {score.fenetreJours} derniers
           </Texte>
         </CarteLien>
       ),
     });
   }
 
-  // Une dernière carte, sans condition : elle rappelle ce que l'app promet, et
-  // garantit qu'il y a toujours au moins deux diapositives — un carrousel qui
-  // n'en a qu'une ne défile pas, et se lit comme une panne.
-  diapositives.push({
-    cle: 'promesse',
-    contenu: (
-      <Carte style={styles.pleine}>
-        <Texte variante="surtitre">Entre vous deux</Texte>
-        <Texte variante="titre" style={styles.titre}>
-          Rien ne se voit à sens unique
-        </Texte>
-        <Texte variante="corpsDoux">
-          Ce que {autre.prenom} voit de vous, vous le voyez de {autre.prenom}.
-        </Texte>
-      </Carte>
-    ),
-  });
-
   return <Carrousel diapositives={diapositives} />;
 }
 
 const styles = stylesDynamiques((_theme: Theme) => ({
   liste: { marginTop: espacements.md, gap: espacements.md },
-  pleine: { flexGrow: 1 },
   ligne: { gap: espacements.xxs },
   titre: { marginTop: espacements.xxs, marginBottom: espacements.xxs },
 }));

@@ -30,6 +30,8 @@ export * from './types/calendrier';
 export * from './types/projets';
 export * from './types/initiatives';
 export * from './calendrier/agenda';
+export * from './calendrier/recurrence';
+export * from './calendrier/anniversaire';
 export * from './calendrier/mois';
 export * from './projets/avancement';
 export * from './initiatives/journal';
@@ -66,3 +68,9 @@ export * from './chat/vocal';
 
 // Pôle ① — appels audio et vidéo.
 export * from './appels/appels';
+
+// Pôle ⑥ — version de l'application et mises à jour.
+export * from './version/version';
+
+// Pôle ⑥ — profil de chacun.
+export * from './profil/profil';

@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Feather } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { useCouleurs } from '@/design/ThemeProvider';
 import type { MessageLisible } from '../hooks/useLecturesDechiffrees';
 import { Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
+import type { Citation } from '@/lib/conversation';
 import { heure } from '@/lib/temps';
 import { LecteurVocal } from './LecteurVocal';
 
@@ -19,7 +20,9 @@ interface Props {
   /** Vrai si le suivant vient d'un autre auteur — ou s'il n'y en a plus. */
   dernierDuGroupe?: boolean;
   /** Message cité, déjà résolu par l'appelant. */
-  cite?: { auteurEstMoi: boolean; texte: string };
+  cite?: Citation;
+  /** Vrai un instant, quand on vient de rejoindre ce message. */
+  repere?: boolean;
   /**
    * Rappels **stables** : ils reçoivent le message plutôt que de le capturer.
    *
@@ -29,6 +32,25 @@ interface Props {
   onAppuiLong?: (message: MessageLisible) => void;
   /** Glissement vers la droite : le geste de réponse des messageries. */
   onGlisserPourRepondre?: (message: MessageLisible) => void;
+  /** Rejoint le message cité. */
+  onOuvrirCitation?: (id: string) => void;
+}
+
+/** La citation est recalculée avec le fil : on compare ce qu'elle dit. */
+function memesProps(a: Props, b: Props): boolean {
+  return (
+    a.message === b.message &&
+    a.deMoi === b.deMoi &&
+    a.suiteDuPrecedent === b.suiteDuPrecedent &&
+    a.dernierDuGroupe === b.dernierDuGroupe &&
+    a.repere === b.repere &&
+    a.onAppuiLong === b.onAppuiLong &&
+    a.onGlisserPourRepondre === b.onGlisserPourRepondre &&
+    a.onOuvrirCitation === b.onOuvrirCitation &&
+    a.cite?.messageId === b.cite?.messageId &&
+    a.cite?.auteurEstMoi === b.cite?.auteurEstMoi &&
+    a.cite?.texte === b.cite?.texte
+  );
 }
 
 /**
@@ -60,9 +82,8 @@ interface Props {
  * l'application pour un geste.
  */
 /**
- * Mémoïsée : le fil se relit toutes les quatre secondes, et sans cela chaque
- * bulle se refaisait à chaque relecture. `useFilLisible` rend le même objet
- * pour un message inchangé, ce qui suffit à la comparaison par défaut.
+ * Mémoïsée : sans cela chaque bulle se refaisait à chaque relecture du fil.
+ * `useFilLisible` rend le même objet pour un message inchangé.
  */
 export const BulleMessage = memo(function BulleMessage({
   message,
@@ -70,15 +91,28 @@ export const BulleMessage = memo(function BulleMessage({
   suiteDuPrecedent,
   dernierDuGroupe = true,
   cite,
+  repere,
   onAppuiLong,
   onGlisserPourRepondre,
+  onOuvrirCitation,
 }: Props) {
   const colors = useCouleurs();
   const douce = message.type === 'note_douce';
   const estAppel = message.type === 'appel';
+  const nonEnvoye = message.envoi === 'echec';
+  // En route : rien à y faire avant de savoir s'il est arrivé.
+  const agir = message.envoi === 'en_cours' ? undefined : onAppuiLong;
 
   const glissement = useRef(new Animated.Value(0)).current;
   const declenche = useRef(false);
+
+  // Le geste n'est créé qu'une fois : il lit ici la version courante. Il
+  // gardait sinon celle du premier rendu, et répondait à l'envoi provisoire
+  // plutôt qu'au message confirmé.
+  const courant = useRef({ message, onGlisserPourRepondre });
+  useEffect(() => {
+    courant.current = { message, onGlisserPourRepondre };
+  }, [message, onGlisserPourRepondre]);
 
   const pan = useRef(
     PanResponder.create({
@@ -86,7 +120,9 @@ export const BulleMessage = memo(function BulleMessage({
       // horizontal : sinon le moindre défilement vertical attraperait le
       // geste et la liste deviendrait impossible à parcourir.
       onMoveShouldSetPanResponder: (_e, g) =>
-        !!onGlisserPourRepondre && g.dx > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+        !!courant.current.onGlisserPourRepondre &&
+        g.dx > 12 &&
+        Math.abs(g.dx) > Math.abs(g.dy) * 2,
       onPanResponderMove: (_e, g) => {
         const x = Math.min(Math.max(g.dx, 0), SEUIL_REPONSE * 1.4);
         glissement.setValue(x);
@@ -98,7 +134,9 @@ export const BulleMessage = memo(function BulleMessage({
         }
       },
       onPanResponderRelease: (_e, g) => {
-        if (g.dx >= SEUIL_REPONSE) onGlisserPourRepondre?.(message);
+        if (g.dx >= SEUIL_REPONSE) {
+          courant.current.onGlisserPourRepondre?.(courant.current.message);
+        }
         declenche.current = false;
         Animated.spring(glissement, {
           toValue: 0,
@@ -145,22 +183,39 @@ export const BulleMessage = memo(function BulleMessage({
         </Animated.View>
       ) : null}
       <Pressable
-        onLongPress={() => onAppuiLong?.(message)}
+        // Un échec s'ouvre d'un simple toucher : c'est là qu'on le répare.
+        onPress={nonEnvoye ? () => agir?.(message) : undefined}
+        onLongPress={() => agir?.(message)}
         delayLongPress={280}
-        disabled={!onAppuiLong}
-        accessibilityRole={onAppuiLong ? 'button' : undefined}
-        accessibilityLabel={onAppuiLong ? 'Actions sur ce message' : undefined}
+        disabled={!agir}
+        accessibilityRole={agir ? 'button' : undefined}
+        accessibilityLabel={
+          nonEnvoye
+            ? 'Message non envoyé, réessayer ou supprimer'
+            : agir
+              ? 'Actions sur ce message'
+              : undefined
+        }
         style={({ pressed }) => [
           styles.bulle,
           deMoi ? styles.mienne : styles.sienne,
           // Le coin pointu marque la fin du bloc, comme une signature.
           dernierDuGroupe && (deMoi ? styles.finMienne : styles.finSienne),
           douce && styles.douce,
-          pressed && onAppuiLong ? styles.pressee : undefined,
+          (repere || (pressed && agir)) && styles.pressee,
         ]}
       >
         {cite ? (
-          <View style={[styles.cite, deMoi && styles.citeMienne]}>
+          <Pressable
+            onPress={() => onOuvrirCitation?.(cite.messageId)}
+            // L'appui long reste celui de la bulle, où qu'on la touche.
+            onLongPress={() => agir?.(message)}
+            delayLongPress={280}
+            accessibilityRole="button"
+            accessibilityLabel="Aller au message cité"
+            hitSlop={6}
+            style={[styles.cite, deMoi && styles.citeMienne]}
+          >
             <Texte
               variante="meta"
               numberOfLines={1}
@@ -175,7 +230,7 @@ export const BulleMessage = memo(function BulleMessage({
             >
               {cite.texte}
             </Texte>
-          </View>
+          </Pressable>
         ) : null}
 
         {douce ? (
@@ -211,8 +266,9 @@ export const BulleMessage = memo(function BulleMessage({
           </View>
         ) : message.vocal ? (
           <LecteurVocal
+            // L'envoi confirmé change de nom, et son fichier avec lui.
+            key={message.id}
             messageId={message.id}
-            audioScelle={message.vocal.audioScelle}
             dureeS={message.vocal.dureeS}
             deMoi={deMoi}
           />
@@ -230,7 +286,21 @@ export const BulleMessage = memo(function BulleMessage({
           </Texte>
         )}
 
-        {dernierDuGroupe ? (
+        {nonEnvoye ? (
+          <View style={styles.pied}>
+            <Feather
+              name="alert-circle"
+              size={13}
+              color={douce ? colors.tendresse : colors.texteInverse}
+            />
+            <Texte
+              variante="meta"
+              style={douce ? styles.etiquetteDouce : styles.texteMien}
+            >
+              Non envoyé
+            </Texte>
+          </View>
+        ) : dernierDuGroupe ? (
           <View style={styles.pied}>
             <Texte
               variante="meta"
@@ -240,7 +310,9 @@ export const BulleMessage = memo(function BulleMessage({
             </Texte>
             {deMoi && !douce ? (
               <Feather
-                name={message.luLe ? 'check-circle' : 'check'}
+                name={
+                  message.envoi ? 'clock' : message.luLe ? 'check-circle' : 'check'
+                }
                 size={12}
                 color={colors.texteInverse}
                 style={styles.accuse}
@@ -260,7 +332,7 @@ export const BulleMessage = memo(function BulleMessage({
       </Pressable>
     </Animated.View>
   );
-});
+}, memesProps);
 
 /** Distance à parcourir pour que le glissement compte comme une réponse. */
 const SEUIL_REPONSE = 56;

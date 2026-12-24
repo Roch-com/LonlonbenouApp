@@ -74,7 +74,7 @@ export function BoutonVocal({ onEnvoyer, onErreur, desactive }: Props) {
     const permission = await requestRecordingPermissionsAsync();
     if (!permission.granted) {
       onErreur(
-        'Sans accès au micro, les notes vocales ne peuvent pas être enregistrées. Vous pouvez l’autoriser dans les réglages du téléphone.',
+        'Autorisez le micro dans les réglages du téléphone pour enregistrer.',
       );
       return;
     }

@@ -54,7 +54,14 @@ interface EtatParcours {
     parcoursId: string,
     seanceId: string,
     texte: string,
+    /** Remplace une réponse déjà gardée, que l'autre n'a pas encore pu lire. */
+    correction?: boolean,
   ) => Promise<boolean>;
+  /** Abandonne, ou le propose si l'autre a déjà écrit. Le serveur tranche. */
+  abandonner: (coupleId: string, parcoursId: string) => Promise<boolean>;
+  /** Renonce à l'abandon proposé, ou le décline. */
+  poursuivre: (coupleId: string, parcoursId: string) => Promise<boolean>;
+  recommencer: (coupleId: string, parcoursId: string) => Promise<boolean>;
   marquerEchange: (
     coupleId: string,
     parcoursId: string,
@@ -63,52 +70,12 @@ interface EtatParcours {
   vider: () => void;
 }
 
-export const useParcours = create<EtatParcours>()((set, get) => ({
-  liste: [],
-  chargement: false,
-  envoi: false,
-
-  async charger(coupleId) {
-    set({ chargement: true, erreur: undefined });
-    try {
-      const reponse = await appeler<ReponseListe>(
-        `/couples/${coupleId}/parcours`,
-      );
-      set({
-        liste: reponse.parcours,
-        recommandation: reponse.recommandation ?? undefined,
-      });
-    } catch (cause) {
-      set({ erreur: messageLisible(cause) });
-    } finally {
-      set({ chargement: false });
-    }
-  },
-
-  async ouvrir(coupleId, parcoursId) {
-    set({ chargement: true, erreur: undefined });
-    try {
-      set({
-        ouvert: await appeler<VueParcours>(
-          `/couples/${coupleId}/parcours/${parcoursId}`,
-        ),
-      });
-    } catch (cause) {
-      set({ erreur: messageLisible(cause) });
-    } finally {
-      set({ chargement: false });
-    }
-  },
-
-  async engager(coupleId, parcoursId) {
+export const useParcours = create<EtatParcours>()((set, get) => {
+  /** Une écriture simple : la vue rendue par le serveur remplace l'ancienne. */
+  const ecrire = async (chemin: string, methode: 'POST' | 'DELETE') => {
     set({ envoi: true, erreur: undefined });
     try {
-      set({
-        ouvert: await appeler<VueParcours>(
-          `/couples/${coupleId}/parcours/${parcoursId}/engager`,
-          { methode: 'POST' },
-        ),
-      });
+      set({ ouvert: await appeler<VueParcours>(chemin, { methode }) });
       return true;
     } catch (cause) {
       set({ erreur: messageLisible(cause) });
@@ -116,61 +83,117 @@ export const useParcours = create<EtatParcours>()((set, get) => ({
     } finally {
       set({ envoi: false });
     }
-  },
+  };
 
-  async repondre(coupleId, parcoursId, seanceId, texte) {
-    const propre = texte.trim();
-    if (!propre) return false;
+  return {
+    liste: [],
+    chargement: false,
+    envoi: false,
 
-    set({ envoi: true, erreur: undefined });
-    const cle = await cleDuCouple();
-    if (!cle) {
-      set({ erreur: MESSAGE_SANS_CLE, envoi: false });
-      return false;
-    }
+    async charger(coupleId) {
+      set({ chargement: true, erreur: undefined });
+      try {
+        const reponse = await appeler<ReponseListe>(
+          `/couples/${coupleId}/parcours`,
+        );
+        set({
+          liste: reponse.parcours,
+          recommandation: reponse.recommandation ?? undefined,
+        });
+      } catch (cause) {
+        set({ erreur: messageLisible(cause) });
+      } finally {
+        set({ chargement: false });
+      }
+    },
 
-    try {
-      const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
-      set({
-        ouvert: await appeler<VueParcours>(
-          `/couples/${coupleId}/parcours/${parcoursId}/seances/${seanceId}`,
-          {
-            methode: 'POST',
-            corps: { texteScelle: scellerMessage(cle, nonce, propre) },
-          },
-        ),
-      });
-      return true;
-    } catch (cause) {
-      set({ erreur: messageLisible(cause) });
-      return false;
-    } finally {
-      set({ envoi: false });
-    }
-  },
+    async ouvrir(coupleId, parcoursId) {
+      set({ chargement: true, erreur: undefined });
+      try {
+        set({
+          ouvert: await appeler<VueParcours>(
+            `/couples/${coupleId}/parcours/${parcoursId}`,
+          ),
+        });
+      } catch (cause) {
+        set({ erreur: messageLisible(cause) });
+      } finally {
+        set({ chargement: false });
+      }
+    },
 
-  async marquerEchange(coupleId, parcoursId, seanceId) {
-    set({ envoi: true, erreur: undefined });
-    try {
-      set({
-        ouvert: await appeler<VueParcours>(
-          `/couples/${coupleId}/parcours/${parcoursId}/seances/${seanceId}/echange`,
-          { methode: 'POST' },
-        ),
-      });
-      // La liste porte l'avancement : elle est fausse dès qu'une séance passe.
-      void get().charger(coupleId);
-      return true;
-    } catch (cause) {
-      set({ erreur: messageLisible(cause) });
-      return false;
-    } finally {
-      set({ envoi: false });
-    }
-  },
+    async engager(coupleId, parcoursId) {
+      return ecrire(`/couples/${coupleId}/parcours/${parcoursId}/engager`, 'POST');
+    },
 
-  vider: () => set({ ouvert: undefined, erreur: undefined }),
-}));
+    abandonner: (coupleId, parcoursId) =>
+      ecrire(`/couples/${coupleId}/parcours/${parcoursId}`, 'DELETE'),
+
+    poursuivre: (coupleId, parcoursId) =>
+      ecrire(`/couples/${coupleId}/parcours/${parcoursId}/arret`, 'DELETE'),
+
+    async recommencer(coupleId, parcoursId) {
+      if (!(await get().abandonner(coupleId, parcoursId))) return false;
+      // L'autre a pu écrire entre-temps : le serveur a alors proposé l'abandon au
+      // lieu de l'appliquer, et il n'y a rien à relancer.
+      if (get().ouvert?.engage) return true;
+      return get().engager(coupleId, parcoursId);
+    },
+
+    async repondre(coupleId, parcoursId, seanceId, texte, correction) {
+      const propre = texte.trim();
+      if (!propre) return false;
+
+      set({ envoi: true, erreur: undefined });
+      const cle = await cleDuCouple();
+      if (!cle) {
+        set({ erreur: MESSAGE_SANS_CLE, envoi: false });
+        return false;
+      }
+
+      try {
+        const nonce = Crypto.getRandomBytes(LONGUEUR_NONCE);
+        set({
+          ouvert: await appeler<VueParcours>(
+            `/couples/${coupleId}/parcours/${parcoursId}/seances/${seanceId}`,
+            {
+              methode: correction ? 'PUT' : 'POST',
+              corps: { texteScelle: scellerMessage(cle, nonce, propre) },
+            },
+          ),
+        });
+        return true;
+      } catch (cause) {
+        set({ erreur: messageLisible(cause) });
+        return false;
+      } finally {
+        set({ envoi: false });
+      }
+    },
+
+    async marquerEchange(coupleId, parcoursId, seanceId) {
+      set({ envoi: true, erreur: undefined });
+      try {
+        set({
+          ouvert: await appeler<VueParcours>(
+            `/couples/${coupleId}/parcours/${parcoursId}/seances/${seanceId}/echange`,
+            { methode: 'POST' },
+          ),
+        });
+        // La liste porte l'avancement : elle est fausse dès qu'une séance passe.
+        void get().charger(coupleId);
+        return true;
+      } catch (cause) {
+        set({ erreur: messageLisible(cause) });
+        return false;
+      } finally {
+        set({ envoi: false });
+      }
+    },
+
+    vider: () => set({ ouvert: undefined, erreur: undefined }),
+  };
+});
 
 /** La clé du couple, dérivée une fois et gardée le temps du montage. */
 function useCleCouple(): Uint8Array | undefined {

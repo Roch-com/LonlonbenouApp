@@ -14,9 +14,9 @@
  * reste en clair parce que « il y a un an » suppose de retrouver les souvenirs
  * d'un jour donné sans les ouvrir — voir la note du modèle partagé.
  *
- * ## Effacer
+ * ## Corriger, effacer
  *
- * Chacun peut retirer n'importe quel souvenir, y compris celui que l'autre a
+ * Chacun peut corriger ou retirer n'importe quel souvenir, y compris celui que l'autre a
  * posé. C'est une mémoire commune : demander l'autorisation de son partenaire
  * pour retirer une photo de leur album ferait de l'un le propriétaire de leur
  * histoire.
@@ -55,6 +55,18 @@ export interface ServiceMemoire {
     jour: string,
     contenuScelle: string,
     /** Photos déjà déposées, dans l'ordre d'affichage. */
+    photos?: readonly string[],
+  ): Promise<{ ok: boolean; motif?: RefusMemoire; souvenir?: SouvenirScelle }>;
+  /**
+   * Corrige un souvenir. Titre, note et rattachement sont dans l'enveloppe, donc
+   * remplacés ensemble. `photos` donne la liste voulue ; absente, rien ne bouge.
+   */
+  modifier(
+    coupleId: string,
+    auteurId: PartenaireId,
+    id: string,
+    jour: string,
+    contenuScelle: string,
     photos?: readonly string[],
   ): Promise<{ ok: boolean; motif?: RefusMemoire; souvenir?: SouvenirScelle }>;
   supprimer(
@@ -127,6 +139,43 @@ export function creerServiceMemoire(
       if (idsPhotos.length > 0)
         await depot.photos.rattacher(souvenir.id, idsPhotos);
       return { ok: true, souvenir };
+    },
+
+    async modifier(coupleId, auteurId, id, jour, contenuScelle, idsPhotos) {
+      const acces = await autoriser(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      const existant = await depot.souvenirs.parId(coupleId, id);
+      if (!existant) return { ok: false, motif: 'introuvable' };
+      if (!estJourValide(jour)) return { ok: false, motif: 'donnees_invalides' };
+      if (!estScelleMessage(contenuScelle)) {
+        return { ok: false, motif: 'contenu_non_scelle' };
+      }
+      if (
+        idsPhotos &&
+        !(await photos.rattachables(coupleId, auteurId, idsPhotos, id))
+      ) {
+        return { ok: false, motif: 'photos_invalides' };
+      }
+
+      // Les photos vivent dans leur table : les recopier ici ferait réapparaître
+      // celles qu'on vient de retirer.
+      const { photos: avant = [], ...reste } = existant;
+      await depot.souvenirs.enregistrer(coupleId, {
+        ...reste,
+        jour,
+        contenuScelle,
+      });
+
+      if (idsPhotos) {
+        const retirees = avant.filter((p) => !idsPhotos.includes(p));
+        if (idsPhotos.length > 0) await depot.photos.rattacher(id, idsPhotos);
+        if (retirees.length > 0) {
+          await depot.photos.effacer(retirees, new Date().toISOString());
+          void photos.purger().catch(() => undefined);
+        }
+      }
+      return { ok: true, souvenir: await depot.souvenirs.parId(coupleId, id) };
     },
 
     async supprimer(coupleId, auteurId, id) {

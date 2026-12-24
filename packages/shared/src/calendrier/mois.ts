@@ -28,6 +28,7 @@ import type { Evenement } from '../types/calendrier';
 import type { Initiative } from '../types/initiatives';
 import type { Projet } from '../types/projets';
 import { jourDeLEvenement, JOUR_ILLISIBLE } from './agenda';
+import { occurrencesEntre } from './recurrence';
 
 export type SorteMarque =
   | 'evenement'
@@ -56,6 +57,20 @@ export interface CaseJour {
 export interface SemaineCalendrier {
   /** Toujours sept cases, du lundi au dimanche. */
   jours: CaseJour[];
+}
+
+/** Au-delà, un séjour mal daté remplirait toute la grille. */
+const JOURS_MARQUES_MAX = 60;
+
+/** Les jours couverts : un seul, sauf pour des journées entières à la suite. */
+function joursCouverts(evenement: Evenement): string[] {
+  const jour = jourDeLEvenement(evenement);
+  if (jour === JOUR_ILLISIBLE) return [];
+  const fin = evenement.fin?.slice(0, 10) ?? '';
+  if (!evenement.journeeEntiere || !FORMAT_JOUR.test(fin)) return [jour];
+
+  const duree = Math.min(JOURS_MARQUES_MAX, Math.max(0, joursEntre(jour, fin)));
+  return Array.from({ length: duree + 1 }, (_, i) => ajouterJours(jour, i));
 }
 
 const FORMAT_JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -92,17 +107,27 @@ export function marquesDuCouple(sources: {
   const marques: MarqueJour[] = [];
 
   for (const evenement of sources.evenements ?? []) {
-    const jour = jourDeLEvenement(evenement);
-    if (jour === JOUR_ILLISIBLE) continue;
-    marques.push({
-      sorte: 'evenement',
-      jour,
-      titre: evenement.titre,
-      reference: evenement.id,
-    });
+    // La grille déborde d'une semaine sur les années voisines.
+    const dates = sources.annee
+      ? occurrencesEntre(
+          evenement,
+          `${sources.annee - 1}-12-01`,
+          `${sources.annee + 1}-01-31`,
+        )
+      : [evenement];
+    for (const jour of dates.flatMap(joursCouverts)) {
+      marques.push({
+        sorte: 'evenement',
+        jour,
+        titre: evenement.titre,
+        reference: evenement.id,
+      });
+    }
   }
 
   for (const projet of sources.projets ?? []) {
+    // Rangé dans les terminés : ses étapes n'attendent plus personne.
+    if (projet.archiveLe) continue;
     for (const jalon of projet.jalons) {
       // Un jalon déjà fait n'est plus une échéance : le laisser encombrerait
       // la grille de ce qui n'attend plus rien.

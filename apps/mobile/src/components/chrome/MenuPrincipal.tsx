@@ -5,7 +5,6 @@ import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { FeuilleModale, LigneMenu, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import { useConfidencesNonLues } from '@/features/croissance/stores/confidencesStore';
 
 interface Props {
   visible: boolean;
@@ -21,7 +20,7 @@ interface Props {
  * réponse : une liste unique, atteignable de n'importe quel onglet.
  *
  * Ce qu'il ne contient pas est aussi délibéré. La dissociation reste à
- * l'intérieur des réglages : un geste irréversible n'a pas sa place à un
+ * l'intérieur de « Mon compte » : un geste irréversible n'a pas sa place à un
  * toucher de distance, entre deux entrées anodines.
  */
 export function MenuPrincipal({ visible, onFermer }: Props) {
@@ -29,7 +28,6 @@ export function MenuPrincipal({ visible, onFermer }: Props) {
 
   const etatSession = useSessionServeur((e) => e.etat);
   const coupleId = useSessionServeur((e) => e.coupleId);
-  const confidencesNonLues = useConfidencesNonLues();
 
   const connecte = etatSession === 'connecte';
 
@@ -47,66 +45,58 @@ export function MenuPrincipal({ visible, onFermer }: Props) {
           icone="heart"
           ton="tendresse"
           libelle="Notre espace"
-          detail="Compteur, partages et journal des changements"
+          detail="Nom, date et partages"
           onPress={() => aller('/nous')}
         />
         <LigneMenu
           icone="droplet"
           ton="tendresse"
           libelle="Cycle & fertilité"
-          detail="Suivi et niveau de partage, contrôlés par la partenaire concernée"
+          detail="Suivi et prévisions"
           onPress={() => aller('/cycle')}
         />
         <LigneMenu
           icone="sun"
           ton="or"
           libelle="Complicité"
-          detail="Des rituels à deux, et ce qui touche chacun"
+          detail="Des rituels à deux"
           onPress={() => aller('/complicite')}
         />
         <LigneMenu
           icone="image"
           libelle="Ce qui reste"
-          detail="Vos souvenirs et les lieux qui comptent"
+          detail="Album, lieux et journal"
           onPress={() => aller('/memoire')}
         />
         <LigneMenu
-          icone="feather"
-          libelle="Confidences"
-          detail="Gratitudes et lettres"
-          pastille={confidencesNonLues > 0 ? confidencesNonLues : undefined}
-          onPress={() => aller('/croissance?section=confidences')}
+          icone="trending-up"
+          libelle="Croissance"
+          detail="Axes, parcours et élan"
+          onPress={() => aller('/croissance')}
         />
       </View>
 
       <View style={styles.separateur} />
 
       <View style={styles.groupe}>
-        <Texte variante="surtitre">Réglages</Texte>
         <LigneMenu
-          icone="bell"
-          libelle="Notifications"
-          detail="Ne pas déranger, fréquences, appareil"
-          onPress={() => aller('/notifications')}
-        />
-        <LigneMenu
-          icone="shield"
-          libelle="Sécurité & confidentialité"
-          detail="Verrou, code de secours, séparation des comptes"
+          icone="user"
+          libelle="Mon compte"
+          detail="Profil, sécurité, notifications, aide"
           onPress={() => aller('/reglages')}
         />
         {!connecte ? (
           <LigneMenu
             icone="log-in"
             libelle="Se connecter"
-            detail="Nécessaire pour synchroniser entre vos deux téléphones"
+            detail="Pour partager à deux"
             onPress={() => aller('/connexion')}
           />
         ) : !coupleId ? (
           <LigneMenu
             icone="link"
             libelle="Relier nos comptes"
-            detail="Inviter votre partenaire par un code à usage unique"
+            detail="Avec un code"
             onPress={() => aller('/appairage')}
           />
         ) : null}
@@ -118,7 +108,7 @@ export function MenuPrincipal({ visible, onFermer }: Props) {
         <LigneMenu
           icone="alert-circle"
           libelle="Envoyer un SOS"
-          detail="Traverse le silence, la pause et tous les réglages"
+          detail="Alerte immédiate"
           grave
           onPress={() => aller('/sos')}
         />

@@ -23,6 +23,11 @@ export interface Confidence {
   reaction?: string;
   reactionLe?: string;
   /**
+   * Rangée hors de vue par la personne qui lit, et par elle seule. Posé à la
+   * lecture : l'autre n'en est ni prévenu ni informé.
+   */
+  masquee?: boolean;
+  /**
    * `prive` tant que c'est un brouillon, `couple` une fois envoyé.
    * Champ obligatoire : aucune lecture ne se fait sans passer par ce filtre.
    */

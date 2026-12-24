@@ -7,7 +7,9 @@
  * règles que les écrans. Un export qui contournerait la réciprocité serait une
  * porte dérobée : il suffirait de l'exporter pour lire le cycle de l'autre.
  * Le cycle n'y figure donc que pour la personne concernée, et les statuts de
- * présence que si le partage est actif des deux côtés.
+ * présence que si le partage est actif des deux côtés. De même : la part de
+ * l'autre dans un axe encore couvert, un projet surprise et un message
+ * programmé n'y sont pas avant l'heure où l'application les montre.
  *
  * Le chat sort **scellé**. Le serveur ne détient aucune clé privée : il ne
  * peut pas produire un export lisible, et prétendre le contraire serait mentir
@@ -25,7 +27,13 @@
  * et le vérificateur de mot de passe n'est pas un effacement.
  */
 
-import { estPartageActif, type PartenaireId } from '@lonlonbenu/shared';
+import {
+  axeVisiblePar,
+  confidencesVisiblesPar,
+  estPartageActif,
+  projetsVisiblesPar,
+  type PartenaireId,
+} from '@lonlonbenu/shared';
 import type { Depot } from '../../domaine/depot.ts';
 import type { DepotOAuth } from '../../securite/oauth/depotOAuth.ts';
 import type { ServiceDissociation } from '../dissociation/dissociation.service.ts';
@@ -45,10 +53,19 @@ export interface ExportDonnees {
   /**
    * Enveloppes scellées. Illisibles ici par construction : voir l'en-tête.
    */
-  chat_scelle: readonly { id: string; auteurId: string; enveloppe: string; envoyeLe: string }[];
+  chat_scelle: readonly {
+    id: string;
+    auteurId: string;
+    enveloppe: string;
+    envoyeLe: string;
+  }[];
   confidences: readonly unknown[];
   axes: readonly unknown[];
-  vie_pratique: { evenements: readonly unknown[]; projets: readonly unknown[]; initiatives: readonly unknown[] };
+  vie_pratique: {
+    evenements: readonly unknown[];
+    projets: readonly unknown[];
+    initiatives: readonly unknown[];
+  };
   /** Présent seulement si le partage de position est actif des deux côtés. */
   presence?: readonly unknown[];
   /** Présent seulement pour la personne qui suit son cycle. */
@@ -58,6 +75,11 @@ export interface ExportDonnees {
     journees: readonly unknown[];
   };
   notifications: readonly unknown[];
+  /** Les deux profils, et son propre portrait. Scellés, comme le chat. */
+  profils?: readonly unknown[];
+  portrait_scelle?: string;
+  /** La photo du couple, qui est aux deux. */
+  couverture_scellee?: string;
 }
 
 /**
@@ -120,14 +142,38 @@ export function creerServiceCompte(
       // partout ailleurs, et l'export ne doit pas la contourner.
       if (enregistrement.dissocieLe) return { ok: true, donnees };
 
-      donnees.chat_scelle = await depot.chat.messages(coupleId);
-      donnees.confidences = await depot.confidences.parCouple(coupleId);
-      donnees.axes = await depot.axes.parCouple(coupleId);
+      // Scellé ne suffit pas : l'autre a la clé pour l'ouvrir avant l'heure.
+      const maintenant = Date.now();
+      donnees.chat_scelle = (await depot.chat.messages(coupleId)).filter(
+        (m) =>
+          m.auteurId === partenaireId ||
+          !m.remettreLe ||
+          Date.parse(m.remettreLe) <= maintenant,
+      );
+      donnees.confidences = confidencesVisiblesPar(
+        await depot.confidences.parCouple(coupleId),
+        partenaireId,
+      );
+      const partageCroissance = enregistrement.partages['croissance'];
+      if (partageCroissance && estPartageActif(partageCroissance)) {
+        donnees.axes = (await depot.axes.parCouple(coupleId)).map((axe) =>
+          axeVisiblePar(axe, partenaireId),
+        );
+      }
       donnees.vie_pratique = {
         evenements: await depot.viePratique.evenements(coupleId),
-        projets: await depot.viePratique.projets(coupleId),
+        projets: projetsVisiblesPar(
+          await depot.viePratique.projets(coupleId),
+          partenaireId,
+        ),
         initiatives: await depot.viePratique.initiatives(coupleId),
       };
+
+      donnees.profils = await depot.profils.parCouple(coupleId);
+      donnees.couverture_scellee = (await depot.profils.couverture(coupleId))
+        ?.photoScellee;
+      donnees.portrait_scelle = (await depot.profils.photo(coupleId, partenaireId))
+        ?.photoScellee;
 
       const partagePosition = enregistrement.partages['position'];
       if (partagePosition && estPartageActif(partagePosition)) {

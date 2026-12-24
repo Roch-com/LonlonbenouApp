@@ -6,6 +6,7 @@ import { useCouleurs } from '@/design/ThemeProvider';
 import { Texte } from '@/components/ui';
 import { espacements, margeEcran } from '@/design/theme';
 import type { MessageLisible } from '../hooks/useLecturesDechiffrees';
+import { apercuDuMessage } from '../services/apercuMessage';
 
 interface Props {
   message: MessageLisible;
@@ -52,11 +53,9 @@ export function BandeauEpingle({
       >
         <Feather name="bookmark" size={14} color={colors.accent} />
         <View style={styles.texte}>
-          <Texte variante="meta">
-            Épinglé · {deMoi ? 'vous' : prenomAutre}
-          </Texte>
+          <Texte variante="meta">Épinglé · {deMoi ? 'vous' : prenomAutre}</Texte>
           <Texte variante="petit" numberOfLines={1}>
-            {message.retire ? 'Ce message a été retiré' : message.texte}
+            {apercuDuMessage(message)}
           </Texte>
         </View>
       </Pressable>

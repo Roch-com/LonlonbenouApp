@@ -39,8 +39,7 @@ export function EtapeAppairage({ onAppaire }: Props) {
       <Carte>
         <Texte variante="titre">Vous êtes reliés</Texte>
         <Texte variante="corpsDoux" style={styles.intro}>
-          Vos deux comptes se parlent. Ce qui passe par le serveur — les axes de
-          croissance, le cycle — arrivera bien de l’un à l’autre.
+          Vos deux comptes se parlent.
         </Texte>
         <View style={styles.actions}>
           <Bouton libelle="Continuer" onPress={onAppaire} />
@@ -54,8 +53,8 @@ export function EtapeAppairage({ onAppaire }: Props) {
       <Texte variante="titre">Relier vos deux appareils</Texte>
       <Texte variante="corpsDoux" style={styles.intro}>
         {etat === 'connecte'
-          ? 'Votre compte existe, mais il n’est encore relié à personne. L’appairage se fait une fois, avec un code que l’un transmet à l’autre.'
-          : 'Chacun crée son compte sur son propre téléphone, puis l’un transmet un code à l’autre. C’est ce qui permet à ce que vous écrivez d’arriver jusqu’à votre partenaire.'}
+          ? 'L’un transmet un code à l’autre, une seule fois.'
+          : 'Chacun crée son compte sur son téléphone, puis l’un transmet un code à l’autre.'}
       </Texte>
 
       <View style={styles.actions}>
@@ -74,8 +73,7 @@ export function EtapeAppairage({ onAppaire }: Props) {
       </View>
 
       <Texte variante="meta" style={styles.mention}>
-        En passant cette étape, l’app reste utilisable, mais tout demeure sur ce
-        téléphone : rien ne parvient à votre partenaire.
+        Sans cette étape, rien ne parvient à votre partenaire.
       </Texte>
     </Carte>
   );

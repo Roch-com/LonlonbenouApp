@@ -135,6 +135,44 @@ describe('une dépense commune se corrige à deux', () => {
     expect(retrait.statusCode).toBe(204);
     expect((await lire(app, GAELLE)).json().depenses).toHaveLength(0);
   });
+
+  it('laisse chacun corriger, sans jamais la faire revenir', async () => {
+    const { app } = await monterServeur();
+    await activer(app);
+    const { id } = (await ajouter(app, GAELLE)).json().depense;
+    const url = `/couples/${COUPLE_ID}/finances/depenses/${id}`;
+    const corriger = (payload: Record<string, unknown>) =>
+      app.inject({ method: 'PUT', url, headers: entete(ROCHAMBEAU), payload });
+
+    const corps = { jour: '2026-09-20', contenuScelle: SCELLE_AUTRE };
+    expect((await corriger(corps)).statusCode).toBe(200);
+    expect((await lire(app, GAELLE)).json().depenses).toEqual([
+      expect.objectContaining({ id, creePar: GAELLE, ...corps }),
+    ]);
+    expect(
+      (await corriger({ ...corps, contenuScelle: 'en clair' })).statusCode,
+    ).toBe(400);
+
+    await app.inject({ method: 'DELETE', url, headers: entete(GAELLE) });
+    expect((await corriger(corps)).statusCode).toBe(404);
+    expect((await lire(app, GAELLE)).json().depenses).toEqual([]);
+  });
+
+  it('garde le budget du foyer pour les deux, scellé, et le retire', async () => {
+    const { app } = await monterServeur();
+    await activer(app);
+    expect(
+      (await reglages(app, GAELLE, { budgetScelle: '250000' })).statusCode,
+    ).toBe(400);
+
+    await reglages(app, GAELLE, { budgetScelle: SCELLE });
+    // Un autre réglage ne l'emporte pas.
+    await reglages(app, ROCHAMBEAU, { devise: 'EUR' });
+    expect((await lire(app, ROCHAMBEAU)).json().reglages.budgetScelle).toBe(SCELLE);
+
+    await reglages(app, ROCHAMBEAU, { budgetScelle: null });
+    expect((await lire(app, GAELLE)).json().reglages.budgetScelle).toBeUndefined();
+  });
 });
 
 describe('contrôles d’accès', () => {

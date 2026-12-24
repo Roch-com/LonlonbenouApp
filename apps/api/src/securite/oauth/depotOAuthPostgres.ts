@@ -38,7 +38,13 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
         );
       },
       async supprimer(id) {
-        await pool.query('DELETE FROM comptes WHERE id = $1', [id]);
+        await pool.query(
+          `WITH jetons AS (
+             DELETE FROM jetons_rafraichissement WHERE compte_id = $1
+           )
+           DELETE FROM comptes WHERE id = $1`,
+          [id],
+        );
       },
     },
 
@@ -93,6 +99,7 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
           compte_id: string;
           client_id: string;
           portee: string;
+          appareil: string | null;
           emis_le: Date;
           expire_le: Date;
           utilise_le: Date | null;
@@ -109,6 +116,7 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
           compteId: ligne.compte_id,
           clientId: ligne.client_id,
           portee: ligne.portee,
+          ...(ligne.appareil ? { appareil: ligne.appareil } : {}),
           emisLe: ligne.emis_le.toISOString(),
           expireLe: ligne.expire_le.toISOString(),
           utiliseLe: iso(ligne.utilise_le),
@@ -118,8 +126,8 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
       async enregistrer(jeton) {
         await pool.query(
           `INSERT INTO jetons_rafraichissement
-             (empreinte, famille, compte_id, client_id, portee, emis_le, expire_le, utilise_le, revoque_le)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             (empreinte, famille, compte_id, client_id, portee, emis_le, expire_le, utilise_le, revoque_le, appareil)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            ON CONFLICT (empreinte) DO UPDATE
                   SET utilise_le = EXCLUDED.utilise_le,
                       revoque_le = EXCLUDED.revoque_le`,
@@ -133,6 +141,7 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
             jeton.expireLe,
             jeton.utiliseLe ?? null,
             jeton.revoqueLe ?? null,
+            jeton.appareil ?? null,
           ],
         );
       },
@@ -141,6 +150,31 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
           'UPDATE jetons_rafraichissement SET revoque_le = $2 WHERE famille = $1 AND revoque_le IS NULL',
           [famille, quand],
         );
+      },
+      async sessions(compteId, maintenant) {
+        const { rows } = await pool.query<{
+          famille: string;
+          appareil: string | null;
+          ouverte_le: Date;
+          active_le: Date;
+        }>(
+          `SELECT j.famille, j.appareil, j.emis_le AS active_le,
+                  (SELECT min(k.emis_le) FROM jetons_rafraichissement k
+                    WHERE k.famille = j.famille) AS ouverte_le
+             FROM jetons_rafraichissement j
+            WHERE j.compte_id = $1
+              AND j.utilise_le IS NULL
+              AND j.revoque_le IS NULL
+              AND j.expire_le > $2
+            ORDER BY j.emis_le DESC`,
+          [compteId, maintenant],
+        );
+        return rows.map((ligne) => ({
+          famille: ligne.famille,
+          ...(ligne.appareil ? { appareil: ligne.appareil } : {}),
+          ouverteLe: ligne.ouverte_le.toISOString(),
+          activeLe: ligne.active_le.toISOString(),
+        }));
       },
     },
 
@@ -200,18 +234,74 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
       },
     },
 
+    changementsCourriel: {
+      async pour(compteId) {
+        const { rows } = await pool.query<{
+          compte_id: string;
+          empreinte: string;
+          courriel: string;
+          demandee_le: Date;
+          expire_le: Date;
+          utilisee_le: Date | null;
+          essais: number;
+        }>(
+          `SELECT compte_id, empreinte, courriel, demandee_le, expire_le,
+                  utilisee_le, essais
+             FROM changements_courriel WHERE compte_id = $1`,
+          [compteId],
+        );
+        const ligne = rows[0];
+        if (!ligne) return undefined;
+        return {
+          compteId: ligne.compte_id,
+          empreinte: ligne.empreinte,
+          courriel: ligne.courriel,
+          demandeeLe: ligne.demandee_le.toISOString(),
+          expireLe: ligne.expire_le.toISOString(),
+          ...(ligne.utilisee_le
+            ? { utiliseeLe: ligne.utilisee_le.toISOString() }
+            : {}),
+          essais: ligne.essais,
+        };
+      },
+
+      async enregistrer(changement) {
+        await pool.query(
+          `INSERT INTO changements_courriel
+                 (compte_id, empreinte, courriel, demandee_le, expire_le, utilisee_le, essais)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ON CONFLICT (compte_id) DO UPDATE
+                  SET empreinte = EXCLUDED.empreinte,
+                      courriel = EXCLUDED.courriel,
+                      demandee_le = EXCLUDED.demandee_le,
+                      expire_le = EXCLUDED.expire_le,
+                      utilisee_le = EXCLUDED.utilisee_le,
+                      essais = EXCLUDED.essais`,
+          [
+            changement.compteId,
+            changement.empreinte,
+            changement.courriel,
+            changement.demandeeLe,
+            changement.expireLe,
+            changement.utiliseeLe ?? null,
+            changement.essais,
+          ],
+        );
+      },
+    },
+
     revocations: {
-      async revoquer(jti, expireLe) {
+      async revoquer(cle, expireLe) {
         await pool.query(
           `INSERT INTO jetons_revoques (jti, expire_le) VALUES ($1, $2)
            ON CONFLICT (jti) DO NOTHING`,
-          [jti, expireLe],
+          [cle, expireLe],
         );
       },
-      async estRevoque(jti) {
+      async estRevoque(cles) {
         const { rows } = await pool.query(
-          'SELECT 1 FROM jetons_revoques WHERE jti = $1',
-          [jti],
+          'SELECT 1 FROM jetons_revoques WHERE jti = ANY($1::text[]) LIMIT 1',
+          [cles],
         );
         return rows.length > 0;
       },

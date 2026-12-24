@@ -26,9 +26,7 @@ export function Frise({ annees }: Props) {
   if (annees.length === 0) {
     return (
       <EtatVide icone="book-open" ton="or">
-        Votre frise se remplira d’elle-même : un projet mené au bout, un axe
-        refermé, une sortie vécue, un souvenir ajouté. Rien à faire de plus qu’à
-        vivre.
+        Vos projets, sorties et souvenirs s’ajouteront ici d’eux-mêmes.
       </EtatVide>
     );
   }

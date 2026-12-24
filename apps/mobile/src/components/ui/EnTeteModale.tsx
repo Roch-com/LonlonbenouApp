@@ -18,6 +18,8 @@ interface Props {
   /** Libellé du bouton de fermeture, lu par les lecteurs d'écran. */
   libelleFermeture?: string;
   onFermer?: () => void;
+  /** Page ouverte depuis une autre : une flèche à gauche, au lieu de la croix. */
+  retour?: boolean;
 }
 
 /**
@@ -32,6 +34,7 @@ export function EnTeteModale({
   surtitre,
   libelleFermeture = 'Fermer',
   onFermer,
+  retour,
 }: Props) {
   const colors = useCouleurs();
   const router = useRouter();
@@ -45,9 +48,26 @@ export function EnTeteModale({
     router.replace('/');
   };
 
+  const bouton = (
+    <Pressable
+      onPress={fermer}
+      accessibilityRole="button"
+      accessibilityLabel={retour ? 'Revenir' : libelleFermeture}
+      hitSlop={12}
+      style={({ pressed }) => [styles.fermeture, pressed && styles.pressee]}
+    >
+      <Feather
+        name={retour ? 'arrow-left' : 'x'}
+        size={20}
+        color={colors.surCouverture}
+      />
+    </Pressable>
+  );
+
   return (
     <Couverture style={[styles.barre, { paddingTop: marges.top + espacements.xs }]}>
       <StatusBar style="light" />
+      {retour ? bouton : null}
       <View style={styles.titreBloc}>
         {surtitre ? (
           <Texte variante="petit" numberOfLines={1} style={styles.surtitre}>
@@ -66,15 +86,7 @@ export function EnTeteModale({
         ) : null}
       </View>
 
-      <Pressable
-        onPress={fermer}
-        accessibilityRole="button"
-        accessibilityLabel={libelleFermeture}
-        hitSlop={12}
-        style={({ pressed }) => [styles.fermeture, pressed && styles.pressee]}
-      >
-        <Feather name="x" size={20} color={colors.surCouverture} />
-      </Pressable>
+      {retour ? null : bouton}
     </Couverture>
   );
 }

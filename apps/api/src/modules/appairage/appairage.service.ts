@@ -22,7 +22,9 @@ import {
   creerInvitation,
   creerPartage,
   formaterCode,
+  initialesDuPrenom,
   LONGUEUR_CODE,
+  nettoyerPrenom,
   secondesAvantExpiration,
   verifierInvitation,
   type Couple,
@@ -55,10 +57,6 @@ export interface ServiceAppairage {
   ): Promise<ResultatAppairage>;
 }
 
-function initialesDe(prenom: string): string {
-  return (prenom.trim()[0] ?? '?').toUpperCase();
-}
-
 export function creerServiceAppairage(depot: Depot): ServiceAppairage {
   return {
     async emettre(emetteur) {
@@ -70,6 +68,9 @@ export function creerServiceAppairage(depot: Depot): ServiceAppairage {
         id: invitationId,
         // `creerInvitation` ne range que le vérificateur dérivé.
         invitation: creerInvitation(code, sel, emetteur.id),
+        // Le couple n'existe pas encore : sans cela, il naîtrait avec un
+        // partenaire sans nom.
+        emetteurPrenom: nettoyerPrenom(emetteur.prenom),
       });
 
       const enregistree = await depot.invitations.parId(invitationId);
@@ -120,13 +121,14 @@ export function creerServiceAppairage(depot: Depot): ServiceAppairage {
         partenaires: [
           {
             id: emetteurId,
-            prenom: '',
-            initiales: '?',
+            // Vide pour les invitations émises avant la migration 028.
+            prenom: entree.emetteurPrenom ?? '',
+            initiales: initialesDuPrenom(entree.emetteurPrenom ?? ''),
           },
           {
             id: invite.id,
-            prenom: invite.prenom,
-            initiales: initialesDe(invite.prenom),
+            prenom: nettoyerPrenom(invite.prenom) ?? '',
+            initiales: initialesDuPrenom(invite.prenom),
           },
         ],
       };
@@ -148,6 +150,7 @@ export function creerServiceAppairage(depot: Depot): ServiceAppairage {
         ...entree,
         invitation: resultat.invitation,
         coupleId,
+        emetteurPrenom: undefined,
       });
 
       return { ok: true, coupleId };

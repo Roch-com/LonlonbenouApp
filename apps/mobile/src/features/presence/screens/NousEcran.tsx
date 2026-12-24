@@ -1,7 +1,8 @@
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { Bouton, Carte, EnTete, Texte } from '@/components/ui';
 import { EcranModale } from '@/components/chrome';
 import { espacements } from '@/design/theme';
@@ -18,16 +19,13 @@ import {
   useNomEspace,
   useSessionServeur,
 } from '@/features/reglages/stores/sessionServeurStore';
-import { CompteurCarte } from '../components/CompteurCarte';
-import { DateDuCouple } from '@/features/reglages/components/DateDuCouple';
-import { NomDeLEspace } from '@/features/reglages/components/NomDeLEspace';
+import { IdentiteEspace } from '@/features/reglages/components/IdentiteEspace';
 
 /**
- * Pôle ① — Compteur, plus le strict minimum du pôle ⑥ nécessaire pour que le
- * partage de position soit gouvernable dès le P0.
+ * Pôle ⑥ — ce que le couple a en commun : son nom, sa date, ses partages. Le
+ * compteur vit sur l'accueil, et là seulement.
  */
 export function NousEcran() {
-  const router = useRouter();
   const moi = useMoi();
   const autre = useAutre();
   const changerDePartenaire = useSession((e) => e.changerDePartenaire);
@@ -36,17 +34,22 @@ export function NousEcran() {
   const journal = useNotifications((e) => e.journal);
   const marquerLues = useNotifications((e) => e.marquerLues);
 
+  // Le nom et la date se changent aussi depuis l'autre téléphone.
+  const rafraichirLeCouple = useSessionServeur((e) => e.rafraichirLeCouple);
+  const connecte = useSessionServeur((e) => e.etat === 'connecte');
+  useFocusEffect(
+    useCallback(() => {
+      if (connecte) void rafraichirLeCouple();
+    }, [connecte, rafraichirLeCouple]),
+  );
+
   const mesNotifications = journal.filter((n) => n.destinataireId === moi.id);
 
   return (
     <EcranModale section="Notre espace">
       <EnTete titre={nomEspace} />
 
-      <CompteurCarte />
-
-      <NomDeLEspace />
-
-      <DateDuCouple />
+      <IdentiteEspace />
 
       <Carte>
         <Texte variante="surtitre">Ce que vous partagez</Texte>
@@ -74,9 +77,7 @@ export function NousEcran() {
           )}
         </View>
         <Texte variante="meta" style={styles.mention}>
-          Un partage n’est actif que si vous l’activez tous les deux, et chacun peut
-          le suspendre quand il veut. Toute modification est annoncée aux deux —
-          jamais en silence.
+          Il faut votre accord à tous les deux. Chaque changement vous est annoncé.
         </Texte>
       </Carte>
 
@@ -108,20 +109,6 @@ export function NousEcran() {
             />
           </View>
         ) : null}
-      </Carte>
-
-      <Carte>
-        <Texte variante="surtitre">Sécurité</Texte>
-        <Texte variante="corpsDoux" style={styles.vide}>
-          Verrou de l’application, code de secours, et séparation des comptes.
-        </Texte>
-        <View style={styles.action}>
-          <Bouton
-            libelle="Ouvrir les réglages de sécurité"
-            ton="secondaire"
-            onPress={() => router.push('/reglages')}
-          />
-        </View>
       </Carte>
 
       {/* Outil de développement : il bascule l'identité locale, et n'a rien à
