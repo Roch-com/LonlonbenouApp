@@ -322,9 +322,37 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
         `compartiment_introuvable`, `injoignable`.
 
 - [x] Réactions aux confidences reçues (migration 021), phases du cycle datées
-      avec la possibilité de grossesse. Cette possibilité et ces dates sont
-      **réservées à la personne concernée**, et le degré le plus bas se dit
-      « faible », jamais « nulle ».
+      avec la possibilité de grossesse. Le degré le plus bas se dit « faible »,
+      jamais « nulle ».
+
+- [x] Ce que le partenaire voit du cycle (migration 029). À partir du niveau
+      « phases », la personne concernée peut ouvrir, une par une, ses dates, sa
+      fertilité, ses symptômes du jour et son envie du jour. Ce qu'il ne faut
+      pas défaire :
+
+      - **Tout est fermé au départ**, elle seule ouvre, et l'autre n'en est
+        jamais notifié. Redescendre de niveau referme tout, sans réouverture
+        silencieuse en remontant.
+      - **L'envie d'intimité est dite, jamais calculée.** Aucune phase ne
+        l'annonce : l'app parlerait de consentement à la place de quelqu'un.
+      - La fertilité voyage avec sa réserve : ni feu vert, ni contraception.
+      - Notes, flux, tests d'ovulation, rappels et désir d'enfant ne sortent
+        jamais. Les champs sont recopiés un par un dans `vuePartenaire`.
+      - Ce qui est ouvert ne s'écrit pas dans le cache du partenaire
+        (`sansDetails`) : elle doit pouvoir le refermer pour de bon.
+      - L'écran du partenaire ne signale jamais ce qui manque ou a été refermé.
+
+- [x] Ouverture sans vide. L'écran natif montre les deux moitiés
+      (`splash-moities.png`) là où `MarqueAnimee` les prend. Taille, écart et
+      échelle sont recopiés dans `creux.py` : changer l'un sans régénérer
+      l'autre ferait sauter la marque. L'image est dans le binaire, donc elle
+      n'arrive **qu'avec un nouveau build**.
+
+- [x] Poids de l'APK. Le 0.5.0 pesait 174 Mo, dont 75 pour les processeurs
+      d'émulateur. `app.config.js` ne garde que `armeabi-v7a` et `arm64-v8a`,
+      et compresse le code natif. Le profil `development` garde tout. R8 reste
+      éteint : il peut retirer du code appelé par son nom sans que le build le
+      signale, et demande une passe complète sur téléphone.
 
 - [x] Accueil et cloche mènent à ce qu'ils annoncent : `useAttentes` est leur
       source unique, `?section=…` ouvre le bon onglet (`useSectionDemandee`).
@@ -357,9 +385,7 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le
 préalable :
 
-- [ ] **Ouvrir le compartiment R2** — le code est prêt, il attend les quatre
-      variables `LONLONBENU_R2_*` dans Render. Sans elles, l'album reste sans
-      image et le bouton d'ajout n'apparaît pas.
+- [x] **Compartiment R2 ouvert** le 24/12/2026 — `/sante/photos` répond `ok`.
 - [ ] **Vidéos (§8.15) et images de couverture (§8.10)** — le stockage existe ;
       restent la compression vidéo et l'écran.
 - [ ] **Widgets écran verrouillé (§8.4, P1)** — cibles natives WidgetKit (iOS) et

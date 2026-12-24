@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated, Easing, View } from 'react-native';
 import type { Theme } from '@lonlonbenu/shared';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as SplashScreen from 'expo-splash-screen';
 import { Texte } from '@/components/ui';
 import { MarqueAnimee } from './MarqueAnimee';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
-import { useTheme } from '@/design/ThemeProvider';
+import { useContexteTheme } from '@/design/ThemeProvider';
 import { espacements } from '@/design/theme';
 
 /**
@@ -21,6 +22,21 @@ const FONDU_MS = 560;
 
 /** Taille de la marque à l'ouverture. */
 const MARQUE_PX = 108;
+
+// L'écran natif montre déjà les deux moitiés, à cette taille et à cette place.
+// Il reste jusqu'à ce que les nôtres soient peintes : on passe de l'un à
+// l'autre sans que rien ne bouge ni ne s'éteigne.
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+SplashScreen.setOptions({ fade: false, duration: 0 });
+// Filet : une erreur avant notre premier rendu ne doit pas laisser l'écran
+// natif cacher le message qui l'explique.
+setTimeout(() => SplashScreen.hide(), 6000);
+
+/**
+ * L'ouverture se joue une fois par lancement. Changer de thème dans les
+ * réglages remonte tout l'arbre : elle repartait alors pour quatre secondes.
+ */
+let dejaJouee = false;
 
 interface Props {
   /** Vrai quand l'app peut prendre le relais — polices chargées, session lue. */
@@ -55,32 +71,30 @@ interface Props {
  * deuxième lancement — couperait l'ouverture en plein milieu.
  */
 export function Ouverture({ prete, children }: Props) {
-  const { degrades, mode } = useTheme();
-  const [terminee, setTerminee] = useState(false);
+  const { theme, enChargement } = useContexteTheme();
+  const { degrades, mode } = theme;
+  const [peinte, setPeinte] = useState(false);
+  const [terminee, setTerminee] = useState(dejaJouee);
   const [marqueFaite, setMarqueFaite] = useState(false);
 
   const opacite = useRef(new Animated.Value(1)).current;
-  const opaciteMarque = useRef(new Animated.Value(0)).current;
   const opaciteNom = useRef(new Animated.Value(0)).current;
   const monteeNom = useRef(new Animated.Value(10)).current;
-  const monteeContenu = useRef(new Animated.Value(16)).current;
-  const opaciteContenu = useRef(new Animated.Value(0)).current;
+  const monteeContenu = useRef(new Animated.Value(dejaJouee ? 0 : 16)).current;
+  const opaciteContenu = useRef(new Animated.Value(dejaJouee ? 1 : 0)).current;
 
-  // Entrée du bloc : indépendante de l'état de chargement, elle démarre dès le
-  // premier rendu. L'opacité monte vite — c'est le rapprochement des moitiés
-  // qui doit se voir, pas l'apparition.
-  //
-  // Le bloc ne porte plus d'échelle : `MarqueAnimee` a la sienne, et les deux
-  // se multipliaient. Le 1,08 d'ici et le 0,94 de là partaient de 1,015 pour
-  // finir à 1 — un mouvement invisible, qui annulait l'effet de pose des deux.
+  // Le départ attend deux choses : que nos moitiés soient à l'écran, et que le
+  // thème choisi soit relu. Sans la seconde, un thème différent de celui du
+  // téléphone remontait l'arbre en cours de route, et l'ouverture repartait de
+  // zéro.
+  const depart = peinte && !enChargement;
   useEffect(() => {
-    Animated.timing(opaciteMarque, {
-      toValue: 1,
-      duration: 380,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
-  }, [opaciteMarque]);
+    if (!depart) return;
+    // La mise en page précède la peinture d'une image : partir plus tôt
+    // laisserait voir le fond nu.
+    const image = requestAnimationFrame(() => SplashScreen.hide());
+    return () => cancelAnimationFrame(image);
+  }, [depart]);
 
   // Le nom vient après la marque, et de dessous : il la présente plutôt que de
   // lui disputer l'attention.
@@ -129,7 +143,9 @@ export function Ouverture({ prete, children }: Props) {
       ]).start(({ finished }) => {
         // Le voile est retiré de l'arbre une fois invisible : le laisser
         // capterait les touchers et masquerait l'app sans qu'on voie pourquoi.
-        if (finished) setTerminee(true);
+        if (!finished) return;
+        dejaJouee = true;
+        setTerminee(true);
       });
     }, REPOS_MS);
 
@@ -150,6 +166,7 @@ export function Ouverture({ prete, children }: Props) {
       {terminee ? null : (
         <Animated.View
           style={[styles.voile, { opacity: opacite }]}
+          onLayout={() => setPeinte(true)}
           pointerEvents={prete ? 'none' : 'auto'}
         >
           <LinearGradient
@@ -157,11 +174,12 @@ export function Ouverture({ prete, children }: Props) {
             locations={[0, 0.5, 1]}
             style={styles.remplissage}
           />
-          <Animated.View
-            style={[styles.marque, { opacity: opaciteMarque }]}
-          >
+          {/* La marque seule est au centre exact de l'écran, comme sur l'écran
+              natif ; le nom se pose dessous sans la déplacer. */}
+          <View>
             <View style={styles.embleme}>
               <MarqueAnimee
+                depart={depart}
                 taille={MARQUE_PX}
                 surFondSombre={mode === 'sombre'}
                 onRencontre={surRencontre}
@@ -170,8 +188,7 @@ export function Ouverture({ prete, children }: Props) {
             </View>
             <Animated.View
               style={{
-                alignItems: 'center',
-                gap: espacements.xs,
+                ...styles.bloc,
                 opacity: opaciteNom,
                 transform: [{ translateY: monteeNom }],
               }}
@@ -183,7 +200,7 @@ export function Ouverture({ prete, children }: Props) {
                 La chose de l’amour
               </Texte>
             </Animated.View>
-          </Animated.View>
+          </View>
         </Animated.View>
       )}
     </View>
@@ -209,8 +226,16 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     right: 0,
     bottom: 0,
   },
-  marque: { alignItems: 'center', gap: espacements.xs },
-  embleme: { marginBottom: espacements.md },
+  embleme: { alignItems: 'center' },
+  bloc: {
+    position: 'absolute' as const,
+    top: MARQUE_PX + espacements.lg,
+    // Plus large que la marque : le nom ne doit pas passer à la ligne.
+    left: -espacements.xxl,
+    right: -espacements.xxl,
+    alignItems: 'center',
+    gap: espacements.xs,
+  },
   nom: { letterSpacing: 2, color: colors.accentFonce },
   devise: { color: colors.texteDoux, fontStyle: 'italic' },
 }));

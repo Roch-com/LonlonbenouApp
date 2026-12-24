@@ -15,6 +15,8 @@ interface Props {
   taille?: number;
   /** Vrai sur fond sombre : l'or s'éclaircit, sans quoi il vire au gris. */
   surFondSombre?: boolean;
+  /** Faux : les moitiés attendent, déjà visibles, là où l'écran natif les montre. */
+  depart?: boolean;
   /** Appelé quand les deux moitiés se touchent : la marque est lisible. */
   onRencontre?: () => void;
   /** Appelé quand tout est fini, l'or scellé compris. */
@@ -71,10 +73,12 @@ const OR_AVANCE_MS = 300;
 export function MarqueAnimee({
   taille = 108,
   surFondSombre = false,
+  depart = true,
   onRencontre,
   onFini,
 }: Props) {
-
+  // Ces proportions sont aussi celles de `splash-moities.png`, engendrée par
+  // `design/logo/creux.py` : à régénérer si l'une d'elles change.
   const ecart = taille * 0.34;
   const gauche = useRef(new Animated.Value(-ecart)).current;
   const droite = useRef(new Animated.Value(ecart)).current;
@@ -82,6 +86,7 @@ export function MarqueAnimee({
   const pose = useRef(new Animated.Value(0.94)).current;
 
   useEffect(() => {
+    if (!depart) return;
     const rapprochement = (valeur: Animated.Value) =>
       Animated.timing(valeur, {
         toValue: 0,
@@ -90,7 +95,10 @@ export function MarqueAnimee({
         useNativeDriver: true,
       });
 
-    const rencontre = Animated.parallel([rapprochement(gauche), rapprochement(droite)]);
+    const rencontre = Animated.parallel([
+      rapprochement(gauche),
+      rapprochement(droite),
+    ]);
     const finition = Animated.parallel([
       Animated.timing(pose, {
         toValue: 1,
@@ -145,7 +153,7 @@ export function MarqueAnimee({
       rencontre.stop();
       finition.stop();
     };
-  }, [gauche, droite, or, pose, onRencontre, onFini]);
+  }, [depart, gauche, droite, or, pose, onRencontre, onFini]);
 
   // Le cadre est assez large pour contenir tout le déplacement : les moitiés
   // partent de ses bords au lieu d'en déborder. Android rogne les enfants qui

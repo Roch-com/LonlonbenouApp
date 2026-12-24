@@ -17,6 +17,8 @@ import { useCycle } from '../stores/cycleStore';
 import type { VuePorteuse as VuePorteuseServeur } from '../api/cycle.api';
 import { CalendrierCycle } from './CalendrierCycle';
 import { CarnetDuJour } from './CarnetDuJour';
+import { fourchette } from './datesLisibles';
+import { roueDepuisEtat } from './donneesRoue';
 import { HistoriqueCycle } from './HistoriqueCycle';
 import { PhasesDuCycle } from './PhasesDuCycle';
 import { ReglagesCycle } from './ReglagesCycle';
@@ -75,21 +77,12 @@ export function VuePorteuse(props: Props) {
   );
 }
 
-/** « entre le 3 et le 9 janvier », ou les deux mois s'ils diffèrent. */
-function fourchette({ debut, fin }: { debut: string; fin: string }): string {
-  const lire = (jour: string, options: Intl.DateTimeFormatOptions) =>
-    new Date(`${jour}T12:00:00Z`).toLocaleDateString('fr-FR', options);
-  const complet = { day: 'numeric', month: 'long' } as const;
-  const memeMois = debut.slice(0, 7) === fin.slice(0, 7);
-  return `entre le ${lire(debut, memeMois ? { day: 'numeric' } : complet)} et le ${lire(fin, complet)}`;
-}
-
 function EtatDuJour({ etat }: { etat: EtatCycle }) {
   const { estimations } = etat;
 
   return (
     <Carte>
-      <RoueCycle etat={etat} />
+      <RoueCycle cycle={roueDepuisEtat(etat)} />
       <View style={styles.prevision}>
         <Texte variante="surtitre">Prochaines règles</Texte>
         <Texte variante="titre" style={styles.centre}>

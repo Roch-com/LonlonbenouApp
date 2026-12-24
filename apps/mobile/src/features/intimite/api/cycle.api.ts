@@ -10,6 +10,7 @@ import type {
   Intensite,
   JourneeCycle,
   NiveauCycle,
+  OuvertureCycle,
   Regles,
   Symptome,
   TypeSymptome,
@@ -25,6 +26,8 @@ export interface VuePorteuse {
   dureeDeclaree?: number;
   desirEnfant?: boolean;
   rappels?: boolean;
+  /** Ce que l'autre voit en plus du niveau. Absent d'un ancien cache. */
+  ouvertures?: OuvertureCycle[];
   regles: Regles[];
   symptomes: Symptome[];
   /** Absent d'un cache écrit par une version antérieure. */
@@ -107,6 +110,18 @@ export function definirNiveauServeur(
   return appeler(`/couples/${coupleId}/cycle/niveau`, {
     methode: 'PUT',
     corps: { niveau },
+  });
+}
+
+/** Ouvre ou ferme une chose à l'autre, sans rien lui annoncer. */
+export function definirOuvertureServeur(
+  coupleId: string,
+  ouverture: OuvertureCycle,
+  actif: boolean,
+): Promise<unknown> {
+  return appeler(`/couples/${coupleId}/cycle/ouvertures/${ouverture}`, {
+    methode: 'PUT',
+    corps: { actif },
   });
 }
 

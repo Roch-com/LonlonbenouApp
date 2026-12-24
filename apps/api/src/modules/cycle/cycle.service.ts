@@ -17,23 +17,28 @@
 import { randomUUID } from 'node:crypto';
 import {
   ajouterJours,
+  basculerOuvertureCycle,
   definirNiveauCycle,
   DUREE_REGLES_MAX,
   DUREE_CYCLE_MAX,
   DUREE_CYCLE_MIN,
   estLaPorteuse,
   ENERGIES,
+  ENVIES_INTIMES,
   etatDuCycle,
   FLUX,
   HUMEURS_CYCLE,
   joursEntre,
   LONGUEUR_NOTE_SYMPTOME,
   niveauxDisponibles,
+  OUVERTURES_CYCLE,
+  ouverturesPossibles,
   SYMPTOMES,
   vuePartenaire,
   type Intensite,
   type JourneeCycle,
   type NiveauCycle,
+  type OuvertureCycle,
   type PartageCycle,
   type PartenaireId,
   type Regles,
@@ -66,6 +71,8 @@ export interface VuePorteuse {
   desirEnfant?: boolean;
   /** Rappels privés. Jamais rendu au partenaire. */
   rappels?: boolean;
+  /** Ce qu'elle ouvre à l'autre en plus du niveau. */
+  ouvertures: readonly OuvertureCycle[];
   regles: Regles[];
   symptomes: Symptome[];
   journees: JourneeCycle[];
@@ -96,6 +103,13 @@ export interface ServiceCycle {
     coupleId: string,
     auteurId: PartenaireId,
     niveau: NiveauCycle,
+  ): Promise<{ ok: boolean; motif?: RefusCycle; partage?: PartageCycle }>;
+  /** Ouvre ou ferme une information à l'autre. Réservé à la personne concernée. */
+  definirOuverture(
+    coupleId: string,
+    auteurId: PartenaireId,
+    ouverture: OuvertureCycle,
+    actif: boolean,
   ): Promise<{ ok: boolean; motif?: RefusCycle; partage?: PartageCycle }>;
   /** Mode « désir d'enfant » (§8.13). Réservé à la personne concernée. */
   definirDesirEnfant(
@@ -308,6 +322,7 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
             dureeDeclaree: partage.dureeDeclaree,
             desirEnfant: partage.desirEnfant,
             rappels: partage.rappels,
+            ouvertures: partage.ouvertures ?? [],
             regles,
             symptomes: await depot.cycle.symptomes(coupleId),
             journees,
@@ -317,7 +332,7 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       }
 
       // Le partenaire ne reçoit que la projection : `vuePartenaire` décide de
-      // la forme même de l'objet, dates et symptômes restent ici.
+      // la forme même de l'objet, et n'y met que ce qu'elle a ouvert.
       return {
         ok: true,
         vue: {
@@ -327,6 +342,14 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
             partage.niveau,
             true,
             journees.find((j) => j.date === aujourdhui),
+            {
+              ouvertures: partage.ouvertures ?? [],
+              // Lus seulement s'ils sont ouverts.
+              symptomes: partage.ouvertures?.includes('symptomes')
+                ? await depot.cycle.symptomes(coupleId)
+                : [],
+              jour: aujourdhui,
+            },
           ),
         },
       };
@@ -343,6 +366,29 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       // `definirNiveauCycle` lève si l'auteur n'est pas la personne concernée :
       // la règle vit dans le modèle partagé, le serveur ne la réécrit pas.
       const partage = definirNiveauCycle(acces.partage, auteurId, niveau);
+      await depot.cycle.definirPartage(coupleId, partage);
+      return { ok: true, partage };
+    },
+
+    async definirOuverture(coupleId, auteurId, ouverture, actif) {
+      const acces = await autoriserEcriture(depot, coupleId, auteurId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+
+      if (!OUVERTURES_CYCLE.some((o) => o.code === ouverture)) {
+        return { ok: false, motif: 'donnees_invalides' };
+      }
+      if (actif && !ouverturesPossibles(acces.partage.niveau)) {
+        return { ok: false, motif: 'niveau_indisponible' };
+      }
+
+      // Rien n'est annoncé à l'autre, dans un sens comme dans l'autre : fermer
+      // est un droit, et le lui dire en ferait une dette.
+      const partage = basculerOuvertureCycle(
+        acces.partage,
+        auteurId,
+        ouverture,
+        actif,
+      );
       await depot.cycle.definirPartage(coupleId, partage);
       return { ok: true, partage };
     },
@@ -470,11 +516,13 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
       const refus = refusDeDate(journee.date);
       if (refus) return { ok: false, motif: refus };
 
-      const { date, energie, humeur, flux, testOvulation } = journee;
+      const { date, energie, humeur, flux, testOvulation, intimite } = journee;
       const valide =
         (energie === undefined || ENERGIES.some((e) => e.valeur === energie)) &&
         (humeur === undefined || HUMEURS_CYCLE.some((h) => h.code === humeur)) &&
         (flux === undefined || FLUX.some((f) => f.valeur === flux)) &&
+        (intimite === undefined ||
+          ENVIES_INTIMES.some((e) => e.code === intimite)) &&
         (testOvulation === undefined ||
           testOvulation === 'negatif' ||
           testOvulation === 'positif');
@@ -486,6 +534,7 @@ export function creerServiceCycle(depot: Depot): ServiceCycle {
         humeur,
         flux,
         testOvulation,
+        intimite,
       });
       return { ok: true };
     },

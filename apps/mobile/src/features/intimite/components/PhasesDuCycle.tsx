@@ -6,7 +6,6 @@ import {
   possibiliteLe,
   type CodePhase,
   type EtatCycle,
-  type Possibilite,
   type Theme,
 } from '@lonlonbenu/shared';
 import { Carte, Texte } from '@/components/ui';
@@ -15,6 +14,8 @@ import { useCouleurs } from '@/design/ThemeProvider';
 import { espacements, polices, rayons } from '@/design/theme';
 import { jourLocal } from '@/lib/temps';
 import { couleurDePhase } from './couleurDePhase';
+import { periode } from './datesLisibles';
+import { Jauge } from './Jauge';
 
 /** Ce qui se passe, en une phrase et sans vocabulaire médical. */
 const EXPLICATIONS: Record<CodePhase, string> = {
@@ -26,19 +27,10 @@ const EXPLICATIONS: Record<CodePhase, string> = {
   spm: 'Les derniers jours avant les prochaines règles.',
 };
 
-const NIVEAUX: Record<Possibilite, number> = { faible: 1, moyenne: 2, elevee: 3 };
-
-function jourCourt(jour: string): string {
-  return new Date(`${jour}T12:00:00Z`).toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'short',
-  });
-}
-
 /**
  * Les phases du cycle en cours, nommées, datées, avec la possibilité d'être
- * enceinte. **Réservé à la personne concernée** : jamais monté dans la vue du
- * partenaire.
+ * enceinte. C'est la vue de la personne concernée, complète : celle du partenaire
+ * est `VuePartenaireCycle`, et ne montre que ce qu'elle lui a ouvert.
  */
 export function PhasesDuCycle({ etat }: { etat: EtatCycle }) {
   const colors = useCouleurs();
@@ -78,11 +70,7 @@ export function PhasesDuCycle({ etat }: { etat: EtatCycle }) {
                   </Texte>
                 ) : null}
               </View>
-              <Texte variante="petit">
-                {p.debut === p.fin
-                  ? `Le ${jourCourt(p.debut)}`
-                  : `Du ${jourCourt(p.debut)} au ${jourCourt(p.fin)}`}
-              </Texte>
+              <Texte variante="petit">{periode(p)}</Texte>
               {p.enCours ? (
                 <Texte variante="petit">{EXPLICATIONS[p.phase]}</Texte>
               ) : null}
@@ -99,20 +87,6 @@ export function PhasesDuCycle({ etat }: { etat: EtatCycle }) {
         ))}
       </View>
     </Carte>
-  );
-}
-
-/** Trois crans : le niveau se lit sans dépendre de la couleur. */
-function Jauge({ possibilite }: { possibilite: Possibilite }) {
-  return (
-    <View style={styles.jauge} accessible={false}>
-      {[1, 2, 3].map((cran) => (
-        <View
-          key={cran}
-          style={[styles.cran, cran <= NIVEAUX[possibilite] && styles.cranPlein]}
-        />
-      ))}
-    </View>
   );
 }
 
@@ -154,12 +128,4 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     gap: espacements.xs,
     marginTop: espacements.xxs,
   },
-  jauge: { flexDirection: 'row', gap: 3 },
-  cran: {
-    width: 14,
-    height: 6,
-    borderRadius: rayons.rond,
-    backgroundColor: colors.bordureNette,
-  },
-  cranPlein: { backgroundColor: colors.tendresse },
 }));

@@ -3,8 +3,13 @@
  *
  * Le store ne calcule plus rien et ne filtre plus rien : il range la réponse
  * du serveur telle quelle. `vuePartenaire` est exécuté côté serveur, si bien
- * que la vue du partenaire ne contient ni date, ni symptôme, ni jour de cycle —
- * pas même en mémoire sur son téléphone.
+ * que la vue du partenaire ne contient que ce que la personne concernée a
+ * ouvert — le reste n'existe pas, pas même en mémoire sur son téléphone.
+ *
+ * Ce qu'elle a ouvert, justement, **n'est jamais écrit dans le cache** : elle
+ * peut le refermer à tout moment, et un téléphone hors ligne continuerait à
+ * l'afficher. C'est aussi ce qu'elle ressent *aujourd'hui* : demain, un cache
+ * le dirait encore.
  *
  * Le cache persisté suit la même règle que celui des axes : **cache
  * d'affichage, jamais source de vérité**, marqué au nom de la personne pour
@@ -18,6 +23,7 @@ import type {
   Intensite,
   JourneeCycle,
   NiveauCycle,
+  OuvertureCycle,
   TypeSymptome,
 } from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
@@ -28,6 +34,7 @@ import {
   definirDesirEnfantServeur,
   definirDureeServeur,
   definirNiveauServeur,
+  definirOuvertureServeur,
   definirRappelsServeur,
   enregistrerReglesServeur,
   lireCycle,
@@ -38,6 +45,18 @@ import {
   supprimerReglesServeur,
   type VueCycleServeur,
 } from '../api/cycle.api';
+
+/** La vue telle qu'elle peut dormir sur le téléphone du partenaire. */
+function sansDetails(vue?: VueCycleServeur): VueCycleServeur | undefined {
+  if (
+    vue?.role !== 'partenaire' ||
+    !('details' in vue.vue || 'ressenti' in vue.vue)
+  ) {
+    return vue;
+  }
+  const garde = { ...vue.vue, details: undefined, ressenti: undefined };
+  return { role: 'partenaire', vue: garde };
+}
 
 interface EtatCycleStore {
   vue?: VueCycleServeur;
@@ -58,6 +77,12 @@ interface EtatCycleStore {
     coupleId: string,
     moiId: string,
     niveau: NiveauCycle,
+  ) => Promise<boolean>;
+  definirOuverture: (
+    coupleId: string,
+    moiId: string,
+    ouverture: OuvertureCycle,
+    actif: boolean,
   ) => Promise<boolean>;
   definirDuree: (
     coupleId: string,
@@ -183,6 +208,11 @@ export const useCycle = create<EtatCycleStore>()(
         definirNiveau: (coupleId, moiId, niveau) =>
           ecrire(coupleId, moiId, () => definirNiveauServeur(coupleId, niveau)),
 
+        definirOuverture: (coupleId, moiId, ouverture, actif) =>
+          ecrire(coupleId, moiId, () =>
+            definirOuvertureServeur(coupleId, ouverture, actif),
+          ),
+
         definirDuree: (coupleId, moiId, duree) =>
           ecrire(coupleId, moiId, () => definirDureeServeur(coupleId, duree)),
 
@@ -233,7 +263,7 @@ export const useCycle = create<EtatCycleStore>()(
       name: 'lonlonbenu.cycle',
       storage: stockage,
       partialize: (e) => ({
-        vue: e.vue,
+        vue: sansDetails(e.vue),
         cachePour: e.cachePour,
         synchroniseeLe: e.synchroniseeLe,
       }),

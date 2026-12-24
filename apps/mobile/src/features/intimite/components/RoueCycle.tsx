@@ -1,19 +1,26 @@
 import { View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import {
-  definitionPhase,
-  frisePhases,
-  type EtatCycle,
-  type Theme,
-} from '@lonlonbenu/shared';
+import { definitionPhase, type CodePhase, type Theme } from '@lonlonbenu/shared';
 import { Texte } from '@/components/ui';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
 import { espacements } from '@/design/theme';
 import { couleurDePhase } from './couleurDePhase';
 
+/**
+ * Le strict nécessaire au dessin, plutôt que l'état entier du cycle : le
+ * partenaire à qui l'on a ouvert les dates ne reçoit pas cet état.
+ */
+export interface DonneesRoue {
+  jourDuCycle: number;
+  dureeCycle: number;
+  phase: CodePhase;
+  /** Jours du cycle, à partir de 1. */
+  segments: readonly { phase: CodePhase; debut: number; fin: number }[];
+}
+
 interface Props {
-  etat: EtatCycle;
+  cycle: DonneesRoue;
   taille?: number;
   /** Sans texte ni légende, pour la carte d'accueil. */
   compacte?: boolean;
@@ -41,11 +48,9 @@ function arc(centre: number, rayon: number, de: number, a: number): string {
  * Un cycle revient. Une barre avec un début et une fin le raconte comme une
  * échéance ; un cercle dit la même chose sans compte à rebours.
  */
-export function RoueCycle({ etat, taille = 232, compacte }: Props) {
+export function RoueCycle({ cycle, taille = 232, compacte }: Props) {
   const colors = useCouleurs();
-  const { estimations } = etat;
-  const total = estimations.dureeCycle;
-  const segments = frisePhases(estimations);
+  const { segments, dureeCycle: total } = cycle;
 
   const epaisseur = compacte ? 6 : 16;
   const centre = taille / 2;
@@ -53,15 +58,15 @@ export function RoueCycle({ etat, taille = 232, compacte }: Props) {
   const rayon = centre - epaisseur / 2 - (compacte ? 2 : 6);
   const interstice = compacte ? 0 : 0.006;
 
-  const jour = Math.min(etat.jourDuCycle, total);
+  const jour = Math.min(cycle.jourDuCycle, total);
   const repere = point(centre, rayon, (jour - 0.5) / total);
-  const phase = definitionPhase(etat.phase).libelle;
+  const phase = definitionPhase(cycle.phase).libelle;
 
   return (
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`Jour ${etat.jourDuCycle} du cycle, sur ${total} estimés. Phase en cours : ${phase}.`}
+      accessibilityLabel={`Jour ${cycle.jourDuCycle} du cycle, sur ${total} estimés. Phase en cours : ${phase}.`}
       style={styles.bloc}
     >
       <View style={{ width: taille, height: taille }}>
@@ -92,7 +97,7 @@ export function RoueCycle({ etat, taille = 232, compacte }: Props) {
         {!compacte ? (
           <View style={styles.centre}>
             <Texte variante="surtitre">Jour</Texte>
-            <Texte variante="afficheXl">{etat.jourDuCycle}</Texte>
+            <Texte variante="afficheXl">{cycle.jourDuCycle}</Texte>
             <Texte variante="petit" style={styles.phase} numberOfLines={2}>
               {phase}
             </Texte>

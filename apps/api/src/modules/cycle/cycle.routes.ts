@@ -3,6 +3,7 @@ import type {
   Intensite,
   JourneeCycle,
   NiveauCycle,
+  OuvertureCycle,
   TypeSymptome,
 } from '@lonlonbenu/shared';
 import type { ServiceCycle } from './cycle.service.ts';
@@ -68,6 +69,34 @@ export function enregistrerRoutesCycle(
         coupleId,
         requete.identite!.partenaireId,
         corps.porteuseId,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { partage: resultat.partage };
+    },
+  );
+
+  app.put(
+    '/couples/:coupleId/cycle/ouvertures/:ouverture',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId, ouverture } = requete.params as {
+        coupleId: string;
+        ouverture: OuvertureCycle;
+      };
+      const corps = requete.body as { actif?: boolean };
+      if (typeof corps?.actif !== 'boolean') {
+        return reponse.code(400).send({ motif: 'champs_manquants' });
+      }
+
+      const resultat = await cycle.definirOuverture(
+        coupleId,
+        requete.identite!.partenaireId,
+        ouverture,
+        corps.actif,
       );
       if (!resultat.ok) {
         return reponse

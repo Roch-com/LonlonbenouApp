@@ -337,6 +337,8 @@ describe('durée de cycle annoncée', () => {
       'partage',
       'phase',
       'rappel',
+      // Un texte général sur la phase, le même pour tout le monde.
+      'reperes',
     ]);
   });
 });
@@ -643,5 +645,99 @@ describe('rappels privés', () => {
     const cles = await depot.viePratique.rappelsEmis(COUPLE_ID);
     expect(cles).toHaveLength(1);
     expect(cles.join()).not.toContain(ilYa(26));
+  });
+});
+
+describe('ce qu’elle ouvre en plus du niveau', () => {
+  const ouvrir = (app: App, qui: string, ouverture: string, actif = true) =>
+    app.inject({
+      method: 'PUT',
+      url: `/couples/${COUPLE_ID}/cycle/ouvertures/${ouverture}`,
+      headers: entete(qui),
+      payload: { actif },
+    });
+  const details = async (app: App) =>
+    (await lire(app, ROCHAMBEAU)).json().vue.details;
+
+  it('ne montre rien de plus tant qu’elle n’a rien ouvert', async () => {
+    const { app } = await monterCycle('complet');
+    expect(await details(app)).toBeUndefined();
+    expect((await lire(app, GAELLE)).json().ouvertures).toEqual([]);
+  });
+
+  it('refuse le partenaire, l’inconnu et un niveau trop bas', async () => {
+    const { app } = await monterCycle('phases');
+    expect((await ouvrir(app, ROCHAMBEAU, 'dates')).statusCode).toBe(403);
+    expect((await ouvrir(app, INTRUS, 'dates')).statusCode).toBe(403);
+    expect((await ouvrir(app, GAELLE, 'notes')).statusCode).toBe(400);
+    expect(await details(app)).toBeUndefined();
+
+    const discret = await monterCycle('discret');
+    expect((await ouvrir(discret.app, GAELLE, 'dates')).statusCode).toBe(409);
+  });
+
+  it('ouvre et referme chaque chose, sans rien annoncer', async () => {
+    const { app, depot } = await monterCycle('phases');
+    for (const code of ['dates', 'fertilite']) {
+      expect((await ouvrir(app, GAELLE, code)).statusCode).toBe(200);
+      expect(Object.keys(await details(app))).toEqual([code]);
+      await ouvrir(app, GAELLE, code, false);
+      expect(await details(app)).toBeUndefined();
+    }
+    expect(await depot.notifications.journal(ROCHAMBEAU)).toHaveLength(0);
+  });
+
+  it('rend ses symptômes et son envie du jour, jamais ses notes', async () => {
+    const { app } = await monterCycle('phases');
+    const jour = new Date().toISOString().slice(0, 10);
+    await app.inject({
+      method: 'POST',
+      url: `/couples/${COUPLE_ID}/cycle/symptomes`,
+      headers: entete(GAELLE),
+      payload: { date: jour, type: 'fatigue', intensite: 1, note: 'mot-prive' },
+    });
+    const note = await app.inject({
+      method: 'PUT',
+      url: `/couples/${COUPLE_ID}/cycle/journees/${jour}`,
+      headers: entete(GAELLE),
+      payload: { intimite: 'repos', flux: 2 },
+    });
+    expect(note.statusCode).toBe(200);
+    expect(await details(app)).toBeUndefined();
+
+    await ouvrir(app, GAELLE, 'symptomes');
+    await ouvrir(app, GAELLE, 'intimite');
+    const vu = await lire(app, ROCHAMBEAU);
+    expect(vu.json().vue.details).toEqual({
+      symptomes: [{ libelle: 'Fatigue', intensite: 'Léger' }],
+      intimite: { code: 'repos', libelle: 'Pas aujourd’hui' },
+    });
+    expect(vu.body).not.toContain('mot-prive');
+    expect(vu.body).not.toContain('flux');
+  });
+
+  it('referme tout quand elle redescend de niveau', async () => {
+    const { app } = await monterCycle('phases');
+    await ouvrir(app, GAELLE, 'dates');
+    for (const niveau of ['discret', 'phases']) {
+      await app.inject({
+        method: 'PUT',
+        url: `/couples/${COUPLE_ID}/cycle/niveau`,
+        headers: entete(GAELLE),
+        payload: { niveau },
+      });
+    }
+    expect(await details(app)).toBeUndefined();
+  });
+
+  it('refuse une envie inconnue', async () => {
+    const { app } = await monterCycle('phases');
+    const r = await app.inject({
+      method: 'PUT',
+      url: `/couples/${COUPLE_ID}/cycle/journees/${new Date().toISOString().slice(0, 10)}`,
+      headers: entete(GAELLE),
+      payload: { intimite: 'devoir' },
+    });
+    expect(r.statusCode).toBe(400);
   });
 });

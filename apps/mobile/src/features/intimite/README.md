@@ -17,10 +17,11 @@ calcule plus rien côté mobile : `vuePartenaire` et `etatDuCycle` sont exécut�
 sur le serveur, qui renvoie une réponse **de forme différente selon qui
 demande**.
 
-Conséquence concrète : sur le téléphone du partenaire, il n'y a **aucune donnée
-de cycle en mémoire**. Ni dates, ni symptômes, ni jour de cycle ne descendent
-jusqu'à lui — `VuePartenaireCycle` ne reçoit que la projection déjà mise en
-forme, et ne peut donc rien révéler par accident.
+Conséquence concrète : le téléphone du partenaire ne reçoit **que ce qui lui a
+été ouvert**. Dates, fertilité, symptômes et envie du jour ne descendent que si
+la personne concernée a ouvert chacun d'eux (`OUVERTURES_CYCLE`), et ne sont
+jamais écrits dans son cache. `VuePartenaireCycle` ne reçoit que la projection
+déjà mise en forme, et ne peut donc rien révéler par accident.
 
 Le store local a été vidé de sa logique : il range la réponse telle quelle. Le
 cache persisté est un **cache d'affichage**, marqué au nom de la personne pour

@@ -216,8 +216,8 @@ export interface PhaseDatee {
 /**
  * Le cycle en cours, phase par phase, avec ses dates.
  *
- * **Réservé à la personne concernée.** Ces dates et cette possibilité ne
- * figurent dans aucune vue du partenaire, quel que soit le niveau de partage.
+ * Ces dates et cette possibilité ne vont au partenaire que par les ouvertures
+ * `dates` et `fertilite`, posées par la personne concernée et elle seule.
  */
 export function phasesDatees(etat: EtatCycle): PhaseDatee[] {
   const { debutDernieresRegles, estimations } = etat;

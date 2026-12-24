@@ -7,8 +7,12 @@
  * détermine la forme même de l'objet rendu. Un niveau `discret` ne renvoie
  * aucun champ de phase : il n'y a rien à oublier de masquer.
  *
- * Ne sortent jamais d'ici, quel que soit le niveau : les symptômes, les notes
- * personnelles, les dates, le flux, les tests et le mode désir d'enfant.
+ * Ne sortent jamais d'ici, quoi qu'il arrive : les notes personnelles, le flux,
+ * les tests d'ovulation, les rappels et le mode désir d'enfant.
+ *
+ * Les dates, la fertilité, les symptômes du jour et l'envie d'intimité ne
+ * sortent que si la personne concernée a ouvert **chacun** d'eux
+ * (`OUVERTURES_CYCLE`), et seulement à partir du niveau « phases ».
  *
  * Le niveau `complet` ajoute au niveau 2 **deux champs et deux seulement** :
  * l'énergie et l'humeur que la personne concernée a notées pour le jour même.
@@ -16,16 +20,31 @@
  * ajouté demain à `JourneeCycle` ne partira pas tout seul chez le partenaire.
  */
 
+import { joursEntre } from '../temps/jours';
 import {
   definitionPhase,
+  definitionSymptome,
   ENERGIES,
+  ENVIES_INTIMES,
   HUMEURS_CYCLE,
+  INTENSITES,
   RAPPEL_AU_PARTENAIRE,
   type CodePhase,
+  type EnvieIntime,
   type JourneeCycle,
   type NiveauCycle,
+  type OuvertureCycle,
+  type Symptome,
 } from '../types/cycle';
 import type { EtatCycle } from './calcul';
+import {
+  fenetreFertile,
+  lectureFertilite,
+  phasesDatees,
+  possibiliteLe,
+  type Possibilite,
+  type PositionFenetre,
+} from './fertilite';
 
 /**
  * Pourquoi il n’y a rien à montrer. Sans cette précision, le niveau `aucun`
@@ -48,6 +67,47 @@ export type RaisonSansPartage =
   /** Le niveau autorise un partage, mais aucune règle n’est encore saisie. */
   | 'sans_donnees';
 
+/** Affichée avec la fertilité, toujours : elle ne doit jamais servir de feu vert. */
+export const RESERVE_FERTILITE_PARTENAIRE =
+  'Une estimation : aucun jour n’est sans risque de grossesse. Ne remplace ni une contraception, ni un avis médical.';
+
+/** Ce que la personne concernée a ouvert. Un champ absent n'est pas ouvert. */
+export interface DetailsOuverts {
+  dates?: {
+    jourDuCycle: number;
+    dureeCycle: number;
+    /** Une fourchette, jamais un jour seul. */
+    prochainesRegles: { debut: string; fin: string };
+    /** La fourchette est derrière nous. Constat, sans interprétation. */
+    estimationDepassee: boolean;
+    phases: {
+      phase: CodePhase;
+      libelle: string;
+      debut: string;
+      fin: string;
+      enCours: boolean;
+    }[];
+  };
+  fertilite?: {
+    possibilite: Possibilite;
+    position: PositionFenetre;
+    /** La fenêtre en cours ou à venir ; celle du cycle suivant une fois passée. */
+    fenetre: { debut: string; fin: string };
+    lecture: string;
+    reserve: string;
+  };
+  /** Symptômes notés pour aujourd'hui, sans les notes. */
+  symptomes?: { libelle: string; intensite: string }[];
+  /** Ce qu'elle a dit elle-même pour aujourd'hui. */
+  intimite?: { code: EnvieIntime; libelle: string };
+}
+
+/** Des repères généraux sur la phase : ils ne disent rien d'elle. */
+export interface ReperesPhase {
+  frequent: string;
+  aDeux: string;
+}
+
 export type VuePartenaire =
   | { niveau: 'aucun'; partage: false; raison: RaisonSansPartage }
   | {
@@ -65,6 +125,8 @@ export type VuePartenaire =
       libellePhase: string;
       lecture: string;
       attentions: readonly string[];
+      reperes: ReperesPhase;
+      details?: DetailsOuverts;
       rappel: string;
     }
   | {
@@ -74,6 +136,8 @@ export type VuePartenaire =
       libellePhase: string;
       lecture: string;
       attentions: readonly string[];
+      reperes: ReperesPhase;
+      details?: DetailsOuverts;
       /** Ce qu'elle a noté pour aujourd'hui. Absent si elle n'a rien noté. */
       ressenti?: { energie?: string; humeur?: string };
       rappel: string;
@@ -89,6 +153,93 @@ function ressentiPartage(
   return { ...(energie ? { energie } : {}), ...(humeur ? { humeur } : {}) };
 }
 
+/**
+ * Chaque bloc n'est calculé que si son ouverture est là, et ses champs sont
+ * nommés un par un, pour la même raison que le ressenti.
+ */
+function detailsOuverts(
+  etat: EtatCycle,
+  journee: JourneeCycle | undefined,
+  {
+    ouvertures,
+    symptomes,
+    jour,
+  }: {
+    ouvertures: readonly OuvertureCycle[];
+    symptomes: readonly Symptome[];
+    jour: string;
+  },
+): DetailsOuverts | undefined {
+  const details: DetailsOuverts = {};
+
+  if (ouvertures.includes('dates')) {
+    details.dates = {
+      jourDuCycle: etat.jourDuCycle,
+      dureeCycle: etat.estimations.dureeCycle,
+      prochainesRegles: {
+        debut: etat.prochainesReglesEntre.debut,
+        fin: etat.prochainesReglesEntre.fin,
+      },
+      estimationDepassee: joursEntre(etat.prochainesReglesEntre.fin, jour) > 0,
+      phases: phasesDatees(etat).map((p) => ({
+        phase: p.phase,
+        libelle: definitionPhase(p.phase).libelle,
+        debut: p.debut,
+        fin: p.fin,
+        enCours: p.enCours,
+      })),
+    };
+  }
+
+  if (ouvertures.includes('fertilite')) {
+    const actuelle = lectureFertilite(
+      etat.debutDernieresRegles,
+      etat.estimations,
+      jour,
+      etat.ovulationParTest ? etat.ovulationLe : undefined,
+    );
+    // Le repère d'un test ne vaut que pour le cycle où il a été fait.
+    const fenetre =
+      actuelle.position === 'apres'
+        ? fenetreFertile(etat.prochainesReglesLe, {
+            ...etat.estimations,
+            ovulationAu: undefined,
+          })
+        : actuelle.fenetre;
+    details.fertilite = {
+      possibilite: possibiliteLe(jour, etat),
+      position: actuelle.position,
+      fenetre: { debut: fenetre.debut, fin: fenetre.fin },
+      lecture: LECTURES_FERTILITE[actuelle.position],
+      reserve: RESERVE_FERTILITE_PARTENAIRE,
+    };
+  }
+
+  if (ouvertures.includes('symptomes')) {
+    const duJour = symptomes
+      .filter((s) => s.date === jour)
+      .map((s) => ({
+        libelle: definitionSymptome(s.type).libelle,
+        intensite: INTENSITES.find((i) => i.valeur === s.intensite)?.libelle ?? '',
+      }));
+    if (duJour.length > 0) details.symptomes = duJour;
+  }
+
+  if (ouvertures.includes('intimite')) {
+    const envie = ENVIES_INTIMES.find((e) => e.code === journee?.intimite);
+    if (envie) details.intimite = { code: envie.code, libelle: envie.libelle };
+  }
+
+  return Object.keys(details).length > 0 ? details : undefined;
+}
+
+/** Des constats : aucune ne dit quoi faire, ni quand. */
+const LECTURES_FERTILITE: Record<PositionFenetre, string> = {
+  avant: 'La période la plus favorable à une grossesse approche.',
+  dedans: 'C’est la période la plus favorable à une grossesse.',
+  apres: 'La période la plus favorable de ce cycle est passée.',
+};
+
 const LECTURE_DISCRETE_ATTENTIONNEE =
   'Ces jours-ci méritent sans doute un peu plus d’attention que d’habitude.';
 const LECTURE_DISCRETE_ORDINAIRE = 'Rien de particulier à signaler ces jours-ci.';
@@ -103,6 +254,13 @@ export function vuePartenaire(
   declare = true,
   /** Journée notée **aujourd'hui**. Ignorée en dessous du niveau 3. */
   journee?: JourneeCycle,
+  /** Ce qu'elle a ouvert en plus. Sans lui, rien de plus ne sort. */
+  suite?: {
+    ouvertures: readonly OuvertureCycle[];
+    symptomes: readonly Symptome[];
+    /** `YYYY-MM-DD`, le jour de la lecture. */
+    jour: string;
+  },
 ): VuePartenaire {
   if (!declare) return { niveau: 'aucun', partage: false, raison: 'non_declare' };
   if (niveau === 'aucun') {
@@ -125,12 +283,15 @@ export function vuePartenaire(
   }
 
   const definition = definitionPhase(etat.phase);
+  const details = suite && detailsOuverts(etat, journee, suite);
   const commun = {
     partage: true as const,
     phase: etat.phase,
     libellePhase: definition.libelle,
     lecture: definition.lecturePartenaire,
     attentions: definition.attentions,
+    reperes: { frequent: definition.frequent, aDeux: definition.aDeux },
+    ...(details ? { details } : {}),
     rappel: RAPPEL_AU_PARTENAIRE,
   };
 

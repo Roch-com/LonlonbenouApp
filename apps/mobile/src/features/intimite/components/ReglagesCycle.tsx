@@ -4,7 +4,10 @@ import { Feather } from '@expo/vector-icons';
 import {
   DUREE_CYCLE_MAX,
   DUREE_CYCLE_MIN,
+  definitionNiveauCycle,
   niveauxDisponibles,
+  OUVERTURES_CYCLE,
+  ouverturesPossibles,
   type Theme,
 } from '@lonlonbenu/shared';
 import { Bouton, Carte, FeuilleModale, Texte } from '@/components/ui';
@@ -25,6 +28,7 @@ interface Props {
 export function ReglagesCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
   const colors = useCouleurs();
   const definirNiveau = useCycle((e) => e.definirNiveau);
+  const definirOuverture = useCycle((e) => e.definirOuverture);
   const definirDuree = useCycle((e) => e.definirDuree);
   const definirDesirEnfant = useCycle((e) => e.definirDesirEnfant);
   const definirRappels = useCycle((e) => e.definirRappels);
@@ -71,6 +75,30 @@ export function ReglagesCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
             );
           })}
         </View>
+
+        <View style={styles.separateur} />
+        <Texte variante="surtitre">J’ouvre aussi</Texte>
+        {ouverturesPossibles(vue.niveau) ? (
+          <View style={styles.ouvertures}>
+            {OUVERTURES_CYCLE.map(({ code, libelle, ceQueLautreVoit }) => (
+              <Interrupteur
+                key={code}
+                titre={libelle}
+                detail={ceQueLautreVoit}
+                valeur={!!vue.ouvertures?.includes(code)}
+                desactive={lectureSeule}
+                onChanger={(actif) =>
+                  void definirOuverture(coupleId, moiId, code, actif)
+                }
+              />
+            ))}
+          </View>
+        ) : (
+          <Texte variante="petit" style={styles.mention}>
+            Dates, fertilité, symptômes, envies : possible à partir de «{' '}
+            {definitionNiveauCycle('phases').libelle} ».
+          </Texte>
+        )}
       </Carte>
 
       <Carte>
@@ -243,6 +271,7 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   },
   presse: { backgroundColor: colors.effleurement },
   texte: { flex: 1, minWidth: 0, gap: espacements.xxs },
+  ouvertures: { gap: espacements.md, marginTop: espacements.sm },
   interrupteur: { flexDirection: 'row', alignItems: 'center', gap: espacements.md },
   separateur: {
     height: 1,

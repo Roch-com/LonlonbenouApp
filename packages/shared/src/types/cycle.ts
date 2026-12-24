@@ -54,9 +54,55 @@ export const NIVEAUX_CYCLE: readonly DefinitionNiveauCycle[] = [
     rang: 3,
     libelle: 'Les phases et le ressenti',
     ceQueLautreVoit:
-      'La phase en cours, et l’énergie et l’humeur que vous notez pour le jour même. Jamais les dates, les symptômes, les notes ni le mode désir d’enfant.',
+      'La phase en cours, et l’énergie et l’humeur que vous notez pour le jour même. Le reste s’ouvre à part, juste en dessous.',
   },
 ] as const;
+
+/**
+ * Ce que la personne concernée peut ouvrir **en plus** du niveau, une chose à
+ * la fois. Tout est fermé au départ.
+ *
+ * Des ouvertures séparées plutôt qu'un niveau 4 : quelqu'un peut vouloir
+ * partager ses jours fertiles sans dire ses douleurs, ou l'inverse. Les ranger
+ * sur une échelle obligerait à tout donner pour en donner un peu.
+ */
+export type OuvertureCycle = 'dates' | 'fertilite' | 'symptomes' | 'intimite';
+
+export const OUVERTURES_CYCLE: readonly {
+  code: OuvertureCycle;
+  libelle: string;
+  /** Dit aussi ce qui s'en déduit : c'est ici que le consentement se donne. */
+  ceQueLautreVoit: string;
+}[] = [
+  {
+    code: 'dates',
+    libelle: 'Mes dates',
+    ceQueLautreVoit:
+      'Le jour du cycle, les phases et les prochaines règles. Un retard se verra.',
+  },
+  {
+    code: 'fertilite',
+    libelle: 'Ma fertilité',
+    ceQueLautreVoit:
+      'Les périodes favorables ou non à une grossesse. Vos dates s’en déduisent.',
+  },
+  {
+    code: 'symptomes',
+    libelle: 'Ce que je ressens',
+    ceQueLautreVoit: 'Les symptômes notés pour le jour même. Jamais vos notes.',
+  },
+  {
+    code: 'intimite',
+    libelle: 'Mon envie du jour',
+    ceQueLautreVoit:
+      'Ce que vous notez pour aujourd’hui sur l’intimité. Rien si vous ne notez rien.',
+  },
+] as const;
+
+/** Les niveaux où l'autre voit déjà la phase : en dessous, rien ne s'ouvre. */
+export function ouverturesPossibles(niveau: NiveauCycle): boolean {
+  return niveau === 'phases' || niveau === 'complet';
+}
 
 export function definitionNiveauCycle(code: NiveauCycle): DefinitionNiveauCycle {
   const trouve = NIVEAUX_CYCLE.find((n) => n.code === code);
@@ -169,11 +215,25 @@ export const FLUX: readonly { valeur: FluxCycle; libelle: string }[] = [
 export type TestOvulation = 'negatif' | 'positif';
 
 /**
+ * L'envie d'intimité du jour, **dite par la personne et jamais calculée**.
+ *
+ * Aucune phase ne la devine et rien ne s'affiche en son absence : une app qui
+ * annoncerait « c'est un bon jour » parlerait de consentement à sa place.
+ */
+export type EnvieIntime = 'envie' | 'tendresse' | 'repos';
+
+export const ENVIES_INTIMES: readonly { code: EnvieIntime; libelle: string }[] = [
+  { code: 'envie', libelle: 'Envie d’intimité' },
+  { code: 'tendresse', libelle: 'Plutôt de la tendresse' },
+  { code: 'repos', libelle: 'Pas aujourd’hui' },
+] as const;
+
+/**
  * Ce que la personne note d'une journée. Un seul enregistrement par jour.
  *
  * `energie` et `humeur` sont les **deux seuls champs** que le niveau 3 peut
- * montrer, et seulement ceux du jour même. `flux` et `testOvulation` ne sortent
- * jamais, à aucun niveau.
+ * montrer, et seulement ceux du jour même. `intimite` a sa propre ouverture.
+ * `flux` et `testOvulation` ne sortent jamais.
  */
 export interface JourneeCycle {
   /** `YYYY-MM-DD`. */
@@ -182,6 +242,7 @@ export interface JourneeCycle {
   humeur?: HumeurCycle;
   flux?: FluxCycle;
   testOvulation?: TestOvulation;
+  intimite?: EnvieIntime;
 }
 
 /** Une journée dont tout a été retiré n'a plus lieu d'être conservée. */
@@ -190,7 +251,8 @@ export function journeeVide(journee: JourneeCycle): boolean {
     journee.energie === undefined &&
     journee.humeur === undefined &&
     journee.flux === undefined &&
-    journee.testOvulation === undefined
+    journee.testOvulation === undefined &&
+    journee.intimite === undefined
   );
 }
 
@@ -214,6 +276,10 @@ export interface DefinitionPhase {
   lecturePartenaire: string;
   /** Gestes concrets proposés au partenaire. Des actions, pas des explications. */
   attentions: readonly string[];
+  /** Ce qui est fréquent, en général. Jamais ce qu'une personne ressent. */
+  frequent: string;
+  /** Se retrouver à deux ces jours-là. Un repère, jamais une promesse d'envie. */
+  aDeux: string;
 }
 
 export const PHASES: readonly DefinitionPhase[] = [
@@ -225,6 +291,10 @@ export const PHASES: readonly DefinitionPhase[] = [
       'Proposer quelque chose de calme, sans en faire un événement.',
       'Prendre une corvée sans qu’on ait eu à la demander.',
     ],
+    frequent:
+      'Moins d’énergie, un ventre sensible, un besoin de calme : fréquents, pas systématiques.',
+    aDeux:
+      'L’intimité reste possible si vous en avez envie tous les deux. La chaleur et les bras font souvent du bien.',
   },
   {
     code: 'folliculaire',
@@ -233,18 +303,26 @@ export const PHASES: readonly DefinitionPhase[] = [
     attentions: [
       'Bon moment pour proposer une sortie ou relancer un projet à deux.',
     ],
+    frequent: 'L’énergie et la bonne humeur reviennent souvent, jour après jour.',
+    aDeux: 'Souvent une bonne période pour sortir et se retrouver.',
   },
   {
     code: 'ovulatoire',
     libelle: 'Ovulation',
     lecturePartenaire: 'Une période souvent plus lumineuse.',
     attentions: ['Prévoir quelque chose ensemble, si l’envie est partagée.'],
+    frequent:
+      'Beaucoup décrivent plus d’entrain et de désir. Ce n’est pas une règle.',
+    aDeux:
+      'C’est la période où une grossesse est la plus probable : parlez-en, projet ou non.',
   },
   {
     code: 'luteale',
     libelle: 'Phase lutéale',
     lecturePartenaire: 'Le rythme redescend doucement sur ces jours-là.',
     attentions: ['Rien de particulier à faire, juste rester disponible.'],
+    frequent: 'L’énergie baisse souvent peu à peu, et le sommeil compte davantage.',
+    aDeux: 'Une soirée tranquille vaut souvent mieux qu’un programme chargé.',
   },
   {
     code: 'spm',
@@ -254,6 +332,9 @@ export const PHASES: readonly DefinitionPhase[] = [
       'Alléger ce qui peut l’être dans la semaine.',
       'Demander comment ça va, simplement, sans chercher de cause.',
     ],
+    frequent:
+      'Sommeil léger, tensions, émotions plus vives : fréquents, et bien réels.',
+    aDeux: 'Écouter avant de proposer des solutions. Laisser l’envie venir.',
   },
 ] as const;
 
@@ -306,6 +387,8 @@ export interface PartageCycle {
    * concernée, et leur texte ne nomme jamais le cycle.
    */
   rappels?: boolean;
+  /** Ce qu'elle ouvre en plus du niveau. Absent ou vide = rien. */
+  ouvertures?: readonly OuvertureCycle[];
   majLe: string;
 }
 
@@ -339,5 +422,36 @@ export function definirNiveauCycle(
       'Seule la personne concernée peut changer le niveau de partage du cycle',
     );
   }
-  return { ...partage, niveau, majLe: maintenant };
+  return {
+    ...partage,
+    niveau,
+    // Redescendre referme tout : remonter plus tard ne doit pas rouvrir en
+    // silence ce qu'elle avait cessé de partager.
+    ouvertures: ouverturesPossibles(niveau) ? partage.ouvertures : [],
+    majLe: maintenant,
+  };
+}
+
+/** Ouvre ou ferme une chose. Même garde que le niveau. */
+export function basculerOuvertureCycle(
+  partage: PartageCycle,
+  auteurId: PartenaireId,
+  ouverture: OuvertureCycle,
+  actif: boolean,
+  maintenant: string = new Date().toISOString(),
+): PartageCycle {
+  if (auteurId !== partage.porteuseId) {
+    throw new Error(
+      'Seule la personne concernée peut changer ce qu’elle ouvre de son cycle',
+    );
+  }
+  if (actif && !ouverturesPossibles(partage.niveau)) {
+    throw new Error('Le niveau de partage ne permet aucune ouverture');
+  }
+  const autres = (partage.ouvertures ?? []).filter((o) => o !== ouverture);
+  return {
+    ...partage,
+    ouvertures: actif ? [...autres, ouverture] : autres,
+    majLe: maintenant,
+  };
 }

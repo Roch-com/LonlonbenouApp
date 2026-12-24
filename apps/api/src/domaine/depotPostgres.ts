@@ -805,7 +805,10 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       reconnaissances: reconnuesParAxe.get(l.id) ?? [],
       ...(l.suppression_par && l.suppression_le
         ? {
-            suppression: { par: l.suppression_par, le: isoRequis(l.suppression_le) },
+            suppression: {
+              par: l.suppression_par,
+              le: isoRequis(l.suppression_le),
+            },
           }
         : {}),
       clotureLe: iso(l.cloture_le),
@@ -2428,9 +2431,11 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           duree_declaree: number | null;
           desir_enfant: boolean;
           rappels: boolean;
+          ouvertures: string[];
           maj_le: Date;
         }>(
-          `SELECT porteuse_id, niveau, duree_declaree, desir_enfant, rappels, maj_le
+          `SELECT porteuse_id, niveau, duree_declaree, desir_enfant, rappels,
+                  ouvertures, maj_le
              FROM cycle_partage WHERE couple_id = $1`,
           [coupleId],
         );
@@ -2442,6 +2447,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
               dureeDeclaree: ligne.duree_declaree ?? undefined,
               desirEnfant: ligne.desir_enfant,
               rappels: ligne.rappels,
+              ouvertures: ligne.ouvertures as PartageCycle['ouvertures'],
               majLe: isoRequis(ligne.maj_le),
             }
           : undefined;
@@ -2450,14 +2456,16 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       async definirPartage(coupleId, partage) {
         await pool.query(
           `INSERT INTO cycle_partage
-                  (couple_id, porteuse_id, niveau, duree_declaree, desir_enfant, rappels, maj_le)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                  (couple_id, porteuse_id, niveau, duree_declaree, desir_enfant, rappels,
+                   ouvertures, maj_le)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (couple_id) DO UPDATE
                   SET porteuse_id = EXCLUDED.porteuse_id,
                       niveau = EXCLUDED.niveau,
                       duree_declaree = EXCLUDED.duree_declaree,
                       desir_enfant = EXCLUDED.desir_enfant,
                       rappels = EXCLUDED.rappels,
+                      ouvertures = EXCLUDED.ouvertures,
                       maj_le = EXCLUDED.maj_le`,
           [
             coupleId,
@@ -2466,6 +2474,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             partage.dureeDeclaree ?? null,
             partage.desirEnfant ?? false,
             partage.rappels ?? false,
+            [...(partage.ouvertures ?? [])],
             partage.majLe,
           ],
         );
@@ -2565,8 +2574,10 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           humeur: string | null;
           flux: number | null;
           test_ovulation: string | null;
+          intimite: string | null;
         }>(
-          `SELECT date_jour::text AS date_jour, energie, humeur, flux, test_ovulation
+          `SELECT date_jour::text AS date_jour, energie, humeur, flux, test_ovulation,
+                  intimite
              FROM cycle_journees WHERE couple_id = $1 ORDER BY date_jour DESC`,
           [coupleId],
         );
@@ -2577,6 +2588,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           flux: (r.flux ?? undefined) as JourneeCycle['flux'],
           testOvulation: (r.test_ovulation ??
             undefined) as JourneeCycle['testOvulation'],
+          intimite: (r.intimite ?? undefined) as JourneeCycle['intimite'],
         }));
       },
 
@@ -2590,13 +2602,14 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         }
         await pool.query(
           `INSERT INTO cycle_journees
-                  (couple_id, date_jour, energie, humeur, flux, test_ovulation)
-                VALUES ($1, $2::date, $3, $4, $5, $6)
+                  (couple_id, date_jour, energie, humeur, flux, test_ovulation, intimite)
+                VALUES ($1, $2::date, $3, $4, $5, $6, $7)
            ON CONFLICT (couple_id, date_jour) DO UPDATE
                   SET energie = EXCLUDED.energie,
                       humeur = EXCLUDED.humeur,
                       flux = EXCLUDED.flux,
-                      test_ovulation = EXCLUDED.test_ovulation`,
+                      test_ovulation = EXCLUDED.test_ovulation,
+                      intimite = EXCLUDED.intimite`,
           [
             coupleId,
             journee.date,
@@ -2604,6 +2617,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             journee.humeur ?? null,
             journee.flux ?? null,
             journee.testOvulation ?? null,
+            journee.intimite ?? null,
           ],
         );
       },
@@ -2758,7 +2772,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       },
 
       async retirerCouverture(coupleId) {
-        await pool.query('DELETE FROM couvertures WHERE couple_id = $1', [coupleId]);
+        await pool.query('DELETE FROM couvertures WHERE couple_id = $1', [
+          coupleId,
+        ]);
       },
 
       async definirPrenom(coupleId, partenaireId, prenom, initiales) {
@@ -2771,7 +2787,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
 
       async effacerPourCouple(coupleId) {
         await pool.query('DELETE FROM profils WHERE couple_id = $1', [coupleId]);
-        await pool.query('DELETE FROM couvertures WHERE couple_id = $1', [coupleId]);
+        await pool.query('DELETE FROM couvertures WHERE couple_id = $1', [
+          coupleId,
+        ]);
       },
     },
 

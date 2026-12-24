@@ -4,6 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import {
   ajouterJours,
   ENERGIES,
+  ENVIES_INTIMES,
   FLUX,
   HUMEURS_CYCLE,
   INTENSITES,
@@ -12,6 +13,7 @@ import {
   SYMPTOMES,
   type Intensite,
   type JourneeCycle,
+  type OuvertureCycle,
   type Theme,
   type TypeSymptome,
 } from '@lonlonbenu/shared';
@@ -76,7 +78,16 @@ export function CarnetDuJour({ coupleId, moiId, vue, lectureSeule }: Props) {
   };
 
   const actif = lectureSeule || enCours;
-  const partage = vue.niveau === 'complet' && jour === aujourdhui;
+  // Seul le jour même part chez l'autre, et seulement ce qui lui est ouvert.
+  const ouvert = (code: OuvertureCycle) => !!vue.ouvertures?.includes(code);
+  const vus =
+    jour === aujourdhui
+      ? [
+          ...(vue.niveau === 'complet' ? ['énergie', 'humeur'] : []),
+          ...(ouvert('intimite') ? ['envie'] : []),
+          ...(ouvert('symptomes') ? ['symptômes'] : []),
+        ]
+      : [];
 
   return (
     <Carte>
@@ -100,6 +111,13 @@ export function CarnetDuJour({ coupleId, moiId, vue, lectureSeule }: Props) {
         />
       </View>
 
+      {/* Dit au moment où l'on note, pas dans un réglage oublié. */}
+      <Texte variante="meta" style={styles.mention}>
+        {vus.length > 0
+          ? `Votre partenaire voit : ${vus.join(', ')}. Rien d’autre.`
+          : 'Visible de vous seule.'}
+      </Texte>
+
       <Groupe titre="Énergie">
         {ENERGIES.map((e) => (
           <Puce
@@ -122,12 +140,16 @@ export function CarnetDuJour({ coupleId, moiId, vue, lectureSeule }: Props) {
         ))}
       </Groupe>
 
-      {/* Dit au moment où l'on note, pas dans un réglage oublié. */}
-      <Texte variante="meta" style={styles.mention}>
-        {partage
-          ? 'Votre partenaire voit l’énergie et l’humeur du jour, rien d’autre.'
-          : 'Visible de vous seule.'}
-      </Texte>
+      <Groupe titre="Intimité">
+        {ENVIES_INTIMES.map((e) => (
+          <Puce
+            key={e.code}
+            libelle={e.libelle}
+            active={journee.intimite === e.code}
+            onPress={actif ? undefined : () => basculer('intimite', e.code)}
+          />
+        ))}
+      </Groupe>
 
       <Groupe titre="Flux">
         {FLUX.map((f) => (
@@ -174,9 +196,6 @@ export function CarnetDuJour({ coupleId, moiId, vue, lectureSeule }: Props) {
           );
         })}
       </Groupe>
-      <Texte variante="meta" style={styles.mention}>
-        Flux, symptômes et notes ne sont jamais partagés.
-      </Texte>
 
       <FeuilleModale
         visible={enEdition !== undefined}
@@ -276,6 +295,6 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
   pressee: { backgroundColor: colors.effleurement },
   groupe: { marginTop: espacements.lg, gap: espacements.xs },
   puces: { flexDirection: 'row', flexWrap: 'wrap', gap: espacements.xs },
-  mention: { marginTop: espacements.sm },
+  mention: { marginTop: espacements.xs, textAlign: 'center' },
   feuille: { gap: espacements.md },
 }));

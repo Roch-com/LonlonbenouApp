@@ -168,6 +168,45 @@ def marque(taille, occupation, fond=None, mono=False):
     return image.resize((taille, taille), Image.LANCZOS)
 
 
+# L'écran natif montre les deux moitiés là où l'ouverture animée les prend. Ces
+# trois valeurs sont celles de `Ouverture.tsx` et `MarqueAnimee.tsx` : les
+# changer là-bas sans régénérer ici ferait sauter la marque au démarrage.
+MARQUE_PX = 108
+ECART = 0.34
+POSE = 0.94
+# `imageWidth` dans app.json. Android rogne au cercle de 192 dp.
+CADRE_NATIF = 192
+
+
+def moities_ecartees(taille=768):
+    grand = taille * SUR
+    dp = grand / CADRE_NATIF
+    cote = MARQUE_PX * POSE * dp
+    image = Image.new('RGBA', (grand, grand), (0, 0, 0, 0))
+    for points, couleur, sens in (
+        (SCEAU, BLEU, -1), (SCEAU, BLEU_FONCE, 1),
+    ):
+        def place(forme):
+            return [
+                (grand / 2 + (x - 50 + sens * ECART * 100) * cote / 100,
+                 grand / 2 + (y - 50) * cote / 100)
+                for x, y in forme
+            ]
+
+        gauche = sens < 0
+        m = Image.new('L', (grand, grand), 0)
+        dessin = ImageDraw.Draw(m)
+        dessin.polygon(place(couper(points, 50.0, gauche)), fill=255)
+        dessin.polygon(place(couper(COEUR, 50.0, gauche)), fill=0)
+        image.paste(couleur + (255,), mask=m)
+        loin = max(
+            math.hypot(x - grand / 2, y - grand / 2)
+            for x, y in place(couper(points, 50.0, gauche))
+        ) / dp
+        assert loin < CADRE_NATIF / 2, f'rogné par Android : {loin:.1f} dp'
+    return image.resize((taille, taille), Image.LANCZOS)
+
+
 def aplat(taille, couleur):
     return Image.new('RGBA', (taille, taille), (*couleur, 255))
 
@@ -405,16 +444,10 @@ if __name__ == '__main__':
         ('android-icon-monochrome.png', marque(1024, SUR_ANDROID, mono=True)),
         ('splash-icon.png', marque(1024, 0.98)),
         ('favicon.png', marque(196, 0.98, fond=IVOIRE)),
-        # Un logo vide, pour l'écran natif de démarrage.
-        #
-        # Le plugin `expo-splash-screen` écrit toujours la référence
-        # `@drawable/splashscreen_logo` dans ses styles, mais n'engendre le
-        # fichier que si on lui fournit une image : le configurer sans image
-        # casse le build Android sur « resource not found ». Or on ne veut ici
-        # que la couleur de fond — l'ouverture animée se charge de la marque, et
-        # l'afficher assemblée avant qu'elle se construise dirait le contraire
-        # de ce qu'elle raconte. D'où cette image transparente.
-        ('splash-vide.png', Image.new('RGBA', (288, 288), (0, 0, 0, 0))),
+        # L'écran natif de démarrage : les deux moitiés, encore séparées. Une
+        # image vide y laissait un écran nu le temps que le JavaScript se
+        # charge ; la marque assemblée aurait dévoilé la fin avant le début.
+        ('splash-moities.png', moities_ecartees()),
     ]:
         chemin = os.path.join(dossier, nom)
         image.save(chemin, 'PNG', optimize=True)

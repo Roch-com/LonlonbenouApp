@@ -13,8 +13,9 @@ import {
   useServeurFaitAutorite,
 } from '@/features/reglages/stores/sessionServeurStore';
 import { useAutre } from '@/features/reglages/stores/sessionStore';
+import { roueDepuisEtat } from './donneesRoue';
 import { RoueCycle } from './RoueCycle';
-import { VuePartenaireCycle } from './VuePartenaireCycle';
+import { ResumePartenaire } from './VuePartenaireCycle';
 import { useCycle } from '../stores/cycleStore';
 
 /**
@@ -41,7 +42,23 @@ export function CarteCycle() {
   if (!connecte || !vue) return null;
 
   if (vue.role === 'partenaire') {
-    return <VuePartenaireCycle prenomAutre={autre.prenom} vue={vue.vue} compact />;
+    // Rien n'est partagé : l'accueil n'en fait pas un sujet.
+    if (!vue.vue.partage) return null;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Ouvrir le cycle de ${autre.prenom}`}
+        onPress={() => router.push('/cycle')}
+        style={({ pressed }) => pressed && styles.pressee}
+      >
+        <Carte compacte>
+          <View style={styles.rangee}>
+            <ResumePartenaire prenomAutre={autre.prenom} vue={vue.vue} />
+            <Feather name="chevron-right" size={20} color={colors.texteDoux} />
+          </View>
+        </Carte>
+      </Pressable>
+    );
   }
 
   return (
@@ -53,7 +70,9 @@ export function CarteCycle() {
     >
       <Carte compacte>
         <View style={styles.rangee}>
-          {vue.etat ? <RoueCycle etat={vue.etat} taille={56} compacte /> : null}
+          {vue.etat ? (
+            <RoueCycle cycle={roueDepuisEtat(vue.etat)} taille={56} compacte />
+          ) : null}
           <View style={styles.texte}>
             <Texte variante="surtitre">Mon cycle</Texte>
             <Texte variante="corps">

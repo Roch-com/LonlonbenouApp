@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   AVERTISSEMENT_MEDICAL,
+  basculerOuvertureCycle,
+  definirNiveauCycle,
+  OUVERTURES_CYCLE,
   PHASES,
   RAPPEL_AU_PARTENAIRE,
   SYMPTOMES,
   type JourneeCycle,
   type NiveauCycle,
+  type OuvertureCycle,
+  type PartageCycle,
   type Regles,
 } from '../types/cycle';
 import { etatDuCycle } from './calcul';
-import { vuePartenaire } from './partenaire';
+import { RESERVE_FERTILITE_PARTENAIRE, vuePartenaire } from './partenaire';
 
 const MAINTENANT = '2026-03-15T12:00:00.000Z';
 
@@ -149,6 +154,116 @@ describe('rien de personnel ne sort, quel que soit le niveau', () => {
   });
 });
 
+describe('ce qu’elle ouvre en plus du niveau', () => {
+  const journee: JourneeCycle = {
+    date: '2026-03-15',
+    flux: 3,
+    testOvulation: 'positif',
+    intimite: 'tendresse',
+  };
+  const voir = (
+    ouvertures: OuvertureCycle[],
+    niveau: NiveauCycle = 'phases',
+    etat = etatFolliculaire,
+  ) =>
+    vuePartenaire(etat, niveau, true, journee, {
+      ouvertures,
+      symptomes: [
+        {
+          id: 's1',
+          date: '2026-03-15',
+          type: 'crampes',
+          intensite: 2,
+          note: 'note-privee',
+        },
+        { id: 's2', date: '2026-03-14', type: 'fatigue', intensite: 1 },
+      ],
+      jour: '2026-03-15',
+    });
+  const details = (vue: ReturnType<typeof voir>) =>
+    'details' in vue ? vue.details : undefined;
+
+  it('n’ajoute rien tant qu’elle n’a rien ouvert', () => {
+    expect(voir([])).toEqual(vuePartenaire(etatFolliculaire, 'phases'));
+  });
+
+  it('n’ouvre que ce qui est demandé, une chose à la fois', () => {
+    for (const { code } of OUVERTURES_CYCLE) {
+      expect(Object.keys(details(voir([code])) ?? {})).toEqual([code]);
+    }
+  });
+
+  it('ignore toute ouverture en dessous du niveau « phases »', () => {
+    const toutes = OUVERTURES_CYCLE.map((o) => o.code);
+    expect(voir(toutes, 'aucun')).toEqual(vuePartenaire(etatFolliculaire, 'aucun'));
+    expect(voir(toutes, 'discret')).toEqual(
+      vuePartenaire(etatFolliculaire, 'discret'),
+    );
+  });
+
+  it('ne laisse jamais sortir une note, le flux ou un test', () => {
+    const contenu = JSON.stringify(voir(OUVERTURES_CYCLE.map((o) => o.code)));
+    expect(contenu).not.toMatch(/note-privee|flux|testOvulation|positif/);
+  });
+
+  it('ne montre que les symptômes du jour même', () => {
+    expect(details(voir(['symptomes']))?.symptomes).toEqual([
+      { libelle: 'Crampes', intensite: 'Moyen' },
+    ]);
+  });
+
+  it('dit les prochaines règles en fourchette', () => {
+    const dates = details(voir(['dates']))?.dates;
+    expect(dates?.jourDuCycle).toBe(10);
+    expect(dates!.prochainesRegles.debut < dates!.prochainesRegles.fin).toBe(true);
+    expect(dates?.phases.filter((p) => p.enCours)).toHaveLength(1);
+    // Les dates n'emportent pas la fertilité avec elles.
+    expect(JSON.stringify(dates)).not.toContain('possibilite');
+  });
+
+  it('accompagne toujours la fertilité de sa réserve, et jamais d’un feu vert', () => {
+    for (const etat of [etatMenstruel, etatFolliculaire]) {
+      const fertilite = details(voir(['fertilite'], 'phases', etat))?.fertilite;
+      expect(fertilite?.reserve).toBe(RESERVE_FERTILITE_PARTENAIRE);
+      expect(fertilite?.lecture).not.toMatch(/sans risque|sûr|nulle/i);
+    }
+    expect(RESERVE_FERTILITE_PARTENAIRE).toContain('contraception');
+  });
+
+  it('annonce la fenêtre suivante quand celle du cycle est passée', () => {
+    const jour25 = etatDuCycle([regles('2026-02-19')], MAINTENANT);
+    const fertilite = details(voir(['fertilite'], 'phases', jour25))?.fertilite;
+    expect(fertilite?.position).toBe('apres');
+    expect(fertilite!.fenetre.debut > '2026-03-15').toBe(true);
+  });
+
+  it('ne devine jamais une envie qu’elle n’a pas dite', () => {
+    const vue = vuePartenaire(etatFolliculaire, 'complet', true, undefined, {
+      ouvertures: ['intimite'],
+      symptomes: [],
+      jour: '2026-03-15',
+    });
+    expect(vue).not.toHaveProperty('details');
+  });
+
+  const partage: PartageCycle = { porteuseId: 'g', niveau: 'phases', majLe: '' };
+
+  it('n’appartient qu’à elle', () => {
+    expect(() => basculerOuvertureCycle(partage, 'r', 'dates', true)).toThrow();
+    const ouvert = basculerOuvertureCycle(partage, 'g', 'dates', true);
+    expect(ouvert.ouvertures).toEqual(['dates']);
+    expect(basculerOuvertureCycle(ouvert, 'g', 'dates', false).ouvertures).toEqual(
+      [],
+    );
+  });
+
+  it('se referme quand le niveau redescend, et ne se rouvre pas seule', () => {
+    const ouvert = basculerOuvertureCycle(partage, 'g', 'dates', true);
+    const ferme = definirNiveauCycle(ouvert, 'g', 'discret');
+    expect(definirNiveauCycle(ferme, 'g', 'complet').ouvertures).toEqual([]);
+  });
+});
+
 describe('langage d’accompagnement, jamais clinique', () => {
   const vocabulaireClinique = [
     'symptôme',
@@ -176,7 +291,7 @@ describe('langage d’accompagnement, jamais clinique', () => {
 
   const textesPartenaire = [
     ...PHASES.map((p) => p.lecturePartenaire),
-    ...PHASES.flatMap((p) => [...p.attentions]),
+    ...PHASES.flatMap((p) => [...p.attentions, p.frequent, p.aDeux]),
     RAPPEL_AU_PARTENAIRE,
   ];
 
