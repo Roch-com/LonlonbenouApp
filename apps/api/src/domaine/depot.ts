@@ -383,7 +383,15 @@ export interface Depot {
     ): Promise<string>;
     /** Celles d'avant, de la plus ancienne à la plus récente. */
     anciennesCles(partenaireId: PartenaireId): Promise<string[]>;
-    /** La clé, ses anciennes et sa sauvegarde. */
+    /** Clés d'avant que l'autre lui a rendues, scellées pour sa clé en vigueur. */
+    clesRendues(partenaireId: PartenaireId): Promise<string | undefined>;
+    /** Faux si `clePublique` n'est plus celle de la personne. */
+    definirClesRendues(
+      partenaireId: PartenaireId,
+      clePublique: string,
+      enveloppe: string,
+    ): Promise<boolean>;
+    /** La clé et tout ce qui s'y rattache. */
     effacerClePublique(partenaireId: PartenaireId): Promise<void>;
     /** Sa clé privée, scellée par un code que le serveur ignore. */
     secours(partenaireId: PartenaireId): Promise<CleDeSecours | undefined>;

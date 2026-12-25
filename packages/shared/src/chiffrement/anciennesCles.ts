@@ -17,6 +17,10 @@ export function rattacherLesPrecedentes(
   PRECEDENTES.set(cle, precedentes);
 }
 
+/** Toutes les clés d'avant que ce téléphone connaît. */
+export const precedentesDe = (cle: Uint8Array): readonly Uint8Array[] =>
+  PRECEDENTES.get(cle)?.() ?? [];
+
 /** Essaie la clé en vigueur, puis les précédentes. Lève si aucune n'ouvre. */
 export function avecLesPrecedentes<T>(
   cle: Uint8Array,
@@ -25,7 +29,7 @@ export function avecLesPrecedentes<T>(
   try {
     return ouvrir(cle);
   } catch (erreur) {
-    for (const ancienne of PRECEDENTES.get(cle)?.() ?? []) {
+    for (const ancienne of precedentesDe(cle)) {
       try {
         return ouvrir(ancienne);
       } catch {

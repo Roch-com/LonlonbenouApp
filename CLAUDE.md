@@ -440,8 +440,13 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
         publiques (`cles_publiques.anciennes`, migration 032), essayées après la
         clé en vigueur dans `ouvrirMessage` et `ouvrirOctets`. On n'y scelle
         jamais rien, et un appel les refuse (`ouvrirMessageDuMoment`).
-      - Ne pas rendre cet historique tout seul à qui repart de zéro : un voleur
-        de mot de passe l'obtiendrait. Il y faudrait l'accord de l'autre.
+      - L'autre peut lui **rendre** cet historique (migration 033), par un geste,
+        après avoir comparé le nombre de vérification. Jamais tout seul : un
+        voleur de mot de passe l'obtiendrait. L'accord vaut pour une seule clé ;
+        une nouvelle clé en redemande un. Seules partent les clés du couple
+        d'avant, scellées, jamais une clé privée.
+      - `/sante` porte `version`, les sept premiers caractères du commit : c'est
+        ainsi qu'on vérifie qu'un déploiement a abouti.
 
 ### Ce qui reste, et pourquoi
 

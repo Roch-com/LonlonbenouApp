@@ -72,6 +72,11 @@ export interface ClesDuCouple {
   echangePret: boolean;
   /** Clés que l'autre a quittées. Pour relire seulement. */
   autresAnciennes?: string[];
+  /** Reparti·e avec une clé neuve : une partie du passé m'est fermée. */
+  mienneChangee?: true;
+  /** Clés d'avant que l'autre m'a rendues, scellées. */
+  rendues?: string;
+  autreRendues?: true;
   /** Date de ma sauvegarde. Absente si je n'en ai pas. */
   secoursLe?: string;
   /**
@@ -89,6 +94,19 @@ export async function publierClePublique(
   const { cles } = await appeler<{ cles: ClesDuCouple }>(
     `/couples/${coupleId}/chat/cle`,
     { methode: 'PUT', corps: { clePublique, ...(remplacer ? { remplacer } : {}) } },
+  );
+  return cles;
+}
+
+/** Rend à l'autre les clés d'avant. Refusé si sa clé a changé depuis. */
+export async function deposerClesRendues(
+  coupleId: string,
+  cleDeLAutre: string,
+  enveloppe: string,
+): Promise<ClesDuCouple> {
+  const { cles } = await appeler<{ cles: ClesDuCouple }>(
+    `/couples/${coupleId}/chat/cles-rendues`,
+    { methode: 'PUT', corps: { cleDeLAutre, enveloppe } },
   );
   return cles;
 }

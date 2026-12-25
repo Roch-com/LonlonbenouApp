@@ -5,6 +5,7 @@ export * from './oauth/pkce';
 export * from './chiffrement/boutEnBout';
 export * from './chiffrement/secours';
 export * from './chiffrement/anciennesCles';
+export * from './chiffrement/clesRendues';
 export * from './securite/verrou';
 export * from './privacy/reciprocite';
 export * from './types/couple';

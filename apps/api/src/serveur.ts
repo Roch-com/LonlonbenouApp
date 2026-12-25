@@ -858,7 +858,9 @@ export async function creerServeur(options: OptionsServeur = {}) {
    * jour où la base tombe, ce qui remplacerait une panne partielle par une
    * panne totale.
    */
-  app.get('/sante', async () => ({ etat: 'ok' }));
+  // La version permet de vérifier, de l'extérieur, qu'un déploiement a abouti.
+  const version = process.env['RENDER_GIT_COMMIT']?.slice(0, 7);
+  app.get('/sante', async () => ({ etat: 'ok', ...(version ? { version } : {}) }));
 
   enregistrerRoutesVersion(app, options.annonceVersion);
 

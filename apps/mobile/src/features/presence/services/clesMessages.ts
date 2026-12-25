@@ -15,6 +15,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import {
   deriverCleDeMessages,
+  ouvrirLesClesRendues,
   LONGUEUR_CLE_PRIVEE,
   paireDepuisAlea,
   rattacherLesPrecedentes,
@@ -86,27 +87,50 @@ export async function reprendreLaPaire(clePublique: string): Promise<boolean> {
   return true;
 }
 
-/** Clés publiques que l'autre a quittées. */
-let anciennes: readonly string[] = [];
+/** De quoi relire le passé : clés que l'autre a quittées, clés qu'il a rendues. */
+let passe: { anciennes: readonly string[]; rendues?: string | undefined } = {
+  anciennes: [],
+};
 
-/** À dire avant de poser les clés : la prochaine lecture peut en avoir besoin. */
-export function connaitreLesAnciennes(cles: readonly string[] = []): void {
-  if (cles.join() !== anciennes.join()) anciennes = cles;
+/**
+ * À dire avant de poser les clés : la prochaine lecture peut en avoir besoin.
+ * Vrai si le passé a changé : ce qui se disait illisible est à rouvrir.
+ */
+export function connaitreLePasse(
+  anciennes: readonly string[] = [],
+  rendues?: string,
+): boolean {
+  if (anciennes.join() === passe.anciennes.join() && rendues === passe.rendues) {
+    return false;
+  }
+  passe = { anciennes, rendues };
+  // Une clé neuve en mémoire : les écrans rouvrent ce qu'ils avaient rangé.
+  derivee = undefined;
+  return true;
 }
 
-/** Les clés d'avant, dérivées à la première enveloppe qui les réclame. */
-function clesDAvant(cleePrivee: string): () => readonly Uint8Array[] {
-  let pour: readonly string[] | undefined;
-  let derivees: Uint8Array[] = [];
+/** Les clés d'avant, préparées à la première enveloppe qui les réclame. */
+function clesDAvant(
+  cleePrivee: string,
+  enVigueur: Uint8Array,
+): () => readonly Uint8Array[] {
+  let pour: typeof passe | undefined;
+  let cles: Uint8Array[] = [];
   return () => {
-    if (pour !== anciennes) {
-      pour = anciennes;
+    if (pour !== passe) {
+      pour = passe;
       // La plus récente d'abord : c'est la plus probable.
-      derivees = [...anciennes]
+      const derivees = [...passe.anciennes]
         .reverse()
         .map((ancienne) => deriverCleDeMessages(cleePrivee, ancienne));
+      cles = passe.rendues
+        ? [
+            ...derivees,
+            ...ouvrirLesClesRendues([enVigueur, ...derivees], passe.rendues),
+          ]
+        : derivees;
     }
-    return derivees;
+    return cles;
   };
 }
 
@@ -124,7 +148,7 @@ export function cleDeMessages(clePubliqueAutre: string): Promise<Uint8Array> {
 
   const cle = paireDeLAppareil().then(({ cleePrivee }) => {
     const enVigueur = deriverCleDeMessages(cleePrivee, clePubliqueAutre);
-    rattacherLesPrecedentes(enVigueur, clesDAvant(cleePrivee));
+    rattacherLesPrecedentes(enVigueur, clesDAvant(cleePrivee, enVigueur));
     return enVigueur;
   });
   const entree = { autre: clePubliqueAutre, cle };
@@ -138,7 +162,7 @@ export function cleDeMessages(clePubliqueAutre: string): Promise<Uint8Array> {
 
 export async function effacerLaPaire(): Promise<void> {
   derivee = undefined;
-  anciennes = [];
+  passe = { anciennes: [] };
   await SecureStore.deleteItemAsync(ENTREE_PAIRE, OPTIONS);
   // Une dérivation lancée pendant l'effacement porterait encore l'ancienne.
   derivee = undefined;

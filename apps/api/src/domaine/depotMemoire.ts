@@ -76,7 +76,12 @@ export function creerDepotMemoire(): Depot {
   const rappelsEmis = new Map<string, string[]>();
   const clesPubliques = new Map<
     string,
-    { cle: string; anciennes: string[]; secours?: CleDeSecours | undefined }
+    {
+      cle: string;
+      anciennes: string[];
+      secours?: CleDeSecours | undefined;
+      rendues?: string;
+    }
   >();
   const messages = new Map<string, MessageScelle[]>();
   const activite = new Map<string, ActiviteBrute[]>();
@@ -358,6 +363,15 @@ export function creerDepotMemoire(): Depot {
       },
       async anciennesCles(partenaireId) {
         return [...(clesPubliques.get(partenaireId)?.anciennes ?? [])];
+      },
+      async clesRendues(partenaireId) {
+        return clesPubliques.get(partenaireId)?.rendues;
+      },
+      async definirClesRendues(partenaireId, cle, rendues) {
+        const ligne = clesPubliques.get(partenaireId);
+        if (ligne?.cle !== cle) return false;
+        clesPubliques.set(partenaireId, { ...ligne, rendues });
+        return true;
       },
       async effacerClePublique(partenaireId) {
         clesPubliques.delete(partenaireId);

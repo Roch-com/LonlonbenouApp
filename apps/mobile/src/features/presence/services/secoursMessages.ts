@@ -10,11 +10,18 @@ import {
   codeSecoursDepuisAlea,
   LONGUEUR_NONCE,
   ouvrirLaPaire,
+  precedentesDe,
   scellerLaPaire,
+  scellerLesClesRendues,
 } from '@lonlonbenu/shared';
-import { deposerSecours, lireSecours, publierClePublique } from '../api/chat.api';
+import {
+  deposerClesRendues,
+  deposerSecours,
+  lireSecours,
+  publierClePublique,
+} from '../api/chat.api';
 import { useChat } from '../stores/chatStore';
-import { adopterLaPaire, paireDeLAppareil } from './clesMessages';
+import { adopterLaPaire, cleDeMessages, paireDeLAppareil } from './clesMessages';
 
 export const nouveauCodeSecours = (): string =>
   codeSecoursDepuisAlea(Crypto.getRandomBytes(ALEA_CODE_SECOURS));
@@ -65,4 +72,23 @@ export async function repartirAvecUneCleNeuve(coupleId: string): Promise<void> {
   await useChat
     .getState()
     .poserLesCles(await publierClePublique(coupleId, clePublique, true));
+}
+
+/**
+ * Rend à l'autre ce que ce téléphone sait encore lire. `cleDeLAutre` est celle
+ * dont la personne vient de comparer le nombre, pas une plus récente.
+ */
+export async function rendreSesMessages(
+  coupleId: string,
+  cleDeLAutre: string,
+): Promise<void> {
+  const cle = await cleDeMessages(cleDeLAutre);
+  const enveloppe = scellerLesClesRendues(
+    cle,
+    Crypto.getRandomBytes(LONGUEUR_NONCE),
+    precedentesDe(cle),
+  );
+  await useChat
+    .getState()
+    .poserLesCles(await deposerClesRendues(coupleId, cleDeLAutre, enveloppe));
 }

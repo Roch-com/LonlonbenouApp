@@ -19,6 +19,7 @@ const CODES: Record<string, number> = {
   pas_mon_message: 403,
   deja_retire: 409,
   cle_deja_publiee: 409,
+  cle_autre_changee: 409,
   duree_invalide: 400,
 };
 
@@ -117,6 +118,35 @@ export function enregistrerRoutesChat(
             ? { ...resultat.cles, autre: undefined, echangePret: false }
             : resultat.cles,
       };
+    },
+  );
+
+  /** Rendre à l'autre ses anciens messages. Un accord par clé, jamais d'avance. */
+  app.put(
+    '/couples/:coupleId/chat/cles-rendues',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId } = requete.params as { coupleId: string };
+      const corps = requete.body as
+        { cleDeLAutre?: unknown; enveloppe?: unknown } | undefined;
+      if (
+        typeof corps?.cleDeLAutre !== 'string' ||
+        typeof corps.enveloppe !== 'string'
+      ) {
+        return reponse.code(400).send({ motif: 'champs_manquants' });
+      }
+      const resultat = await chat.rendreLesCles(
+        coupleId,
+        requete.identite!.partenaireId,
+        corps.cleDeLAutre,
+        corps.enveloppe,
+      );
+      if (!resultat.ok) {
+        return reponse
+          .code(repondre(resultat.motif))
+          .send({ motif: resultat.motif });
+      }
+      return { cles: resultat.cles };
     },
   );
 

@@ -88,6 +88,8 @@ const PAR_MOTIF: Record<string, string> = {
     'Une photo n’est pas arrivée entière. Retirez-la, puis ajoutez-la de nouveau.',
   cle_deja_publiee:
     'Vos messages sont protégés par votre autre téléphone. Ouvrez « Sauvegarde des messages » pour les retrouver ici.',
+  cle_autre_changee:
+    'La clé de l’autre vient de changer. Comparez de nouveau vos nombres.',
   module_inactif:
     'Ce module n’est pas activé. Vous pouvez l’allumer tous les deux quand vous le souhaitez.',
 };

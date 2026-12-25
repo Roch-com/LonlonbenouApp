@@ -47,6 +47,8 @@ export type RefusChat =
   /** Une autre clé est en place : la remplacer se demande explicitement. */
   | 'cle_deja_publiee'
   | 'secours_invalide'
+  /** L'autre a changé de clé entre-temps : l'accord ne vaut plus. */
+  | 'cle_autre_changee'
   /** Durée de note vocale hors des bornes admises. */
   | 'duree_invalide'
   /** On ne retire que ses propres messages. */
@@ -61,6 +63,12 @@ export interface ClesDuCouple {
   autre?: string;
   /** Celles que l'autre a quittées : pour relire ce qui date d'avant. */
   autresAnciennes?: string[];
+  /** Je suis reparti·e avec une clé neuve : une partie du passé m'est fermée. */
+  mienneChangee?: true;
+  /** Les clés d'avant que l'autre m'a rendues, scellées. */
+  rendues?: string;
+  /** J'ai déjà rendu les siennes à l'autre. */
+  autreRendues?: true;
   /** Faux tant que l'un des deux n'a pas publié la sienne. */
   echangePret: boolean;
   /** Quand j'ai sauvegardé ma clé. L'autre n'a pas à savoir si je l'ai fait. */
@@ -128,6 +136,9 @@ const pourUnePage = ({ remettreLe, ...m }: MessageAllege): MessageDePage => ({
 /** Une clé de 32 octets scellée tient en 150 caractères. */
 const LONGUEUR_MAX_SECOURS = 400;
 
+/** Une quarantaine de clés : bien plus que personne n'en usera. */
+const LONGUEUR_MAX_CLES_RENDUES = 4000;
+
 const IDENTIFIANT_CLIENT = /^[\w-]{8,64}$/;
 
 export interface ServiceChat {
@@ -136,6 +147,16 @@ export interface ServiceChat {
     partenaireId: PartenaireId,
     clePublique: string,
     remplacer?: boolean,
+  ): Promise<{ ok: boolean; motif?: RefusChat; cles?: ClesDuCouple }>;
+  /**
+   * Rend à l'autre les clés d'avant. `cleDeLAutre` est celle que la personne a
+   * vérifiée : si elle a changé depuis, rien n'est rendu.
+   */
+  rendreLesCles(
+    coupleId: string,
+    partenaireId: PartenaireId,
+    cleDeLAutre: string,
+    enveloppe: string,
   ): Promise<{ ok: boolean; motif?: RefusChat; cles?: ClesDuCouple }>;
   /** Sa propre clé scellée, pour l'ouvrir sur un nouveau téléphone. */
   lireSecours(
@@ -258,16 +279,30 @@ export function creerServiceChat(
     lecteurId: PartenaireId,
   ): Promise<ClesDuCouple> {
     const autreId = couple.couple.partenaires.find((p) => p.id !== lecteurId)?.id;
-    const [mienne, autre, autresAnciennes, secours] = await Promise.all([
+    const [
+      mienne,
+      autre,
+      autresAnciennes,
+      miennesAnciennes,
+      rendues,
+      autreRendues,
+      secours,
+    ] = await Promise.all([
       depot.chat.clePublique(lecteurId),
       autreId ? depot.chat.clePublique(autreId) : Promise.resolve(undefined),
       autreId ? depot.chat.anciennesCles(autreId) : Promise.resolve([]),
+      depot.chat.anciennesCles(lecteurId),
+      depot.chat.clesRendues(lecteurId),
+      autreId ? depot.chat.clesRendues(autreId) : Promise.resolve(undefined),
       depot.chat.secours(lecteurId),
     ]);
     return {
       mienne,
       autre,
       ...(autresAnciennes.length > 0 ? { autresAnciennes } : {}),
+      ...(miennesAnciennes.length > 0 ? { mienneChangee: true as const } : {}),
+      ...(rendues ? { rendues } : {}),
+      ...(autreRendues ? { autreRendues: true as const } : {}),
       echangePret: !!mienne && !!autre,
       ...(secours ? { secoursLe: secours.creeLe } : {}),
     };
@@ -291,6 +326,27 @@ export function creerServiceChat(
       // Un second téléphone remplaçait la clé du premier sans rien dire, et
       // toute la conversation devenait illisible.
       if (enVigueur !== cle) return { ok: false, motif: 'cle_deja_publiee' };
+      return { ok: true, cles: await clesDuCouple(acces.couple, partenaireId) };
+    },
+
+    async rendreLesCles(coupleId, partenaireId, cleDeLAutre, enveloppe) {
+      const acces = await autoriser(depot, coupleId, partenaireId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      if (
+        !estScelleMessage(enveloppe) ||
+        enveloppe.length > LONGUEUR_MAX_CLES_RENDUES
+      ) {
+        return { ok: false, motif: 'enveloppe_invalide' };
+      }
+      const autre = acces.couple.couple.partenaires.find(
+        (p) => p.id !== partenaireId,
+      );
+      if (
+        !autre ||
+        !(await depot.chat.definirClesRendues(autre.id, cleDeLAutre, enveloppe))
+      ) {
+        return { ok: false, motif: 'cle_autre_changee' };
+      }
       return { ok: true, cles: await clesDuCouple(acces.couple, partenaireId) };
     },
 

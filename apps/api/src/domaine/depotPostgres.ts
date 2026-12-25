@@ -1370,6 +1370,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
            ON CONFLICT (partenaire_id) DO UPDATE
                   SET cle_publique = EXCLUDED.cle_publique, maj_le = now(),
                       secours_scelle = NULL, secours_le = NULL,
+                      rendues = NULL,
                       anciennes = (
                         array_remove(k.anciennes, EXCLUDED.cle_publique)
                         || k.cle_publique
@@ -1388,6 +1389,23 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           [partenaireId],
         );
         return rows[0]?.anciennes ?? [];
+      },
+
+      async clesRendues(partenaireId) {
+        const { rows } = await pool.query<{ rendues: string | null }>(
+          'SELECT rendues FROM cles_publiques WHERE partenaire_id = $1',
+          [partenaireId],
+        );
+        return rows[0]?.rendues ?? undefined;
+      },
+
+      async definirClesRendues(partenaireId, cle, enveloppe) {
+        const { rowCount } = await pool.query(
+          `UPDATE cles_publiques SET rendues = $3
+            WHERE partenaire_id = $1 AND cle_publique = $2`,
+          [partenaireId, cle, enveloppe],
+        );
+        return (rowCount ?? 0) > 0;
       },
 
       async effacerClePublique(partenaireId) {

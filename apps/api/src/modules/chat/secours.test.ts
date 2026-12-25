@@ -152,6 +152,57 @@ describe('un second téléphone', () => {
   });
 });
 
+describe('rendre ses messages à l’autre', () => {
+  const RENDUES = 'm1.nonce.scelle';
+  const rendre = (
+    app: App,
+    qui: string,
+    cleDeLAutre: string,
+    enveloppe = RENDUES,
+  ) =>
+    app.inject({
+      method: 'PUT',
+      url: `/couples/${COUPLE_ID}/chat/cles-rendues`,
+      headers: entete(qui),
+      payload: { cleDeLAutre, enveloppe },
+    });
+
+  it('ne se fait que sur un geste, et arrive à la bonne personne', async () => {
+    const { app } = await preparer();
+    await publier(app, entete(GAELLE), NEUVE.clePublique, true);
+    const avant = await cles(app, entete(GAELLE));
+    expect(avant.mienneChangee).toBe(true);
+    expect(avant).not.toHaveProperty('rendues');
+
+    const fait = await rendre(app, ROCHAMBEAU, NEUVE.clePublique);
+    expect(fait.json().cles.autreRendues).toBe(true);
+    expect(fait.json().cles).not.toHaveProperty('rendues');
+    expect((await cles(app, entete(GAELLE))).rendues).toBe(RENDUES);
+  });
+
+  it('redemande un accord si la clé change encore', async () => {
+    const { app, depot } = await preparer();
+    await publier(app, entete(GAELLE), NEUVE.clePublique, true);
+    // Vérifiée puis remplacée avant l'accord : rien ne part.
+    const refus = await rendre(app, ROCHAMBEAU, ELLE.clePublique);
+    expect(refus.statusCode).toBe(409);
+    expect(refus.json().motif).toBe('cle_autre_changee');
+
+    await rendre(app, ROCHAMBEAU, NEUVE.clePublique);
+    await publier(app, entete(GAELLE), 'encore-une', true);
+    expect(await depot.chat.clesRendues(GAELLE)).toBeUndefined();
+  });
+
+  it('refuse le clair, le trop long et les inconnus', async () => {
+    const { app } = await preparer();
+    for (const faux of ['en clair', `m1.${'a'.repeat(5000)}`]) {
+      const refus = await rendre(app, ROCHAMBEAU, ELLE.clePublique, faux);
+      expect(refus.statusCode).toBe(400);
+    }
+    expect((await rendre(app, INTRUS, ELLE.clePublique)).statusCode).toBe(403);
+  });
+});
+
 describe('la sauvegarde', () => {
   it('rend à la personne une enveloppe que seul son code ouvre', async () => {
     const { app } = await preparer();

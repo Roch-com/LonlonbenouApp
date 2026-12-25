@@ -21,6 +21,7 @@ import {
 } from '@/features/presence/services/secoursMessages';
 import { useChat } from '@/features/presence/stores/chatStore';
 import { messageLisible } from '@/lib/api/erreurs';
+import { MessagesRendus } from '../components/MessagesRendus';
 import { useSessionServeur } from '../stores/sessionServeurStore';
 
 const LONGUEUR_AFFICHEE = 24;
@@ -100,7 +101,7 @@ export function SauvegardeEcran() {
   const repartir = () =>
     Alert.alert(
       'Repartir sans vos anciens messages ?',
-      'Vos messages, photos et confidences d’avant ne s’ouvriront plus sur votre compte. C’est définitif. L’autre garde les siens.',
+      'Vos messages, photos et confidences d’avant ne s’ouvriront plus sur votre compte, sauf si l’autre vous les rend.',
       [
         { text: 'Annuler', style: 'cancel' },
         {
@@ -313,6 +314,7 @@ export function SauvegardeEcran() {
           ) : null}
         </View>
       </Carte>
+      <MessagesRendus coupleId={coupleId} />
     </EcranModale>
   );
 }
