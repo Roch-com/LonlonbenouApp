@@ -7,6 +7,7 @@ import { useMoi } from '@/features/reglages/stores/sessionStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { CarteCycle } from '@/features/intimite/components/CarteCycle';
 import { InvitationNotifications } from '@/features/reglages/components/InvitationNotifications';
+import { InvitationSauvegarde } from '@/features/reglages/components/InvitationSauvegarde';
 import { useRelectureAccueil } from '../hooks/useRelectureAccueil';
 import { BandeauSos } from '../components/BandeauSos';
 import { CarteDuPartenaire } from '../components/CarteDuPartenaire';
@@ -37,6 +38,8 @@ export function AccueilEcran() {
       <BandeauAccueil />
 
       <InvitationNotifications />
+
+      <InvitationSauvegarde />
 
       <SelecteurStatut />
 

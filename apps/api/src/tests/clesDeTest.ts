@@ -14,6 +14,8 @@ export interface OptionsJetonDeTest {
   emetteur?: string;
   audience?: string;
   jti?: string;
+  /** Session OAuth, pour les règles propres à un téléphone. */
+  session?: string;
 }
 
 /**
@@ -26,7 +28,10 @@ export async function jetonDeTest(
   options: OptionsJetonDeTest = {},
 ): Promise<string> {
   const maintenant = Math.floor(Date.now() / 1000);
-  return new SignJWT({ portee: 'couple' })
+  return new SignJWT({
+    portee: 'couple',
+    ...(options.session ? { sid: options.session } : {}),
+  })
     .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
     .setIssuer(options.emetteur ?? EMETTEUR)
     .setAudience(options.audience ?? AUDIENCE)

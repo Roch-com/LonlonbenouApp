@@ -287,6 +287,11 @@ export type Changer<T> = (
   avec?: T,
 ) => Promise<T | undefined>;
 
+export interface CleDeSecours {
+  enveloppe: string;
+  creeLe: string;
+}
+
 export interface Depot {
   couples: {
     parId(coupleId: string): Promise<CoupleServeur | undefined>;
@@ -362,7 +367,25 @@ export interface Depot {
      * ne peut donc pas déchiffrer, seulement acheminer.
      */
     clePublique(partenaireId: PartenaireId): Promise<string | undefined>;
-    definirClePublique(partenaireId: PartenaireId, cle: string): Promise<void>;
+    /**
+     * Dépose la clé d'une personne. Une clé différente déjà en place n'est
+     * écrasée que si `remplacer` est vrai, et sa sauvegarde part avec elle.
+     * Rend la clé en vigueur.
+     */
+    definirClePublique(
+      partenaireId: PartenaireId,
+      cle: string,
+      remplacer?: boolean,
+    ): Promise<string>;
+    effacerClePublique(partenaireId: PartenaireId): Promise<void>;
+    /** Sa clé privée, scellée par un code que le serveur ignore. */
+    secours(partenaireId: PartenaireId): Promise<CleDeSecours | undefined>;
+    /** Faux si `clePublique` n'est plus celle de la personne. */
+    definirSecours(
+      partenaireId: PartenaireId,
+      clePublique: string,
+      secours: CleDeSecours | undefined,
+    ): Promise<boolean>;
     /** Messages scellés, du plus ancien au plus récent. */
     messages(coupleId: string): Promise<MessageScelle[]>;
     /**

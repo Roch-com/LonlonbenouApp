@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Bouton, EnTete } from '@/components/ui';
 import { EcranModale } from '@/components/chrome';
 import { useContexteTheme } from '@/design/ThemeProvider';
+import { useChat } from '@/features/presence/stores/chatStore';
 import { LIBELLES_THEME } from '../components/ChoixTheme';
 import { LigneMiseAJour } from '../components/LigneMiseAJour';
 import { GroupeReglages, LigneReglage } from '../components/LigneReglage';
@@ -41,6 +42,7 @@ export function ReglagesEcran() {
   const adresse = useMonAdresse();
   const nomEspace = useNomEspace();
 
+  const sauvegarde = useChat((e) => !!e.cles?.secoursLe);
   const verrou = useVerrou((e) => e.actif);
   const proteges = useVerrouModules((e) => e.proteges.length);
   const { preference } = useContexteTheme();
@@ -127,6 +129,14 @@ export function ReglagesEcran() {
       </GroupeReglages>
 
       <GroupeReglages titre="Sécurité">
+        {connecte && coupleId ? (
+          <LigneReglage
+            icone="life-buoy"
+            libelle="Sauvegarde des messages"
+            valeur={sauvegarde ? 'Activée' : 'À activer'}
+            onPress={() => router.push('/sauvegarde')}
+          />
+        ) : null}
         <LigneReglage
           icone="lock"
           libelle="Verrou de l’application"

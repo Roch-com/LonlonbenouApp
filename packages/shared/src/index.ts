@@ -3,6 +3,7 @@ export * from './privacy/visibilite';
 export * from './privacy/coffre';
 export * from './oauth/pkce';
 export * from './chiffrement/boutEnBout';
+export * from './chiffrement/secours';
 export * from './securite/verrou';
 export * from './privacy/reciprocite';
 export * from './types/couple';

@@ -18,6 +18,7 @@ const CODES: Record<string, number> = {
   deja_remis: 409,
   pas_mon_message: 403,
   deja_retire: 409,
+  cle_deja_publiee: 409,
   duree_invalide: 400,
 };
 
@@ -55,14 +56,20 @@ export function enregistrerRoutesChat(
   };
   /**
    * Publication de la clé publique d'échange. Il n'existe **aucune** route
-   * acceptant une clé privée, et il ne doit jamais en exister.
+   * acceptant une clé privée en clair, et il ne doit jamais en exister.
+   *
+   * Un téléphone qui n'a pas la bonne clé est retenu : une version de
+   * l'application d'avant la sauvegarde scellerait sinon des messages que
+   * personne ne pourrait ouvrir. On lui cache la clé de l'autre, et elle attend.
    */
+  const sansLaCle = new Set<string>();
   app.put(
     '/couples/:coupleId/chat/cle',
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { coupleId } = requete.params as { coupleId: string };
-      const corps = requete.body as { clePublique?: string };
+      const corps = requete.body as
+        { clePublique?: string; remplacer?: boolean } | undefined;
       if (!corps?.clePublique) {
         return reponse.code(400).send({ motif: 'champs_manquants' });
       }
@@ -71,12 +78,23 @@ export function enregistrerRoutesChat(
         coupleId,
         requete.identite!.partenaireId,
         corps.clePublique,
+        corps.remplacer === true,
       );
+      const { session } = requete.identite!;
+      if (resultat.motif === 'cle_deja_publiee') {
+        if (session) sansLaCle.add(session);
+        return reponse.code(409).send({
+          motif: resultat.motif,
+          message:
+            'Vos messages sont protégés par votre autre téléphone. Mettez l’application à jour pour les retrouver ici.',
+        });
+      }
       if (!resultat.ok) {
         return reponse
           .code(repondre(resultat.motif))
           .send({ motif: resultat.motif });
       }
+      if (session) sansLaCle.delete(session);
       return { cles: resultat.cles };
     },
   );
@@ -86,15 +104,60 @@ export function enregistrerRoutesChat(
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { coupleId } = requete.params as { coupleId: string };
-      const resultat = await chat.cles(coupleId, requete.identite!.partenaireId);
+      const { partenaireId, session } = requete.identite!;
+      const resultat = await chat.cles(coupleId, partenaireId);
       if (!resultat.ok) {
         return reponse
           .code(repondre(resultat.motif))
           .send({ motif: resultat.motif });
       }
-      return { cles: resultat.cles };
+      return {
+        cles:
+          session && sansLaCle.has(session)
+            ? { ...resultat.cles, autre: undefined, echangePret: false }
+            : resultat.cles,
+      };
     },
   );
+
+  // La clé de secours. Rien ici ne regarde l'autre : ni qu'elle existe, ni
+  // depuis quand.
+  const SECOURS = '/couples/:coupleId/chat/secours';
+
+  app.get(SECOURS, { preHandler: authentifier }, async (requete, reponse) => {
+    const { coupleId } = requete.params as { coupleId: string };
+    const resultat = await chat.lireSecours(
+      coupleId,
+      requete.identite!.partenaireId,
+    );
+    if (!resultat.ok) {
+      return reponse.code(repondre(resultat.motif)).send({ motif: resultat.motif });
+    }
+    return resultat.secours;
+  });
+
+  // PUT sans enveloppe pour l'oublier : la clé publique dit de laquelle on parle.
+  app.put(SECOURS, { preHandler: authentifier }, async (requete, reponse) => {
+    const { coupleId } = requete.params as { coupleId: string };
+    const corps = requete.body as
+      { clePublique?: unknown; enveloppe?: unknown } | undefined;
+    if (
+      typeof corps?.clePublique !== 'string' ||
+      (corps.enveloppe !== null && typeof corps.enveloppe !== 'string')
+    ) {
+      return reponse.code(400).send({ motif: 'champs_manquants' });
+    }
+    const resultat = await chat.definirSecours(
+      coupleId,
+      requete.identite!.partenaireId,
+      corps.clePublique,
+      corps.enveloppe ?? undefined,
+    );
+    if (!resultat.ok) {
+      return reponse.code(repondre(resultat.motif)).send({ motif: resultat.motif });
+    }
+    return { cles: resultat.cles };
+  });
 
   app.get(
     '/couples/:coupleId/chat',

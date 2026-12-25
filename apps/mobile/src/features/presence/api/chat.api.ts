@@ -70,15 +70,42 @@ export interface ClesDuCouple {
   mienne?: string;
   autre?: string;
   echangePret: boolean;
+  /** Date de ma sauvegarde. Absente si je n'en ai pas. */
+  secoursLe?: string;
+  /**
+   * La clé de mes messages est sur un autre téléphone. Posé ici, jamais par le
+   * serveur : rien ne s'écrit ni ne s'ouvre tant qu'elle n'est pas revenue.
+   */
+  ailleurs?: true;
 }
 
 export async function publierClePublique(
   coupleId: string,
   clePublique: string,
+  remplacer = false,
 ): Promise<ClesDuCouple> {
   const { cles } = await appeler<{ cles: ClesDuCouple }>(
     `/couples/${coupleId}/chat/cle`,
-    { methode: 'PUT', corps: { clePublique } },
+    { methode: 'PUT', corps: { clePublique, ...(remplacer ? { remplacer } : {}) } },
+  );
+  return cles;
+}
+
+/** L'enveloppe de ma clé, à ouvrir avec mon code. */
+export async function lireSecours(coupleId: string): Promise<string> {
+  return (await appeler<{ enveloppe: string }>(`/couples/${coupleId}/chat/secours`))
+    .enveloppe;
+}
+
+/** `null` : oublier la sauvegarde. */
+export async function deposerSecours(
+  coupleId: string,
+  clePublique: string,
+  enveloppe: string | null,
+): Promise<ClesDuCouple> {
+  const { cles } = await appeler<{ cles: ClesDuCouple }>(
+    `/couples/${coupleId}/chat/secours`,
+    { methode: 'PUT', corps: { clePublique, enveloppe } },
   );
   return cles;
 }

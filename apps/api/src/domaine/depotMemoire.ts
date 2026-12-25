@@ -45,6 +45,7 @@ import type {
   NotificationServeur,
   ReglagesFinancesServeur,
   PhotoServeur,
+  CleDeSecours,
   CouvertureScellee,
   PortraitScelle,
   PositionServeur,
@@ -72,7 +73,10 @@ export function creerDepotMemoire(): Depot {
   const projets = new Map<string, Projet[]>();
   const initiatives = new Map<string, Initiative[]>();
   const rappelsEmis = new Map<string, string[]>();
-  const clesPubliques = new Map<string, string>();
+  const clesPubliques = new Map<
+    string,
+    { cle: string; secours?: CleDeSecours | undefined }
+  >();
   const messages = new Map<string, MessageScelle[]>();
   const activite = new Map<string, ActiviteBrute[]>();
   const souvenirs = new Map<string, SouvenirScelle[]>();
@@ -337,10 +341,24 @@ export function creerDepotMemoire(): Depot {
 
     chat: {
       async clePublique(partenaireId) {
-        return clesPubliques.get(partenaireId);
+        return clesPubliques.get(partenaireId)?.cle;
       },
-      async definirClePublique(partenaireId, cle) {
-        clesPubliques.set(partenaireId, cle);
+      async definirClePublique(partenaireId, cle, remplacer) {
+        const actuelle = clesPubliques.get(partenaireId)?.cle;
+        if (actuelle && (actuelle === cle || !remplacer)) return actuelle;
+        clesPubliques.set(partenaireId, { cle });
+        return cle;
+      },
+      async effacerClePublique(partenaireId) {
+        clesPubliques.delete(partenaireId);
+      },
+      async secours(partenaireId) {
+        return clesPubliques.get(partenaireId)?.secours;
+      },
+      async definirSecours(partenaireId, cle, secours) {
+        if (clesPubliques.get(partenaireId)?.cle !== cle) return false;
+        clesPubliques.set(partenaireId, { cle, secours });
+        return true;
       },
       async messages(coupleId) {
         return copie(

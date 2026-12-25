@@ -421,6 +421,23 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
         serveur seul. La corriger la détache en événement à part, **dans la même
         transaction** (`Changer`, paramètre `avec`).
 
+- [x] Sauvegarde de la clé des messages (migration 031). Un code de vingt
+      caractères rouvre messages, photos et confidences sur un nouveau
+      téléphone. Ce qu'il ne faut pas défaire :
+
+      - **Une clé publiée ne se remplace jamais en silence.** Un second téléphone
+        du même compte le faisait, et rendait tout illisible pour les deux. Le
+        serveur répond 409 `cle_deja_publiee` ; seul `remplacer: true`, après une
+        question, passe outre. C'est au serveur de l'imposer : un binaire
+        fraîchement installé exécute d'abord son ancien JavaScript.
+      - Le code est tiré au hasard, jamais choisi, et ne part nulle part. Le
+        serveur ne garde qu'une enveloppe `lb1.`, qu'il ne peut pas ouvrir.
+      - Tant que la bonne clé manque (`cles.ailleurs`), `cles.autre` est absente :
+        c'est ce qui empêche tous les modules de sceller avec une mauvaise clé.
+      - L'autre ne sait jamais si une sauvegarde existe.
+      - Repartir avec une clé neuve rend l'ancien contenu illisible **pour les
+        deux** : la question le dit avant.
+
 ### Ce qui reste, et pourquoi
 
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le

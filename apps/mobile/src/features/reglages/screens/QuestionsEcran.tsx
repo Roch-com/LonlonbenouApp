@@ -21,7 +21,7 @@ const QUESTIONS = [
   {
     question: 'Mes messages me suivent-ils sur un nouveau téléphone ?',
     reponse:
-      'Non : la clé qui les ouvre ne quitte pas votre téléphone. Exportez vos données avant d’en changer.',
+      'Oui, avec votre code de secours. Créez-le dans « Sauvegarde des messages » avant de changer de téléphone.',
   },
   {
     question: 'L’autre voit-il mes appareils connectés ?',
@@ -30,7 +30,7 @@ const QUESTIONS = [
   {
     question: 'J’ai perdu mon téléphone, que faire ?',
     reponse:
-      'Depuis un autre appareil, déconnectez-le dans « Appareils connectés », puis changez votre mot de passe.',
+      'Depuis un autre appareil, déconnectez-le dans « Appareils connectés », puis changez votre mot de passe. Votre code de secours vous rendra vos messages.',
   },
   {
     question: 'Et si j’arrête de partager ma position ?',

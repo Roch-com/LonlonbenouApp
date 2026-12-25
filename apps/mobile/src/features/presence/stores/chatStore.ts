@@ -60,7 +60,11 @@ import {
   type EpingleServeur,
   type MessageScelle,
 } from '../api/chat.api';
-import { cleDeMessages, paireDeLAppareil } from '../services/clesMessages';
+import {
+  cleDeMessages,
+  paireDeLAppareil,
+  reprendreLaPaire,
+} from '../services/clesMessages';
 import {
   adopterVocal,
   garderAudioScelle,
@@ -102,6 +106,8 @@ interface EtatChat {
   erreur?: string;
 
   preparerLesCles: (coupleId: string) => Promise<void>;
+  /** Pose des clés rendues par le serveur, une fois vérifiées. */
+  poserLesCles: (cles: ClesDuCouple) => Promise<void>;
   charger: (coupleId: string, moiId: string) => Promise<void>;
   /** Remonte d'une page. */
   chargerPlus: (coupleId: string) => Promise<void>;
@@ -474,8 +480,10 @@ export const useChat = create<EtatChat>()(
         const suite = envois.then(async () => {
           for (;;) {
             // Un autre compte s'est connecté : ces messages ne sont pas à lui.
-            const { cachePour, messages } = get();
+            const { cachePour, cles, messages } = get();
             if (cachePour && cachePour !== moiId) return;
+            // Scellés sans la bonne clé, ils arriveraient illisibles.
+            if (cles?.ailleurs) return;
             if (useSessionServeur.getState().partenaireId !== moiId) return;
             const local = prochainEnvoi(messages, moiId);
             if (!local) return;
@@ -527,7 +535,31 @@ export const useChat = create<EtatChat>()(
               const paire = await paireDeLAppareil();
               // Republier est sans effet si la clé n'a pas changé, et répare le
               // cas où la première publication avait échoué.
-              set({ cles: await publierClePublique(coupleId, paire.clePublique) });
+              const cles = await publierClePublique(
+                coupleId,
+                paire.clePublique,
+              ).catch((erreur) => {
+                // Mes messages dépendent d'une autre clé : la chercher ici
+                // avant de dire qu'elle est ailleurs.
+                if (
+                  erreur instanceof ErreurApi &&
+                  erreur.motif === 'cle_deja_publiee'
+                ) {
+                  return lireCles(coupleId);
+                }
+                throw erreur;
+              });
+              if (
+                cles.mienne &&
+                cles.mienne !== paire.clePublique &&
+                (await reprendreLaPaire(cles.mienne))
+              ) {
+                await get().poserLesCles(
+                  await publierClePublique(coupleId, cles.mienne),
+                );
+              } else {
+                await get().poserLesCles(cles);
+              }
             } catch (erreur) {
               if (!(erreur instanceof ErreurApi && erreur.genre === 'hors_ligne')) {
                 set({ erreur: messageLisible(erreur) });
@@ -539,6 +571,24 @@ export const useChat = create<EtatChat>()(
           });
           preparation = promesse;
           return promesse;
+        },
+
+        async poserLesCles(cles) {
+          const { clePublique } = await paireDeLAppareil();
+          // Sans la bonne moitié privée, la clé de l'autre ne servirait qu'à
+          // sceller ce que personne ne pourrait ouvrir. On fait comme si elle
+          // n'était pas là : tous les écrans savent déjà attendre.
+          set({
+            cles:
+              !cles.mienne || cles.mienne === clePublique
+                ? cles
+                : {
+                    mienne: cles.mienne,
+                    echangePret: false,
+                    ailleurs: true,
+                    ...(cles.secoursLe ? { secoursLe: cles.secoursLe } : {}),
+                  },
+          });
         },
 
         charger(coupleId, moiId) {
@@ -564,7 +614,7 @@ export const useChat = create<EtatChat>()(
                 // ignoreraient la clé qu'on vient de déposer.
                 Promise.resolve(preparation)
                   .then(() => lireCles(coupleId))
-                  .then((cles) => set({ cles })),
+                  .then((cles) => get().poserLesCles(cles)),
                 relire(coupleId, moiId),
               ]);
             } catch (erreur) {

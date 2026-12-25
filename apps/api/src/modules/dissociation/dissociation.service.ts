@@ -84,6 +84,8 @@ export function creerServiceDissociation(
       await depot.cycle.effacerPourCouple(coupleId);
       await depot.confidences.effacerPourCouple(coupleId);
       await depot.chat.effacerPourCouple(coupleId);
+      // Les clés aussi, avec leur sauvegarde : il ne reste rien à ouvrir.
+      for (const { id } of membres) await depot.chat.effacerClePublique(id);
       await depot.presence.effacerPourCouple(coupleId);
       await depot.activite.effacerPourCouple(coupleId);
       await depot.souvenirs.effacerPourCouple(coupleId);

@@ -52,6 +52,7 @@ import { couperSurLeServeur } from '@/lib/coupure';
 import { abandonnerLesSuppressions, conclure } from '@/lib/suppression';
 import { enregistrerCoupleId } from './secretsSession';
 import { effacerVerificateur } from './secretVerrou';
+import { useInvitationSauvegarde } from '../stores/invitationSauvegardeStore';
 import { effacerLaPaire } from '@/features/presence/services/clesMessages';
 
 /** Modules dont les accès croisés sont révoqués. Sert aussi de texte à l'écran. */
@@ -82,6 +83,7 @@ const ESPACES_PERSISTES = [
   'lonlonbenu.finances',
   'lonlonbenu.lieux',
   'lonlonbenu.profil',
+  'lonlonbenu.sauvegarde',
 ] as const;
 
 /**
@@ -193,6 +195,8 @@ export async function viderCeTelephone({
     nomEspace: undefined,
     partenaires: undefined,
   });
+
+  useInvitationSauvegarde.setState({ plusTard: false });
 
   // 5. Le journal de notifications, qui contient l'historique des partages.
   useNotifications.setState({ journal: [], preferences: {} });

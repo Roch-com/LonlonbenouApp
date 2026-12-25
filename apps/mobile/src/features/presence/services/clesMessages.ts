@@ -1,15 +1,15 @@
 /**
  * Gestion de la paire de clés de messages.
  *
- * **La clé privée ne quitte jamais l'appareil.** Elle vit dans le trousseau
- * système, à côté de la clé du coffre et du code de verrouillage ; seule la clé
- * publique est publiée au serveur.
+ * **La clé privée ne quitte jamais l'appareil en clair.** Elle vit dans le
+ * trousseau système, à côté de la clé du coffre et du code de verrouillage ;
+ * seule la clé publique est publiée au serveur. Si la personne crée un code de
+ * secours, il en reçoit aussi une copie scellée qu'il ne peut pas ouvrir.
  *
  * Elle n'est pas dérivée du mot de passe ni du code d'appairage : elle est
  * tirée au hasard une fois, à la première ouverture du chat. Conséquence à
- * assumer et à afficher clairement : **perdre l'appareil, c'est perdre
- * l'historique** — sans double ratchet ni sauvegarde de clé, il n'y a pas de
- * récupération possible. C'est le prix du bout en bout tel qu'il est écrit ici.
+ * assumer et à afficher clairement : **sans code de secours, perdre l'appareil,
+ * c'est perdre l'historique**.
  */
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
@@ -55,6 +55,34 @@ async function lireOuCreerLaPaire(): Promise<PaireDeClesE2E> {
   const paire = paireDepuisAlea(Crypto.getRandomBytes(LONGUEUR_CLE_PRIVEE));
   await SecureStore.setItemAsync(ENTREE_PAIRE, JSON.stringify(paire), OPTIONS);
   return paire;
+}
+
+/** Le trousseau n'accepte ni `+`, ni `/`, ni `=` dans un nom d'entrée. */
+const entreeRangee = (clePublique: string) =>
+  `${ENTREE_PAIRE}.${clePublique.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')}`;
+
+/**
+ * Prend une autre paire. L'ancienne est rangée, pas détruite : elle peut être
+ * celle d'un autre compte ouvert sur ce même téléphone.
+ */
+export async function adopterLaPaire(paire: PaireDeClesE2E): Promise<void> {
+  const actuelle = await paireDeLAppareil();
+  if (actuelle.clePublique === paire.clePublique) return;
+  await SecureStore.setItemAsync(
+    entreeRangee(actuelle.clePublique),
+    JSON.stringify(actuelle),
+    OPTIONS,
+  );
+  await SecureStore.setItemAsync(ENTREE_PAIRE, JSON.stringify(paire), OPTIONS);
+  derivee = undefined;
+}
+
+/** Reprend une paire rangée ici. Faux si ce téléphone ne l'a jamais eue. */
+export async function reprendreLaPaire(clePublique: string): Promise<boolean> {
+  const brut = await SecureStore.getItemAsync(entreeRangee(clePublique), OPTIONS);
+  if (!brut) return false;
+  await adopterLaPaire(JSON.parse(brut) as PaireDeClesE2E);
+  return true;
 }
 
 /** Dernière clé dérivée, en mémoire seulement. */

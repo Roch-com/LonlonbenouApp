@@ -203,6 +203,7 @@ export function creerServiceCompte(
       }
 
       await depot.appareils.effacerPourPartenaire(partenaireId);
+      await depot.chat.effacerClePublique(partenaireId);
       await depotOAuth.comptes.supprimer(partenaireId);
 
       return { ok: true };

@@ -18,10 +18,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   dureeVocalValide,
+  estScelle,
   estScelleMessage,
   type PartenaireId,
 } from '@lonlonbenu/shared';
 import type {
+  CleDeSecours,
   CoupleServeur,
   Depot,
   EpingleServeur,
@@ -42,6 +44,9 @@ export type RefusChat =
   | 'deja_remis'
   | 'introuvable'
   | 'cle_manquante'
+  /** Une autre clé est en place : la remplacer se demande explicitement. */
+  | 'cle_deja_publiee'
+  | 'secours_invalide'
   /** Durée de note vocale hors des bornes admises. */
   | 'duree_invalide'
   /** On ne retire que ses propres messages. */
@@ -56,6 +61,8 @@ export interface ClesDuCouple {
   autre?: string;
   /** Faux tant que l'un des deux n'a pas publié la sienne. */
   echangePret: boolean;
+  /** Quand j'ai sauvegardé ma clé. L'autre n'a pas à savoir si je l'ai fait. */
+  secoursLe?: string;
 }
 
 /** Tel qu'une page le sert. `envoyeLe` y vaut la date de remise s'il y en a une. */
@@ -116,6 +123,9 @@ const pourUnePage = ({ remettreLe, ...m }: MessageAllege): MessageDePage => ({
   envoyeLe: remettreLe ?? m.envoyeLe,
 });
 
+/** Une clé de 32 octets scellée tient en 150 caractères. */
+const LONGUEUR_MAX_SECOURS = 400;
+
 const IDENTIFIANT_CLIENT = /^[\w-]{8,64}$/;
 
 export interface ServiceChat {
@@ -123,6 +133,19 @@ export interface ServiceChat {
     coupleId: string,
     partenaireId: PartenaireId,
     clePublique: string,
+    remplacer?: boolean,
+  ): Promise<{ ok: boolean; motif?: RefusChat; cles?: ClesDuCouple }>;
+  /** Sa propre clé scellée, pour l'ouvrir sur un nouveau téléphone. */
+  lireSecours(
+    coupleId: string,
+    partenaireId: PartenaireId,
+  ): Promise<{ ok: boolean; motif?: RefusChat; secours?: CleDeSecours }>;
+  /** Sans enveloppe : l'oublie. */
+  definirSecours(
+    coupleId: string,
+    partenaireId: PartenaireId,
+    clePublique: string,
+    enveloppe?: string,
   ): Promise<{ ok: boolean; motif?: RefusChat; cles?: ClesDuCouple }>;
   cles(
     coupleId: string,
@@ -233,23 +256,62 @@ export function creerServiceChat(
     lecteurId: PartenaireId,
   ): Promise<ClesDuCouple> {
     const autreId = couple.couple.partenaires.find((p) => p.id !== lecteurId)?.id;
-    const [mienne, autre] = await Promise.all([
+    const [mienne, autre, secours] = await Promise.all([
       depot.chat.clePublique(lecteurId),
       autreId ? depot.chat.clePublique(autreId) : Promise.resolve(undefined),
+      depot.chat.secours(lecteurId),
     ]);
-    return { mienne, autre, echangePret: !!mienne && !!autre };
+    return {
+      mienne,
+      autre,
+      echangePret: !!mienne && !!autre,
+      ...(secours ? { secoursLe: secours.creeLe } : {}),
+    };
   }
 
   return {
-    async publierClePublique(coupleId, partenaireId, clePublique) {
+    async publierClePublique(coupleId, partenaireId, clePublique, remplacer) {
       const acces = await autoriser(depot, coupleId, partenaireId);
       if ('motif' in acces) return { ok: false, motif: acces.motif };
 
       if (!clePublique.trim()) return { ok: false, motif: 'cle_manquante' };
 
       // Le serveur ne stocke que des clés publiques. Il n'existe aucun endpoint
-      // qui accepterait une clé privée, et il ne doit jamais en exister.
-      await depot.chat.definirClePublique(partenaireId, clePublique.trim());
+      // qui accepterait une clé privée en clair, et il ne doit jamais en exister.
+      const cle = clePublique.trim();
+      const enVigueur = await depot.chat.definirClePublique(
+        partenaireId,
+        cle,
+        remplacer,
+      );
+      // Un second téléphone remplaçait la clé du premier sans rien dire, et
+      // toute la conversation devenait illisible.
+      if (enVigueur !== cle) return { ok: false, motif: 'cle_deja_publiee' };
+      return { ok: true, cles: await clesDuCouple(acces.couple, partenaireId) };
+    },
+
+    async lireSecours(coupleId, partenaireId) {
+      const acces = await autoriser(depot, coupleId, partenaireId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      const secours = await depot.chat.secours(partenaireId);
+      return secours ? { ok: true, secours } : { ok: false, motif: 'introuvable' };
+    },
+
+    async definirSecours(coupleId, partenaireId, clePublique, enveloppe) {
+      const acces = await autoriser(depot, coupleId, partenaireId);
+      if ('motif' in acces) return { ok: false, motif: acces.motif };
+      if (
+        enveloppe !== undefined &&
+        (!estScelle(enveloppe) || enveloppe.length > LONGUEUR_MAX_SECOURS)
+      ) {
+        return { ok: false, motif: 'secours_invalide' };
+      }
+      const fait = await depot.chat.definirSecours(
+        partenaireId,
+        clePublique,
+        enveloppe ? { enveloppe, creeLe: new Date().toISOString() } : undefined,
+      );
+      if (!fait) return { ok: false, motif: 'cle_deja_publiee' };
       return { ok: true, cles: await clesDuCouple(acces.couple, partenaireId) };
     },
 

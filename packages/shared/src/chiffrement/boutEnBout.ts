@@ -10,7 +10,8 @@
  * que le coffre local.
  *
  * Le serveur ne voit que des clés publiques et des enveloppes scellées. Il ne
- * peut pas déchiffrer : la clé privée ne quitte jamais l'appareil.
+ * peut pas déchiffrer : la clé privée ne quitte l'appareil que scellée par un code
+ * qu'il ne voit jamais (`secours.ts`), et seulement si la personne le demande.
  *
  * ## Ce qui n'est pas implémenté, et qu'il faut savoir
  *
@@ -41,7 +42,7 @@ const PREFIXE = 'm1';
 const SEPARATEUR = '.';
 
 export interface PaireDeClesE2E {
-  /** Ne quitte jamais l'appareil. */
+  /** Ne quitte jamais l'appareil en clair. */
   cleePrivee: string;
   clePublique: string;
 }

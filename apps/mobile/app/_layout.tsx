@@ -46,6 +46,7 @@ const PAGES_DU_COMPTE = [
   'adresse',
   'changer-mot-de-passe',
   'appareils',
+  'sauvegarde',
   'verrou',
   'verrou-modules',
   'apparence',

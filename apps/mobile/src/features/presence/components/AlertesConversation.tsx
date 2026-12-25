@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import type { Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { useCouleurs } from '@/design/ThemeProvider';
@@ -20,7 +21,25 @@ export function AlertesConversation({ prenomAutre }: { prenomAutre: string }) {
   const horsLigne = useChat((e) => e.horsLigne);
   const mienne = useChat((e) => e.cles?.mienne);
   const pret = useChat((e) => e.cles?.echangePret);
+  const ailleurs = useChat((e) => e.cles?.ailleurs);
   const oublierErreur = useChat((e) => e.oublierErreur);
+  const router = useRouter();
+
+  if (ailleurs && !erreur && !horsLigne) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/sauvegarde')}
+        style={({ pressed }) => [styles.bandeau, pressed && styles.presse]}
+      >
+        <Feather name="key" size={14} color={colors.accentFonce} />
+        <Texte variante="petit" style={styles.texte}>
+          Retrouver vos messages sur ce téléphone
+        </Texte>
+        <Feather name="chevron-right" size={16} color={colors.texteDoux} />
+      </Pressable>
+    );
+  }
 
   const texte =
     erreur ??

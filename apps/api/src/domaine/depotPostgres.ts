@@ -1362,14 +1362,49 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         return rows[0]?.cle_publique;
       },
 
-      async definirClePublique(partenaireId, cle) {
+      async definirClePublique(partenaireId, cle, remplacer = false) {
         await pool.query(
-          `INSERT INTO cles_publiques (partenaire_id, cle_publique, maj_le)
+          `INSERT INTO cles_publiques AS k (partenaire_id, cle_publique, maj_le)
                 VALUES ($1, $2, now())
            ON CONFLICT (partenaire_id) DO UPDATE
-                  SET cle_publique = EXCLUDED.cle_publique, maj_le = now()`,
-          [partenaireId, cle],
+                  SET cle_publique = EXCLUDED.cle_publique, maj_le = now(),
+                      secours_scelle = NULL, secours_le = NULL
+                WHERE $3 AND k.cle_publique <> EXCLUDED.cle_publique`,
+          [partenaireId, cle, remplacer],
         );
+        return (await this.clePublique(partenaireId)) ?? cle;
+      },
+
+      async effacerClePublique(partenaireId) {
+        await pool.query('DELETE FROM cles_publiques WHERE partenaire_id = $1', [
+          partenaireId,
+        ]);
+      },
+
+      async secours(partenaireId) {
+        const { rows } = await pool.query<{
+          secours_scelle: string | null;
+          secours_le: Date | null;
+        }>(
+          'SELECT secours_scelle, secours_le FROM cles_publiques WHERE partenaire_id = $1',
+          [partenaireId],
+        );
+        const ligne = rows[0];
+        return ligne?.secours_scelle && ligne.secours_le
+          ? {
+              enveloppe: ligne.secours_scelle,
+              creeLe: ligne.secours_le.toISOString(),
+            }
+          : undefined;
+      },
+
+      async definirSecours(partenaireId, cle, secours) {
+        const { rowCount } = await pool.query(
+          `UPDATE cles_publiques SET secours_scelle = $3, secours_le = $4
+            WHERE partenaire_id = $1 AND cle_publique = $2`,
+          [partenaireId, cle, secours?.enveloppe ?? null, secours?.creeLe ?? null],
+        );
+        return (rowCount ?? 0) > 0;
       },
 
       messages: (coupleId) =>

@@ -86,6 +86,8 @@ const PAR_MOTIF: Record<string, string> = {
     'Les photos ne sont pas encore ouvertes. Le souvenir peut être gardé sans image.',
   photos_invalides:
     'Une photo n’est pas arrivée entière. Retirez-la, puis ajoutez-la de nouveau.',
+  cle_deja_publiee:
+    'Vos messages sont protégés par votre autre téléphone. Ouvrez « Sauvegarde des messages » pour les retrouver ici.',
   module_inactif:
     'Ce module n’est pas activé. Vous pouvez l’allumer tous les deux quand vous le souhaitez.',
 };
