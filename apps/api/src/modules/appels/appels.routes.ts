@@ -27,6 +27,7 @@ import type { RaisonFin, SignalAppel, SorteAppel } from '@lonlonbenu/shared';
 import type { ServeurAutorisation } from '../../securite/oauth/serveurAutorisation.ts';
 import type { CanalTempsReel } from '../../temps-reel/canal.ts';
 import type { ServiceAppels } from './appels.service.ts';
+import type { RelaisAppels } from './relais.ts';
 
 const CODES: Record<string, number> = {
   couple_introuvable: 404,
@@ -52,6 +53,7 @@ export function enregistrerRoutesAppels(
   canal: CanalTempsReel,
   /** Prévient un téléphone dont l'application est fermée. */
   signalerAppel: (partenaireId: string) => Promise<void> = async () => undefined,
+  relais?: RelaisAppels,
 ): void {
   const pousser = (partenaireId: string, charge: unknown) =>
     canal.pousser(partenaireId, charge);
@@ -152,6 +154,31 @@ export function enregistrerRoutesAppels(
       })();
     });
   });
+
+  /**
+   * De quoi joindre l'autre quand la liaison directe est impossible.
+   *
+   * Vide si le relais manque ou ne répond pas : l'appel se tente quand même,
+   * il aboutit souvent sans lui.
+   */
+  app.get(
+    '/couples/:coupleId/appels/relais',
+    { preHandler: authentifier },
+    async (requete, reponse) => {
+      const { coupleId } = requete.params as { coupleId: string };
+      const moi = requete.identite!.partenaireId;
+      if (!(await appels.partenaireOppose(coupleId, moi))) {
+        return reponse.code(403).send({ motif: 'non_membre' });
+      }
+      if (!relais) return { serveurs: [] };
+      try {
+        return await relais.ouvrirUnAcces();
+      } catch (erreur) {
+        requete.log.warn({ err: erreur }, 'relais d’appel indisponible');
+        return { serveurs: [] };
+      }
+    },
+  );
 
   app.get(
     '/couples/:coupleId/appels/courant',

@@ -413,15 +413,16 @@ préalable :
       natives, et une revue de confidentialité d'App Store pour les données de santé.
 - [ ] **Agrégation bancaire (§8.11, P2)** — exige un contrat d'agrégateur
       (Bridge, Powens…) et les obligations réglementaires qui vont avec.
-- [ ] **Appels : le serveur TURN.** Le reste est fait — signalisation scellée,
-      WebRTC pair-à-pair, écran d'appel. Sans TURN, les appels aboutissent
-      depuis une connexion domestique et échouent souvent quand les deux sont
-      en données mobiles : les opérateurs placent les téléphones derrière un
-      NAT qui interdit toute liaison directe.
+- [ ] **Relais des appels (TURN) : ouvrir la clé Cloudflare.** Le code est en
+      place, chez Cloudflare Realtime (1 000 Go par mois offerts). Il manque
+      `LONLONBENU_TURN_CLE_ID` et `LONLONBENU_TURN_SECRET` dans Render ;
+      `/sante/appels` doit alors répondre `ok`. Ce qu'il ne faut pas défaire :
 
-      Rien à recoder pour l'ajouter : `EXPO_PUBLIC_SERVEURS_ICE` accepte un
-      JSON de `RTCIceServer`. Un Coturn auto-hébergé demande un VPS avec UDP
-      (Render ne convient pas) ; sinon un service à la bande passante.
+      - La clé reste sur le serveur (`appels/relais.ts`), les téléphones ne
+        reçoivent que des accès de douze heures. Jamais de clé dans une
+        variable `EXPO_PUBLIC_*` : elle se lit dans l'APK.
+      - Un relais absent, muet ou en panne ne bloque jamais un appel : il part
+        en liaison directe après quatre secondes au plus (`lib/relais.ts`).
 
 Restant purement technique :
 

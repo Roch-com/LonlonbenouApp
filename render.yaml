@@ -70,6 +70,12 @@ services:
         sync: false
       - key: LONLONBENU_R2_CLE_SECRETE
         sync: false
+      # Relais des appels, chez Cloudflare (Realtime > TURN Server). Vide : les
+      # appels ne passent qu'en liaison directe. /sante/appels dit où il en est.
+      - key: LONLONBENU_TURN_CLE_ID
+        sync: false
+      - key: LONLONBENU_TURN_SECRET
+        sync: false
       # Annonce d'une nouvelle version de l'application. Vide : rien n'est
       # montré. À remplir une fois le binaire téléchargeable, jamais avant.
       - key: LONLONBENU_VERSION_DERNIERE

@@ -31,6 +31,7 @@ import websocket from '@fastify/websocket';
 import { creerCanalTempsReel } from './temps-reel/canal.ts';
 import { creerServiceAppels } from './modules/appels/appels.service.ts';
 import { enregistrerRoutesAppels } from './modules/appels/appels.routes.ts';
+import type { RelaisAppels } from './modules/appels/relais.ts';
 import { creerServiceJournal } from './modules/journal/journal.service.ts';
 import { enregistrerRoutesJournal } from './modules/journal/journal.routes.ts';
 import { creerServiceFinances } from './modules/finances/finances.service.ts';
@@ -95,6 +96,8 @@ export interface OptionsServeur {
   courrier?: Courrier;
   /** Où vivent les photos. Absent, l'album fonctionne sans image. */
   stockagePhotos?: StockagePhotos;
+  /** Relais des appels. Absent, ils ne passent qu'en liaison directe. */
+  relaisAppels?: RelaisAppels;
   /** Nouveau binaire à annoncer. Absent, les téléphones ne montrent rien. */
   annonceVersion?: AnnonceVersion;
   /** Secret du déclencheur de tâches planifiées. Sans lui, la route n'existe pas. */
@@ -346,6 +349,7 @@ export async function creerServeur(options: OptionsServeur = {}) {
     authentifier,
     canal,
     (partenaireId) => expediteur.signalerAppel(partenaireId),
+    options.relaisAppels,
   );
   enregistrerRoutesActivite(app, activite, authentifier);
   enregistrerRoutesCycle(app, cycle, authentifier);
@@ -878,6 +882,17 @@ export async function creerServeur(options: OptionsServeur = {}) {
       verification = { faite: Date.now(), etat: stockagePhotos.verifier() };
     }
     return { photos: await verification.etat };
+  });
+
+  /** Le relais des appels, vérifié auprès de Cloudflare, une minute au plus. */
+  let relaisVerifie: { faite: number; etat: Promise<string> } | undefined;
+  app.get('/sante/appels', async () => {
+    const { relaisAppels } = options;
+    if (!relaisAppels) return { relais: 'non_configure' };
+    if (!relaisVerifie || Date.now() - relaisVerifie.faite > 60_000) {
+      relaisVerifie = { faite: Date.now(), etat: relaisAppels.verifier() };
+    }
+    return { relais: await relaisVerifie.etat };
   });
 
   /**

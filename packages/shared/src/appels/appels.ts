@@ -3,11 +3,12 @@
  *
  * ## Pair-à-pair, et pourquoi
  *
- * Le son et l'image passent directement d'un téléphone à l'autre. Aucun
- * serveur ne les relaie, donc aucun serveur ne peut les écouter — ce qui est
- * la seule façon de tenir la promesse du reste de l'application. Un service
- * d'appel clé en main aurait été plus simple à poser, mais il aurait vu passer
- * ce que le chat, lui, protège.
+ * Le son et l'image passent directement d'un téléphone à l'autre. Quand
+ * l'opérateur l'interdit, un relais transporte le même flux, chiffré d'un
+ * téléphone à l'autre : personne en chemin ne peut l'écouter — la seule façon
+ * de tenir la promesse du reste de l'application. Un service d'appel clé en
+ * main aurait été plus simple à poser, mais il aurait vu passer ce que le
+ * chat, lui, protège.
  *
  * ## Ce que le serveur fait quand même
  *

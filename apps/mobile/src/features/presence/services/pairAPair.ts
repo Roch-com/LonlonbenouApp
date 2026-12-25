@@ -4,25 +4,12 @@
  * ## Ce qui passe où
  *
  * Le son et l'image vont **directement** d'un téléphone à l'autre, chiffrés
- * par WebRTC. Aucun serveur ne les relaie, donc aucun serveur ne peut les
- * écouter. Seule la négociation transite par le nôtre, et elle est scellée.
+ * par WebRTC. Quand l'opérateur l'interdit — souvent, entre deux données
+ * mobiles —, ils passent par un relais qui transporte le même flux chiffré,
+ * sans pouvoir l'ouvrir. La négociation transite par notre serveur, scellée.
  *
- * ## STUN, et pourquoi TURN manquera parfois
- *
- * Deux téléphones derrière une box ne connaissent pas leur adresse publique :
- * un serveur STUN la leur dit, et ils se joignent ensuite directement. C'est
- * gratuit et ça suffit dans la plupart des cas — notamment quand au moins l'un
- * des deux est sur une connexion domestique.
- *
- * Sur un réseau mobile, les deux sont souvent derrière un NAT d'opérateur qui
- * interdit toute liaison directe. Il faut alors un serveur **TURN**, qui
- * relaie le flux chiffré. Il n'est pas fourni ici : `SERVEURS_ICE` se
- * configure par variable d'environnement, pour qu'ouvrir un TURN plus tard
- * soit un réglage et non une reprise du code.
- *
- * Concrètement, sans TURN : les appels aboutissent le plus souvent depuis la
- * maison, et échouent parfois en déplacement. C'est un compromis assumé pour
- * livrer sans attendre un service payant.
+ * WebRTC choisit seul : le relais ne sert que si la liaison directe échoue.
+ * `lib/relais.ts` dit d'où viennent les serveurs.
  */
 import { PermissionsAndroid, Platform } from 'react-native';
 import { setAudioModeAsync } from 'expo-audio';
@@ -33,6 +20,7 @@ import {
   mediaDevices,
   type MediaStream,
 } from 'react-native-webrtc';
+import type { ServeurIce } from '@/lib/relais';
 
 /** Levée quand le micro ou la caméra a été refusé. */
 export class PermissionRefusee extends Error {
@@ -70,38 +58,6 @@ async function demanderLeMateriel(video: boolean): Promise<void> {
     (p) => reponses[p] === PermissionsAndroid.RESULTS.GRANTED,
   );
   if (!toutAccorde) throw new PermissionRefusee(video);
-}
-
-/**
- * Serveurs de découverte réseau.
- *
- * Les STUN publics de Google par défaut : ils ne voient passer aucun flux, ils
- * répondent seulement « voici l'adresse d'où tu m'écris ».
- *
- * `EXPO_PUBLIC_SERVEURS_ICE` permet d'en ajouter — un TURN, notamment — sous
- * la forme d'un JSON de `RTCIceServer`.
- */
-export const SERVEURS_ICE: RTCIceServer[] = (() => {
-  const configures = process.env['EXPO_PUBLIC_SERVEURS_ICE'];
-  if (configures) {
-    try {
-      const analyses = JSON.parse(configures) as RTCIceServer[];
-      if (Array.isArray(analyses) && analyses.length > 0) return analyses;
-    } catch {
-      // Configuration illisible : on retombe sur les STUN publics plutôt que
-      // de partir sans aucun serveur, ce qui empêcherait tout appel.
-    }
-  }
-  return [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ];
-})();
-
-interface RTCIceServer {
-  urls: string | string[];
-  username?: string;
-  credential?: string;
 }
 
 export interface Liaison {
@@ -144,6 +100,8 @@ export async function router(hautParleur: boolean): Promise<void> {
 
 interface Options {
   video: boolean;
+  /** Attendus après le matériel : la demande de micro ne patiente pas. */
+  serveurs: Promise<ServeurIce[]>;
   /** Appelé pour chaque chemin réseau découvert : à sceller et à envoyer. */
   onCandidat: (candidat: unknown) => void;
   onFluxDistant: (flux: MediaStream) => void;
@@ -159,6 +117,7 @@ interface Options {
  */
 export async function ouvrirLiaison({
   video,
+  serveurs,
   onCandidat,
   onFluxDistant,
   onEchec,
@@ -170,7 +129,7 @@ export async function ouvrirLiaison({
     video: video ? { facingMode: 'user' } : false,
   })) as MediaStream;
 
-  const connexion = new RTCPeerConnection({ iceServers: SERVEURS_ICE });
+  const connexion = new RTCPeerConnection({ iceServers: await serveurs });
 
   for (const piste of fluxLocal.getTracks()) {
     connexion.addTrack(piste, fluxLocal);
@@ -253,9 +212,7 @@ export async function ouvrirLiaison({
 }
 
 /** L'offre de l'appelant. */
-export async function creerOffre(
-  connexion: RTCPeerConnection,
-): Promise<unknown> {
+export async function creerOffre(connexion: RTCPeerConnection): Promise<unknown> {
   const offre = await connexion.createOffer({});
   await connexion.setLocalDescription(offre);
   return offre;
@@ -266,9 +223,7 @@ export async function creerReponse(
   connexion: RTCPeerConnection,
   offre: unknown,
 ): Promise<unknown> {
-  await connexion.setRemoteDescription(
-    new RTCSessionDescription(offre as never),
-  );
+  await connexion.setRemoteDescription(new RTCSessionDescription(offre as never));
   const reponse = await connexion.createAnswer();
   await connexion.setLocalDescription(reponse);
   return reponse;
@@ -279,9 +234,7 @@ export async function accepterReponse(
   connexion: RTCPeerConnection,
   reponse: unknown,
 ): Promise<void> {
-  await connexion.setRemoteDescription(
-    new RTCSessionDescription(reponse as never),
-  );
+  await connexion.setRemoteDescription(new RTCSessionDescription(reponse as never));
 }
 
 /**

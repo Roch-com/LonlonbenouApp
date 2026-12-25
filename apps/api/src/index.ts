@@ -17,6 +17,7 @@ import {
   intervalleDepuisEnv,
 } from './modules/rappels/planificateur.ts';
 import { creerTransportDepuisEnv } from './modules/notifications/transportDepuisEnv.ts';
+import { creerRelaisDepuisEnv } from './modules/appels/relais.ts';
 import { creerStockageDepuisEnv } from './modules/memoire/stockagePhotos.ts';
 import { lireAnnonceDepuisEnv } from './modules/version/version.routes.ts';
 import { creerCourrierDepuisEnv } from './modules/courrier/courrier.ts';
@@ -97,6 +98,13 @@ console.log(
     : 'Stockage des photos absent : l’album n’accepte que du texte.',
 );
 
+const relaisAppels = creerRelaisDepuisEnv();
+console.log(
+  relaisAppels
+    ? 'Relais des appels configuré.'
+    : 'Relais des appels absent : ils ne passent qu’en liaison directe.',
+);
+
 const { annonce: annonceVersion, invalides } = lireAnnonceDepuisEnv();
 if (invalides.length > 0) {
   console.warn(`Aucune version annoncée, à corriger : ${invalides.join(', ')}.`);
@@ -129,6 +137,7 @@ const { app, depot, expediteur, reveil } = await creerServeur({
   plateformesPush: plateformes,
   courrier,
   ...(stockagePhotos ? { stockagePhotos } : {}),
+  ...(relaisAppels ? { relaisAppels } : {}),
   ...(annonceVersion ? { annonceVersion } : {}),
   ...(secretTaches ? { secretTaches } : {}),
 });

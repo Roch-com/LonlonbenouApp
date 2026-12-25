@@ -18,17 +18,14 @@
  * pendant la sonnerie serait exactement l'outil que le cahier interdit.
  */
 import { create } from 'zustand';
-import {
-  type Appel,
-  type RaisonFin,
-  type SorteAppel,
-} from '@lonlonbenu/shared';
+import { type Appel, type RaisonFin, type SorteAppel } from '@lonlonbenu/shared';
 import type { MediaStream } from 'react-native-webrtc';
 import { dureeLisible, lectureAppel } from '@lonlonbenu/shared';
 import { appeler } from '@/lib/api/client';
 import { useChat } from './chatStore';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { messageLisible } from '@/lib/api/erreurs';
+import { creerRelais } from '@/lib/relais';
 import { cleDeMessages } from '../services/clesMessages';
 import {
   accepterReponse,
@@ -112,6 +109,8 @@ interface EtatAppels {
  * soit des dizaines pendant les deux premières secondes d'un appel.
  */
 let liaison: Liaison | undefined;
+/** Matériel en cours d'ouverture : décrocher pendant ce temps l'attend. */
+let preparation: { appelId: string; promesse: Promise<Liaison> } | undefined;
 let canal: Signalisation | undefined;
 let cle: Uint8Array | undefined;
 let coupleCourant: string | undefined;
@@ -119,6 +118,9 @@ let coupleCourant: string | undefined;
 let partenaireCourant: string | undefined;
 /** Candidats reçus avant que la liaison n'existe : rejoués ensuite. */
 let candidatsEnAttente: unknown[] = [];
+const relais = creerRelais((coupleId) =>
+  appeler(`/couples/${coupleId}/appels/relais`),
+);
 
 /**
  * Le message à montrer.
@@ -176,9 +178,20 @@ export const useAppels = create<EtatAppels>()((set, get) => {
   };
 
   /** Prépare micro, caméra et connexion, et branche l'envoi des candidats. */
-  const preparer = async (appel: Appel): Promise<Liaison> => {
+  const preparer = (appel: Appel): Promise<Liaison> => {
+    if (preparation?.appelId === appel.id) return preparation.promesse;
+    const promesse = ouvrir(appel).finally(() => {
+      if (preparation?.promesse === promesse) preparation = undefined;
+    });
+    preparation = { appelId: appel.id, promesse };
+    return promesse;
+  };
+
+  const ouvrir = async (appel: Appel): Promise<Liaison> => {
+    const enCours = () => get().appel?.id === appel.id;
     const nouvelle = await ouvrirLiaison({
       video: appel.sorte === 'video',
+      serveurs: relais.serveurs(coupleCourant ?? ''),
       onCandidat: (candidat) => {
         if (!cle || !coupleCourant) return;
         canal?.envoyer({
@@ -201,9 +214,16 @@ export const useAppels = create<EtatAppels>()((set, get) => {
         });
       },
       onEchec: () => {
+        if (!enCours()) return;
         void get().raccrocher(coupleCourant ?? '', 'echec_reseau');
       },
     });
+
+    // Raccroché pendant l'ouverture : sans cela, le micro resterait allumé.
+    if (!enCours()) {
+      nouvelle.raccrocher();
+      return nouvelle;
+    }
 
     liaison = nouvelle;
     // Un appel vidéo démarre au haut-parleur, un appel audio à l'écouteur.
@@ -242,6 +262,7 @@ export const useAppels = create<EtatAppels>()((set, get) => {
         case 'sonne': {
           // On ne touche à rien : ni micro, ni caméra. L'écran d'appel entrant
           // s'affiche, et c'est le décrochage qui ouvrira le matériel.
+          if (coupleCourant) relais.preparer(coupleCourant);
           set({
             appel: message.appel as Appel,
             jappelle: false,
@@ -256,6 +277,7 @@ export const useAppels = create<EtatAppels>()((set, get) => {
           const appel = message.appel as Appel;
           set({ appel });
           const en = liaison ?? (await preparer(appel));
+          if (get().appel?.id !== appel.id) return;
           const offre = await creerOffre(en.connexion);
           canal?.envoyer({
             sorte: 'accepte',
@@ -340,11 +362,13 @@ export const useAppels = create<EtatAppels>()((set, get) => {
     debrancher() {
       canal?.fermer();
       canal = undefined;
+      relais.oublier();
       nettoyer();
     },
 
     async appeler(coupleId, sorte) {
       set({ erreur: undefined });
+      relais.preparer(coupleId);
 
       // Sans canal ouvert, l'appel partirait côté serveur mais aucun signal ne
       // circulerait : ça sonnerait dans le vide, sans rien à l'écran pour
@@ -387,6 +411,7 @@ export const useAppels = create<EtatAppels>()((set, get) => {
         // Le matériel d'abord : l'offre arrivera dans la foulée, et sans
         // connexion prête elle serait perdue.
         await preparer(appel);
+        if (get().appel?.id !== appel.id) return false;
         const reponse = await appeler<{ appel: Appel }>(
           `/couples/${coupleId}/appels/${appel.id}/accepter`,
           { methode: 'POST' },
