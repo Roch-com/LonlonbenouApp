@@ -19,8 +19,10 @@ import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import { useSession } from './sessionStore';
 import {
   effacerSession,
+  enregistrerCoupleId,
   enregistrerPartenaireId,
   enregistrerRafraichissement,
+  lireCoupleId,
   lirePartenaireId,
   lireRafraichissement,
 } from '../services/secretsSession';
@@ -104,11 +106,9 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
       set({ jetonAcces: jetons.access_token, etat: 'connecte' });
       return jetons.access_token;
     } catch (erreur) {
-      // Hors ligne : la session n'est pas perdue, seulement inutilisable pour
-      // l'instant. On garde le jeton de rafraîchissement.
-      if (erreur instanceof ErreurApi && erreur.genre === 'hors_ligne') {
-        return undefined;
-      }
+      // Réseau absent, serveur lent ou en panne : la session n'est pas perdue,
+      // seulement inutilisable pour l'instant. Seul un vrai refus la ferme.
+      if (!estRefus(erreur)) return undefined;
       await effacerSession();
       set({ etat: 'anonyme', jetonAcces: undefined, coupleId: undefined });
       return undefined;
@@ -164,22 +164,21 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
     enCours: false,
 
     async restaurer() {
-      const [refresh, partenaireId] = await Promise.all([
+      const [refresh, partenaireId, coupleId] = await Promise.all([
         lireRafraichissement(),
         lirePartenaireId(),
+        lireCoupleId(),
       ]);
       if (!refresh) {
         set({ etat: 'anonyme' });
         return;
       }
 
-      set({ partenaireId });
+      set({ partenaireId, coupleId: get().coupleId ?? coupleId });
       const jeton = await rafraichir();
+      // Sans réponse, on reste sur « inconnu » : l'interface montre le cache
+      // plutôt qu'un écran de connexion trompeur, et on réessaiera.
       if (jeton) await get().rafraichirLeCouple();
-      // Hors ligne avec un jeton de rafraîchissement valide : on reste sur
-      // « inconnu », l'interface montrera le cache plutôt qu'un écran de
-      // connexion trompeur.
-      else if (get().etat === 'inconnu') set({ etat: 'anonyme' });
     },
 
     async sInscrire(courriel, motDePasse) {
@@ -290,6 +289,7 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
           partenaires?: PartenaireServeur[];
         }>('/moi');
         await enregistrerPartenaireId(moi.partenaireId);
+        await enregistrerCoupleId(moi.coupleId);
         set({
           partenaireId: moi.partenaireId,
           coupleId: moi.coupleId,
@@ -305,6 +305,10 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
     },
   };
 });
+
+/** Le serveur a répondu, et c'est non. */
+const estRefus = (erreur: unknown): boolean =>
+  erreur instanceof ErreurApi && [400, 401, 403].includes(erreur.statut ?? 0);
 
 /** Vrai quand le serveur peut faire autorité : connecté et couple appairé. */
 export function useServeurFaitAutorite(): boolean {

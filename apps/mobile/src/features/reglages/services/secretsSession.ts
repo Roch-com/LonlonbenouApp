@@ -10,6 +10,7 @@ import * as SecureStore from 'expo-secure-store';
 
 const ENTREE_RAFRAICHISSEMENT = 'lonlonbenu.session.rafraichissement';
 const ENTREE_PARTENAIRE = 'lonlonbenu.session.partenaire';
+const ENTREE_COUPLE = 'lonlonbenu.session.couple';
 
 const OPTIONS: SecureStore.SecureStoreOptions = {
   // Le rafraîchissement doit fonctionner au retour d'arrière-plan, donc après
@@ -35,7 +36,18 @@ export async function lirePartenaireId(): Promise<string | undefined> {
   return (await SecureStore.getItemAsync(ENTREE_PARTENAIRE, OPTIONS)) ?? undefined;
 }
 
+/** Sans lui, ouvrir l'application hors ligne ne laissait même pas écrire. */
+export async function enregistrerCoupleId(id: string | undefined): Promise<void> {
+  if (id) await SecureStore.setItemAsync(ENTREE_COUPLE, id, OPTIONS);
+  else await SecureStore.deleteItemAsync(ENTREE_COUPLE, OPTIONS);
+}
+
+export async function lireCoupleId(): Promise<string | undefined> {
+  return (await SecureStore.getItemAsync(ENTREE_COUPLE, OPTIONS)) ?? undefined;
+}
+
 export async function effacerSession(): Promise<void> {
   await SecureStore.deleteItemAsync(ENTREE_RAFRAICHISSEMENT, OPTIONS);
   await SecureStore.deleteItemAsync(ENTREE_PARTENAIRE, OPTIONS);
+  await SecureStore.deleteItemAsync(ENTREE_COUPLE, OPTIONS);
 }

@@ -50,6 +50,7 @@ import { useSessionServeur } from '../stores/sessionServeurStore';
 import { useVerrou } from '../stores/verrouStore';
 import { couperSurLeServeur } from '@/lib/coupure';
 import { abandonnerLesSuppressions, conclure } from '@/lib/suppression';
+import { enregistrerCoupleId } from './secretsSession';
 import { effacerVerificateur } from './secretVerrou';
 import { effacerLaPaire } from '@/features/presence/services/clesMessages';
 
@@ -125,6 +126,7 @@ export async function viderCeTelephone({
   // La paire de cles de messages : sans elle, aucune enveloppe residuelle
   // ne pourra jamais etre ouverte, meme si une copie en subsistait.
   await effacerLaPaire();
+  await enregistrerCoupleId(undefined);
 
   // L'inscription push locale. Côté serveur, l'endpoint de dissociation délie
   // les appareils des deux partenaires — mais garder ici la trace d'un jeton

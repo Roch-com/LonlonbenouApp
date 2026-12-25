@@ -10,6 +10,8 @@ export type EtatEnvoi = 'en_cours' | 'attente' | 'echec';
 
 interface Envoi {
   etat: EtatEnvoi;
+  /** Fois où le serveur a répondu de travers à ce message-là. */
+  essais?: number;
   /** Sans intérêt plus tard, comme la trace d'un appel : il ne se garde pas. */
   ephemere?: boolean;
 }
@@ -44,14 +46,24 @@ export function estPassagere(erreur: unknown): boolean {
   );
 }
 
+/** Au-delà, ce message-là coince : il laisse passer les suivants. */
+const ESSAIS_MAX = 5;
+
+/** Sans réseau, le message n'y est pour rien : seul un serveur joint compte. */
+export const compteCommeEssai = (erreur: unknown): boolean => {
+  const genre = (erreur as { genre?: string } | undefined)?.genre;
+  return genre !== 'hors_ligne' && genre !== 'non_authentifie';
+};
+
 /** Le plus ancien d'abord : les messages arrivent dans l'ordre où ils sont écrits. */
 export function prochainEnvoi<M extends Expediable>(
   messages: readonly M[],
   moiId: string,
 ): M | undefined {
-  return messages.find(
+  const file = messages.filter(
     (m) => m.auteurId === moiId && !!m.envoi && m.envoi.etat !== 'echec',
   );
+  return file.find((m) => (m.envoi?.essais ?? 0) < ESSAIS_MAX) ?? file[0];
 }
 
 /** Le réseau a lâché : tout ce qui devait partir attend, dans le même ordre. */

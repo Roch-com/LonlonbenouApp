@@ -23,7 +23,12 @@
  */
 
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
-import type { RaisonFin, SignalAppel, SorteAppel } from '@lonlonbenu/shared';
+import {
+  DUREE_SONNERIE_S,
+  type RaisonFin,
+  type SignalAppel,
+  type SorteAppel,
+} from '@lonlonbenu/shared';
 import type { ServeurAutorisation } from '../../securite/oauth/serveurAutorisation.ts';
 import type { CanalTempsReel } from '../../temps-reel/canal.ts';
 import type { ServiceAppels } from './appels.service.ts';
@@ -57,6 +62,32 @@ export function enregistrerRoutesAppels(
 ): void {
   const pousser = (partenaireId: string, charge: unknown) =>
     canal.pousser(partenaireId, charge);
+
+  /**
+   * Personne n'a décroché : l'appel se clôt chez les deux.
+   *
+   * Sans cela, l'appelant gardait « Sonnerie… » et son micro ouvert jusqu'à
+   * raccrocher lui-même. Une seconde de plus que la sonnerie, pour qu'elle
+   * soit bien périmée quand on la balaie.
+   */
+  const sonneries = new Set<ReturnType<typeof setTimeout>>();
+  app.addHook('onClose', async () => sonneries.forEach(clearTimeout));
+  const armerLaFin = () => {
+    const minuterie = setTimeout(
+      () => {
+        sonneries.delete(minuterie);
+        for (const fini of appels.balayerLesSonneries()) {
+          const { appel, coupleId, destinataireId } = fini;
+          for (const qui of [appel.appelantId, destinataireId]) {
+            pousser(qui, { sorte: 'fin', appel, coupleId });
+          }
+        }
+      },
+      (DUREE_SONNERIE_S + 1) * 1000,
+    );
+    minuterie.unref();
+    sonneries.add(minuterie);
+  };
 
   app.get('/appels/signal', { websocket: true }, async (socket, requete) => {
     // Le jeton passe en paramètre de requête : les en-têtes ne traversent pas
@@ -103,8 +134,11 @@ export function enregistrerRoutesAppels(
       canal.detacher(moi, socket);
     });
 
+    // L'un après l'autre : traités de front, un chemin réseau doublait
+    // l'offre qui l'annonce, et l'autre téléphone le refusait.
+    let precedent: Promise<void> = Promise.resolve();
     socket.on('message', (brut: Buffer) => {
-      void (async () => {
+      const relayer = async () => {
         let signal: SignalAppel & { coupleId?: string };
         try {
           signal = JSON.parse(brut.toString()) as SignalAppel & {
@@ -151,7 +185,10 @@ export function enregistrerRoutesAppels(
         if (!relais.ok) return;
 
         pousser(destinataireId, { ...signal, de: moi });
-      })();
+      };
+      precedent = precedent.then(relayer).catch((erreur: unknown) => {
+        requete.log.warn({ err: erreur }, 'signal d’appel non relayé');
+      });
     });
   });
 
@@ -220,6 +257,7 @@ export function enregistrerRoutesAppels(
       // veille garde un moment un canal « ouvert » que plus personne n'écoute :
       // s'y fier ferait sonner dans le vide. L'application, si elle est à
       // l'écran, tait la notification.
+      armerLaFin();
       const destinataireId = await appels.partenaireOppose(coupleId, moi);
       if (destinataireId) {
         pousser(destinataireId, {

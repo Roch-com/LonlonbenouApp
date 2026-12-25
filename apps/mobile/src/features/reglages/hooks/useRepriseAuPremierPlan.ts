@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { reveillerLeServeur } from '@/lib/api/client';
+import { delaiDeReprise } from '@/lib/envois';
 import { useSessionServeur } from '../stores/sessionServeurStore';
 import { useAppels } from '@/features/presence/stores/appelStore';
 
@@ -54,6 +55,30 @@ export function useRepriseAuPremierPlan(): void {
     });
     return () => abonnement.remove();
   }, []);
+
+  // Ouverte sans réseau : la session se rétablit dès qu'il revient, sans
+  // attendre qu'on ferme et rouvre l'application.
+  const enSuspens = useSessionServeur((e) => e.etat === 'inconnu');
+  useEffect(() => {
+    if (!enSuspens) return;
+    let essai = 0;
+    let minuterie: ReturnType<typeof setTimeout>;
+    const attendre = () => {
+      minuterie = setTimeout(() => void tenter(), delaiDeReprise(essai++));
+    };
+    let vivant = true;
+    const tenter = async () => {
+      if (AppState.currentState === 'active') {
+        await useSessionServeur.getState().restaurer();
+      }
+      if (vivant) attendre();
+    };
+    attendre();
+    return () => {
+      vivant = false;
+      clearTimeout(minuterie);
+    };
+  }, [enSuspens]);
 }
 
 /**

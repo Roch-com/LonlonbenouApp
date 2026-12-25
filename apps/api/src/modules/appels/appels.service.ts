@@ -112,8 +112,8 @@ export interface ServiceAppels {
    * est partie avant que son téléphone n'écoute, il faut la lui redonner.
    */
   quiSonnePour(partenaireId: PartenaireId): AppelEnCours | undefined;
-  /** Termine les appels dont la sonnerie a assez duré. Rend l'appel et le couple. */
-  balayerLesSonneries(maintenant?: string): { appel: Appel; coupleId: string }[];
+  /** Termine les appels dont la sonnerie a assez duré, et dit qui prévenir. */
+  balayerLesSonneries(maintenant?: string): AppelEnCours[];
 }
 
 async function autoriser(
@@ -269,12 +269,13 @@ export function creerServiceAppels(depot: Depot): ServiceAppels {
     },
 
     balayerLesSonneries(maintenant = new Date().toISOString()) {
-      const finis: { appel: Appel; coupleId: string }[] = [];
+      const finis: AppelEnCours[] = [];
       for (const en of [...parCouple.values()]) {
         if (sonnerieExpiree(en.appel, maintenant)) {
           finis.push({
             appel: clore(en, 'sans_reponse', maintenant),
             coupleId: en.coupleId,
+            destinataireId: en.destinataireId,
           });
         }
       }

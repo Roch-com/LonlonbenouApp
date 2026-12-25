@@ -40,6 +40,8 @@ export interface EnvoiLocal {
   /** Clé publique pour laquelle l'enveloppe a été scellée. */
   clePour: string;
   etat: EtatEnvoi;
+  /** Fois où le serveur a répondu de travers à ce message. */
+  essais?: number;
   /** La trace d'un appel : elle s'efface au lieu d'attendre. */
   ephemere?: boolean;
 }

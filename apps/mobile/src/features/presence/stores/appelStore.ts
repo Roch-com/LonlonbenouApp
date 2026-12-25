@@ -30,6 +30,7 @@ import { cleDeMessages } from '../services/clesMessages';
 import {
   accepterReponse,
   ajouterCandidat,
+  connaitLAutre,
   creerOffre,
   creerReponse,
   ouvrirLiaison,
@@ -109,6 +110,12 @@ interface EtatAppels {
  * soit des dizaines pendant les deux premières secondes d'un appel.
  */
 let liaison: Liaison | undefined;
+/** L'appel auquel `liaison` appartient. */
+let liaisonPour: string | undefined;
+/** Le décrochage en route : un second appui n'en lance pas un autre. */
+let decrochage: string | undefined;
+/** Un appel se crée : « décroché » peut arriver avant la réponse du serveur. */
+let creation = false;
 /** Matériel en cours d'ouverture : décrocher pendant ce temps l'attend. */
 let preparation: { appelId: string; promesse: Promise<Liaison> } | undefined;
 let canal: Signalisation | undefined;
@@ -116,7 +123,7 @@ let cle: Uint8Array | undefined;
 let coupleCourant: string | undefined;
 /** Notre identifiant, retenu à l'ouverture du canal. */
 let partenaireCourant: string | undefined;
-/** Candidats reçus avant que la liaison n'existe : rejoués ensuite. */
+/** Candidats reçus avant qu'on puisse les prendre : rejoués ensuite. */
 let candidatsEnAttente: unknown[] = [];
 const relais = creerRelais((coupleId) =>
   appeler(`/couples/${coupleId}/appels/relais`),
@@ -162,6 +169,7 @@ export const useAppels = create<EtatAppels>()((set, get) => {
   const nettoyer = () => {
     liaison?.raccrocher();
     liaison = undefined;
+    liaisonPour = undefined;
     candidatsEnAttente = [];
     // Sans cela, la musique jouée après l'appel sortirait de l'écouteur.
     void router(false);
@@ -180,6 +188,7 @@ export const useAppels = create<EtatAppels>()((set, get) => {
   /** Prépare micro, caméra et connexion, et branche l'envoi des candidats. */
   const preparer = (appel: Appel): Promise<Liaison> => {
     if (preparation?.appelId === appel.id) return preparation.promesse;
+    if (liaison && liaisonPour === appel.id) return Promise.resolve(liaison);
     const promesse = ouvrir(appel).finally(() => {
       if (preparation?.promesse === promesse) preparation = undefined;
     });
@@ -226,22 +235,24 @@ export const useAppels = create<EtatAppels>()((set, get) => {
     }
 
     liaison = nouvelle;
+    liaisonPour = appel.id;
     // Un appel vidéo démarre au haut-parleur, un appel audio à l'écouteur.
     const hautParleur = appel.sorte === 'video';
     void router(hautParleur);
     set({ fluxLocal: nouvelle.fluxLocal, hautParleur });
 
-    // Les candidats arrivés pendant la préparation du matériel.
-    for (const candidat of candidatsEnAttente) {
-      void ajouterCandidat(nouvelle.connexion, candidat);
-    }
-    candidatsEnAttente = [];
-
     return nouvelle;
   };
 
+  /** L'autre est connu : les chemins qu'il avait déjà envoyés servent enfin. */
+  const rejouerLesCandidats = async (en: Liaison) => {
+    const recus = candidatsEnAttente;
+    candidatsEnAttente = [];
+    for (const candidat of recus) await ajouterCandidat(en.connexion, candidat);
+  };
+
   const surMessage = (message: MessageRecu) => {
-    void (async () => {
+    const traiter = async () => {
       // La clé ne sert qu'à ouvrir une négociation scellée. Un garde global
       // sur `cle` jetait **tout**, sonnerie comprise : le socket recevait bien
       // l'appel, et le téléphone le mettait à la poubelle sans rien afficher.
@@ -275,8 +286,12 @@ export const useAppels = create<EtatAppels>()((set, get) => {
           // C'est nous qui appelions : l'autre vient de décrocher, on envoie
           // enfin l'offre.
           const appel = message.appel as Appel;
+          const courant = get().appel;
+          // On a raccroché pendant que l'autre décrochait : sans ce garde,
+          // l'écran et le micro se rouvraient tout seuls.
+          if (courant ? courant.id !== appel.id : !creation) return;
           set({ appel });
-          const en = liaison ?? (await preparer(appel));
+          const en = await preparer(appel);
           if (get().appel?.id !== appel.id) return;
           const offre = await creerOffre(en.connexion);
           canal?.envoyer({
@@ -303,8 +318,10 @@ export const useAppels = create<EtatAppels>()((set, get) => {
         case 'accepte': {
           // Une offre nous parvient : nous sommes celui qui a décroché.
           const offre = ouvrirCharge<unknown>(cle!, message.charge);
-          if (!offre || !liaison) return;
-          const reponse = await creerReponse(liaison.connexion, offre);
+          if (!offre || !liaison || message.appelId !== liaisonPour) return;
+          const en = liaison;
+          const reponse = await creerReponse(en.connexion, offre);
+          await rejouerLesCandidats(en);
           canal?.envoyer({
             sorte: 'propose',
             appelId: message.appelId,
@@ -318,21 +335,34 @@ export const useAppels = create<EtatAppels>()((set, get) => {
         case 'propose': {
           // La réponse de celui qui a décroché.
           const reponse = ouvrirCharge<unknown>(cle!, message.charge);
-          if (!reponse || !liaison) return;
-          await accepterReponse(liaison.connexion, reponse);
+          if (!reponse || !liaison || message.appelId !== liaisonPour) return;
+          const en = liaison;
+          await accepterReponse(en.connexion, reponse);
+          await rejouerLesCandidats(en);
           return;
         }
 
         case 'candidat': {
           const candidat = ouvrirCharge<unknown>(cle!, message.charge);
-          if (!candidat) return;
-          // Reçu avant que le matériel ne soit prêt : mis de côté.
-          if (!liaison) candidatsEnAttente.push(candidat);
-          else await ajouterCandidat(liaison.connexion, candidat);
+          if (!candidat || message.appelId !== get().appel?.id) return;
+          if (liaison && connaitLAutre(liaison.connexion)) {
+            await ajouterCandidat(liaison.connexion, candidat);
+          } else {
+            candidatsEnAttente.push(candidat);
+          }
           return;
         }
       }
-    })();
+    };
+
+    traiter().catch((erreur: unknown) => {
+      set({ erreur: lireLErreur(erreur) });
+      // Pas encore en ligne, l'appel ne s'établira plus : on libère les deux.
+      // En pleine conversation, il continue.
+      if (get().appel && !get().fluxDistant) {
+        void get().raccrocher(coupleCourant ?? '', 'echec_reseau');
+      }
+    });
   };
 
   return {
@@ -387,26 +417,42 @@ export const useAppels = create<EtatAppels>()((set, get) => {
         return false;
       }
 
+      let lance: Appel | undefined;
+      creation = true;
       try {
         const { appel } = await appeler<{ appel: Appel }>(
           `/couples/${coupleId}/appels`,
           { methode: 'POST', corps: { sorte } },
         );
-        set({ appel, jappelle: true });
+        lance = appel;
+        // Déjà décroché en face : son état est plus récent que cette réponse.
+        set({
+          appel: get().appel?.id === appel.id ? get().appel : appel,
+          jappelle: true,
+        });
+        creation = false;
         // Le matériel s'ouvre tout de suite : on se voit avant que l'autre
         // décroche, comme partout. L'offre, elle, attend le décrochage.
         await preparer(appel);
         return true;
       } catch (erreur) {
         set({ erreur: lireLErreur(erreur) });
-        nettoyer();
+        // Micro refusé : l'autre sonne déjà, il faut l'arrêter.
+        if (lance && get().appel?.id === lance.id) {
+          void get().raccrocher(coupleId, 'annule');
+        } else {
+          nettoyer();
+        }
         return false;
+      } finally {
+        creation = false;
       }
     },
 
     async decrocher(coupleId) {
       const appel = get().appel;
-      if (!appel) return false;
+      if (!appel || decrochage === appel.id) return false;
+      decrochage = appel.id;
       try {
         // Le matériel d'abord : l'offre arrivera dans la foulée, et sans
         // connexion prête elle serait perdue.
@@ -416,6 +462,8 @@ export const useAppels = create<EtatAppels>()((set, get) => {
           `/couples/${coupleId}/appels/${appel.id}/accepter`,
           { methode: 'POST' },
         );
+        // Raccroché en face entre-temps : ne pas rouvrir l'écran.
+        if (get().appel?.id !== appel.id) return false;
         set({ appel: reponse.appel });
         return true;
       } catch (erreur) {
@@ -425,6 +473,8 @@ export const useAppels = create<EtatAppels>()((set, get) => {
         // le bouton rouge reste là pour décliner.
         set({ erreur: lireLErreur(erreur) });
         return false;
+      } finally {
+        decrochage = undefined;
       }
     },
 

@@ -100,7 +100,7 @@ export async function router(hautParleur: boolean): Promise<void> {
 
 interface Options {
   video: boolean;
-  /** Attendus après le matériel : la demande de micro ne patiente pas. */
+  /** Attendus après l'autorisation, avant d'ouvrir le matériel. */
   serveurs: Promise<ServeurIce[]>;
   /** Appelé pour chaque chemin réseau découvert : à sceller et à envoyer. */
   onCandidat: (candidat: unknown) => void;
@@ -123,13 +123,15 @@ export async function ouvrirLiaison({
   onEchec,
 }: Options): Promise<Liaison> {
   await demanderLeMateriel(video);
+  // Avant d'ouvrir le micro : raccrocher pendant l'attente le laisserait allumé.
+  const iceServers = await serveurs;
 
   const fluxLocal = (await mediaDevices.getUserMedia({
     audio: true,
     video: video ? { facingMode: 'user' } : false,
   })) as MediaStream;
 
-  const connexion = new RTCPeerConnection({ iceServers: await serveurs });
+  const connexion = new RTCPeerConnection({ iceServers });
 
   for (const piste of fluxLocal.getTracks()) {
     connexion.addTrack(piste, fluxLocal);
@@ -229,6 +231,10 @@ export async function creerReponse(
   return reponse;
 }
 
+/** Tant qu'elle manque, WebRTC refuse les chemins réseau de l'autre. */
+export const connaitLAutre = (connexion: RTCPeerConnection): boolean =>
+  !!connexion.remoteDescription;
+
 /** L'appelant reçoit la réponse. */
 export async function accepterReponse(
   connexion: RTCPeerConnection,
@@ -240,9 +246,8 @@ export async function accepterReponse(
 /**
  * Ajoute un chemin réseau reçu.
  *
- * Les candidats arrivent souvent avant que la description distante ne soit
- * posée ; WebRTC les refuse alors. L'erreur est avalée : le protocole en
- * enverra d'autres, et un candidat perdu ne compromet pas la liaison.
+ * À n'appeler qu'une fois l'autre connu (`connaitLAutre`) : WebRTC refuse ceux
+ * qui arrivent avant, et perdre celui du relais peut faire échouer l'appel.
  */
 export async function ajouterCandidat(
   connexion: RTCPeerConnection,

@@ -33,7 +33,9 @@ import {
   estProvisoire,
   fusionnerPage,
 } from '@/lib/conversation';
+import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import {
+  compteCommeEssai,
   estPassagere,
   mettreEnAttente,
   prochainEnvoi,
@@ -412,6 +414,8 @@ export const useChat = create<EtatChat>()(
             envoi: { ...envoi, etat: 'en_cours' },
           });
           modifierLEnvoi(id, () => local);
+          // Supprimé pendant qu'on le préparait.
+          if (!get().messages.some((m) => m.id === id)) return true;
           const audioScelle = local.vocal ? await lireAudioScelle(id) : undefined;
           if (local.vocal && !audioScelle) {
             marquerEchec(id);
@@ -443,7 +447,15 @@ export const useChat = create<EtatChat>()(
         } catch (erreur) {
           if (estHorsLigne(erreur)) set({ horsLigne: true });
           // L'horloge de la bulle dit l'attente : pas besoin d'un message.
-          if (estPassagere(erreur)) return false;
+          if (estPassagere(erreur)) {
+            if (compteCommeEssai(erreur)) {
+              modifierLEnvoi(id, (m) => ({
+                ...m,
+                envoi: { ...m.envoi, essais: (m.envoi.essais ?? 0) + 1 },
+              }));
+            }
+            return false;
+          }
           if (envoi.ephemere) {
             set((e) => ({ messages: e.messages.filter((m) => m.id !== id) }));
           } else {
@@ -464,6 +476,7 @@ export const useChat = create<EtatChat>()(
             // Un autre compte s'est connecté : ces messages ne sont pas à lui.
             const { cachePour, messages } = get();
             if (cachePour && cachePour !== moiId) return;
+            if (useSessionServeur.getState().partenaireId !== moiId) return;
             const local = prochainEnvoi(messages, moiId);
             if (!local) return;
             if (!(await expedierUn(coupleId, local))) {
@@ -670,7 +683,12 @@ export const useChat = create<EtatChat>()(
 
         supprimerLocal(id) {
           if (!estProvisoire(id)) return;
-          const { cachePour } = get();
+          const { cachePour, messages } = get();
+          // Déjà en route : l'effacer ici le laisserait arriver en face.
+          if (messages.find((m) => m.id === id)?.envoi?.etat === 'en_cours') {
+            set({ erreur: 'Ce message est en train de partir.' });
+            return;
+          }
           supprimerAvecRetour({
             id,
             libelle: 'Message supprimé',

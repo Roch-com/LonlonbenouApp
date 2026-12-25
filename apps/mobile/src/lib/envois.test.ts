@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compteCommeEssai,
   delaiDeReprise,
   estPassagere,
   mettreEnAttente,
@@ -24,6 +25,16 @@ describe('les envois qui attendent le réseau', () => {
       message('deux', 'en_cours'),
     ];
     expect(prochainEnvoi(fil, 'moi')?.id).toBe('un');
+  });
+
+  it('un message qui coince laisse passer les suivants, sans être perdu', () => {
+    const coince = message('vocal', 'attente', { essais: 5 });
+    expect(prochainEnvoi([coince, message('texte', 'attente')], 'moi')?.id).toBe(
+      'texte',
+    );
+    expect(prochainEnvoi([coince], 'moi')?.id).toBe('vocal');
+    expect(compteCommeEssai({ genre: 'hors_ligne' })).toBe(false);
+    expect(compteCommeEssai({ genre: 'reveil_trop_long' })).toBe(true);
   });
 
   it('ne fait jamais partir les messages d’un autre compte', () => {

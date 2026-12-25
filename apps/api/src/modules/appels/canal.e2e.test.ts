@@ -9,7 +9,8 @@
  * dans les tests d'injection ne pouvait le montrer — ils ne touchent jamais au
  * socket.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DUREE_SONNERIE_S } from '@lonlonbenu/shared';
 import WebSocket from 'ws';
 import {
   COUPLE_ID,
@@ -154,6 +155,55 @@ describe('le canal, de bout en bout', () => {
 
     const decroche = await attendre(rochambeau.recus, 'decroche');
     expect((decroche['appel'] as { etat: string }).etat).toBe('en_cours');
+  });
+
+  it('sans réponse, l’appel se clôt chez les deux', async () => {
+    const { s, base } = await servirEnReseau();
+    const rochambeau = await brancher(base, ROCHAMBEAU);
+    const gaelle = await brancher(base, GAELLE);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      await s.app.inject({
+        method: 'POST',
+        url: `/couples/${COUPLE_ID}/appels`,
+        headers: entete(ROCHAMBEAU),
+        payload: { sorte: 'audio' },
+      });
+      vi.advanceTimersByTime((DUREE_SONNERIE_S + 1) * 1000);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    for (const { recus } of [rochambeau, gaelle]) {
+      const fin = await attendre(recus, 'fin');
+      expect((fin['appel'] as { raison: string }).raison).toBe('sans_reponse');
+    }
+  });
+
+  it('relaie dans l’ordre reçu', async () => {
+    const { s, base } = await servirEnReseau();
+    const rochambeau = await brancher(base, ROCHAMBEAU);
+    const gaelle = await brancher(base, GAELLE);
+    const lance = await s.app.inject({
+      method: 'POST',
+      url: `/couples/${COUPLE_ID}/appels`,
+      headers: entete(ROCHAMBEAU),
+      payload: { sorte: 'audio' },
+    });
+    const appelId = lance.json().appel.id;
+    const charges = Array.from(
+      { length: 20 },
+      (_, i) => `m1.abcdefghijklmnopqrstuvwx.charge${i}`,
+    );
+    for (const charge of charges) {
+      rochambeau.socket.send(
+        JSON.stringify({ sorte: 'candidat', appelId, coupleId: COUPLE_ID, charge }),
+      );
+    }
+    const relayes = () => gaelle.recus.filter((m) => m['sorte'] === 'candidat');
+    await vi.waitFor(() => expect(relayes()).toHaveLength(20), 3000);
+    expect(relayes().map((m) => m['charge'])).toEqual(charges);
   });
 
   it('relaie la négociation scellée, et rien d’autre', async () => {
