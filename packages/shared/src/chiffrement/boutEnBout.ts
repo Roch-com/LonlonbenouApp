@@ -34,6 +34,7 @@ import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { decoderBase64, encoderBase64, LONGUEUR_NONCE } from '../privacy/coffre';
+import { avecLesPrecedentes } from './anciennesCles';
 
 export const LONGUEUR_CLE_PRIVEE = 32;
 
@@ -96,6 +97,11 @@ export function scellerMessage(
 }
 
 export function ouvrirMessage(cle: Uint8Array, charge: string): string {
+  return avecLesPrecedentes(cle, (k) => ouvrirMessageDuMoment(k, charge));
+}
+
+/** Avec la clé en vigueur seulement : pour ce qui se joue maintenant, un appel. */
+export function ouvrirMessageDuMoment(cle: Uint8Array, charge: string): string {
   const morceaux = charge.split(SEPARATEUR);
   if (morceaux.length !== 3 || morceaux[0] !== PREFIXE) {
     throw new Error('Enveloppe de message illisible');

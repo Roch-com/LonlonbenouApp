@@ -435,8 +435,13 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
       - Tant que la bonne clé manque (`cles.ailleurs`), `cles.autre` est absente :
         c'est ce qui empêche tous les modules de sceller avec une mauvaise clé.
       - L'autre ne sait jamais si une sauvegarde existe.
-      - Repartir avec une clé neuve rend l'ancien contenu illisible **pour les
-        deux** : la question le dit avant.
+      - Repartir avec une clé neuve rend l'ancien contenu illisible **pour cette
+        personne seulement**. L'autre le garde grâce aux anciennes clés
+        publiques (`cles_publiques.anciennes`, migration 032), essayées après la
+        clé en vigueur dans `ouvrirMessage` et `ouvrirOctets`. On n'y scelle
+        jamais rien, et un appel les refuse (`ouvrirMessageDuMoment`).
+      - Ne pas rendre cet historique tout seul à qui repart de zéro : un voleur
+        de mot de passe l'obtiendrait. Il y faudrait l'accord de l'autre.
 
 ### Ce qui reste, et pourquoi
 

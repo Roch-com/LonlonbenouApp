@@ -70,6 +70,8 @@ export interface ClesDuCouple {
   mienne?: string;
   autre?: string;
   echangePret: boolean;
+  /** Clés que l'autre a quittées. Pour relire seulement. */
+  autresAnciennes?: string[];
   /** Date de ma sauvegarde. Absente si je n'en ai pas. */
   secoursLe?: string;
   /**

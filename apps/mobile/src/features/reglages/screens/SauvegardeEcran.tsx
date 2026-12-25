@@ -100,7 +100,7 @@ export function SauvegardeEcran() {
   const repartir = () =>
     Alert.alert(
       'Repartir sans vos anciens messages ?',
-      'Vos messages, photos et confidences d’avant ne s’ouvriront plus, ni pour vous ni pour l’autre. C’est définitif.',
+      'Vos messages, photos et confidences d’avant ne s’ouvriront plus sur votre compte. C’est définitif. L’autre garde les siens.',
       [
         { text: 'Annuler', style: 'cancel' },
         {

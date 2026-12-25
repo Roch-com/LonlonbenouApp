@@ -9,6 +9,7 @@
  */
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { LONGUEUR_NONCE } from '../privacy/coffre';
+import { avecLesPrecedentes } from '../chiffrement/anciennesCles';
 
 export type TaillePhoto = 'pleine' | 'vignette';
 
@@ -49,8 +50,10 @@ export function scellerOctets(
 /** Lève si la clé ne convient pas ou si un seul octet a changé. */
 export function ouvrirOctets(cle: Uint8Array, scelle: Uint8Array): Uint8Array {
   if (scelle.length <= LONGUEUR_NONCE) throw new Error('Image illisible');
-  return xchacha20poly1305(cle, scelle.subarray(0, LONGUEUR_NONCE)).decrypt(
-    scelle.subarray(LONGUEUR_NONCE),
+  return avecLesPrecedentes(cle, (k) =>
+    xchacha20poly1305(k, scelle.subarray(0, LONGUEUR_NONCE)).decrypt(
+      scelle.subarray(LONGUEUR_NONCE),
+    ),
   );
 }
 

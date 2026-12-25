@@ -62,6 +62,7 @@ import {
 } from '../api/chat.api';
 import {
   cleDeMessages,
+  connaitreLesAnciennes,
   paireDeLAppareil,
   reprendreLaPaire,
 } from '../services/clesMessages';
@@ -575,6 +576,7 @@ export const useChat = create<EtatChat>()(
 
         async poserLesCles(cles) {
           const { clePublique } = await paireDeLAppareil();
+          connaitreLesAnciennes(cles.autresAnciennes);
           // Sans la bonne moitié privée, la clé de l'autre ne servirait qu'à
           // sceller ce que personne ne pourrait ouvrir. On fait comme si elle
           // n'était pas là : tous les écrans savent déjà attendre.
@@ -907,6 +909,7 @@ export const useChat = create<EtatChat>()(
       storage: stockageDiffere<CacheChat>(),
       merge: (persiste, courant) => {
         const cache = (persiste ?? {}) as Partial<CacheChat>;
+        connaitreLesAnciennes(cache.cles?.autresAnciennes);
         return {
           ...courant,
           ...cache,

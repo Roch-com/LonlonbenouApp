@@ -59,6 +59,8 @@ export interface ClesDuCouple {
   mienne?: string;
   /** Celle de l'autre, indispensable pour lui écrire. */
   autre?: string;
+  /** Celles que l'autre a quittées : pour relire ce qui date d'avant. */
+  autresAnciennes?: string[];
   /** Faux tant que l'un des deux n'a pas publié la sienne. */
   echangePret: boolean;
   /** Quand j'ai sauvegardé ma clé. L'autre n'a pas à savoir si je l'ai fait. */
@@ -256,14 +258,16 @@ export function creerServiceChat(
     lecteurId: PartenaireId,
   ): Promise<ClesDuCouple> {
     const autreId = couple.couple.partenaires.find((p) => p.id !== lecteurId)?.id;
-    const [mienne, autre, secours] = await Promise.all([
+    const [mienne, autre, autresAnciennes, secours] = await Promise.all([
       depot.chat.clePublique(lecteurId),
       autreId ? depot.chat.clePublique(autreId) : Promise.resolve(undefined),
+      autreId ? depot.chat.anciennesCles(autreId) : Promise.resolve([]),
       depot.chat.secours(lecteurId),
     ]);
     return {
       mienne,
       autre,
+      ...(autresAnciennes.length > 0 ? { autresAnciennes } : {}),
       echangePret: !!mienne && !!autre,
       ...(secours ? { secoursLe: secours.creeLe } : {}),
     };

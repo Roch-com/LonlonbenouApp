@@ -59,7 +59,7 @@ export async function retrouverMaCle(
   return true;
 }
 
-/** Irréversible pour les deux : ce qui était scellé ne s'ouvrira plus. */
+/** Irréversible ici : ce qui était scellé ne s'y ouvrira plus. L'autre le garde. */
 export async function repartirAvecUneCleNeuve(coupleId: string): Promise<void> {
   const { clePublique } = await paireDeLAppareil();
   await useChat

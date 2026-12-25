@@ -17,6 +17,7 @@ import {
   deriverCleDeMessages,
   LONGUEUR_CLE_PRIVEE,
   paireDepuisAlea,
+  rattacherLesPrecedentes,
   type PaireDeClesE2E,
 } from '@lonlonbenu/shared';
 
@@ -85,6 +86,30 @@ export async function reprendreLaPaire(clePublique: string): Promise<boolean> {
   return true;
 }
 
+/** Clés publiques que l'autre a quittées. */
+let anciennes: readonly string[] = [];
+
+/** À dire avant de poser les clés : la prochaine lecture peut en avoir besoin. */
+export function connaitreLesAnciennes(cles: readonly string[] = []): void {
+  if (cles.join() !== anciennes.join()) anciennes = cles;
+}
+
+/** Les clés d'avant, dérivées à la première enveloppe qui les réclame. */
+function clesDAvant(cleePrivee: string): () => readonly Uint8Array[] {
+  let pour: readonly string[] | undefined;
+  let derivees: Uint8Array[] = [];
+  return () => {
+    if (pour !== anciennes) {
+      pour = anciennes;
+      // La plus récente d'abord : c'est la plus probable.
+      derivees = [...anciennes]
+        .reverse()
+        .map((ancienne) => deriverCleDeMessages(cleePrivee, ancienne));
+    }
+    return derivees;
+  };
+}
+
 /** Dernière clé dérivée, en mémoire seulement. */
 let derivee: { autre: string; cle: Promise<Uint8Array> } | undefined;
 
@@ -97,9 +122,11 @@ let derivee: { autre: string; cle: Promise<Uint8Array> } | undefined;
 export function cleDeMessages(clePubliqueAutre: string): Promise<Uint8Array> {
   if (derivee?.autre === clePubliqueAutre) return derivee.cle;
 
-  const cle = paireDeLAppareil().then(({ cleePrivee }) =>
-    deriverCleDeMessages(cleePrivee, clePubliqueAutre),
-  );
+  const cle = paireDeLAppareil().then(({ cleePrivee }) => {
+    const enVigueur = deriverCleDeMessages(cleePrivee, clePubliqueAutre);
+    rattacherLesPrecedentes(enVigueur, clesDAvant(cleePrivee));
+    return enVigueur;
+  });
   const entree = { autre: clePubliqueAutre, cle };
   derivee = entree;
   // Un trousseau indisponible un instant ne doit pas condamner la session.
@@ -111,6 +138,7 @@ export function cleDeMessages(clePubliqueAutre: string): Promise<Uint8Array> {
 
 export async function effacerLaPaire(): Promise<void> {
   derivee = undefined;
+  anciennes = [];
   await SecureStore.deleteItemAsync(ENTREE_PAIRE, OPTIONS);
   // Une dérivation lancée pendant l'effacement porterait encore l'ancienne.
   derivee = undefined;

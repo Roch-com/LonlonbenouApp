@@ -287,6 +287,9 @@ export type Changer<T> = (
   avec?: T,
 ) => Promise<T | undefined>;
 
+/** Au-delà, les plus vieilles s'oublient. */
+export const ANCIENNES_CLES_MAX = 20;
+
 export interface CleDeSecours {
   enveloppe: string;
   creeLe: string;
@@ -369,7 +372,8 @@ export interface Depot {
     clePublique(partenaireId: PartenaireId): Promise<string | undefined>;
     /**
      * Dépose la clé d'une personne. Une clé différente déjà en place n'est
-     * écrasée que si `remplacer` est vrai, et sa sauvegarde part avec elle.
+     * écrasée que si `remplacer` est vrai : sa sauvegarde part avec elle, et
+     * elle rejoint les anciennes.
      * Rend la clé en vigueur.
      */
     definirClePublique(
@@ -377,6 +381,9 @@ export interface Depot {
       cle: string,
       remplacer?: boolean,
     ): Promise<string>;
+    /** Celles d'avant, de la plus ancienne à la plus récente. */
+    anciennesCles(partenaireId: PartenaireId): Promise<string[]>;
+    /** La clé, ses anciennes et sa sauvegarde. */
     effacerClePublique(partenaireId: PartenaireId): Promise<void>;
     /** Sa clé privée, scellée par un code que le serveur ignore. */
     secours(partenaireId: PartenaireId): Promise<CleDeSecours | undefined>;

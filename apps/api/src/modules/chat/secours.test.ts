@@ -115,6 +115,34 @@ describe('un second téléphone', () => {
     expect((await lire(app, GAELLE)).statusCode).toBe(404);
   });
 
+  it('laisse à l’autre de quoi relire ce qui date d’avant', async () => {
+    const { app, depot } = await preparer();
+    expect(await cles(app, entete(ROCHAMBEAU))).not.toHaveProperty(
+      'autresAnciennes',
+    );
+    await publier(app, entete(GAELLE), NEUVE.clePublique);
+    expect(await depot.chat.anciennesCles(GAELLE)).toEqual([]);
+
+    await publier(app, entete(GAELLE), NEUVE.clePublique, true);
+    const vues = await cles(app, entete(ROCHAMBEAU));
+    expect(vues.autre).toBe(NEUVE.clePublique);
+    expect(vues.autresAnciennes).toEqual([ELLE.clePublique]);
+
+    // Revenir à une clé d'avant ne la compte pas deux fois.
+    await publier(app, entete(GAELLE), ELLE.clePublique, true);
+    expect(await depot.chat.anciennesCles(GAELLE)).toEqual([NEUVE.clePublique]);
+
+    for (let i = 0; i < 25; i++) {
+      await depot.chat.definirClePublique(GAELLE, `cle-${i}`, true);
+    }
+    const gardees = await depot.chat.anciennesCles(GAELLE);
+    expect(gardees).toHaveLength(20);
+    expect(gardees.at(-1)).toBe('cle-23');
+
+    await depot.chat.effacerClePublique(GAELLE);
+    expect(await depot.chat.anciennesCles(GAELLE)).toEqual([]);
+  });
+
   it('garde la sauvegarde quand la même clé est republiée', async () => {
     const { app } = await preparer();
     await deposer(app, GAELLE, ENVELOPPE);

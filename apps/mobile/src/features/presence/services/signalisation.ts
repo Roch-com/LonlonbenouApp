@@ -17,7 +17,7 @@
  * réparer.
  */
 import {
-  ouvrirMessage,
+  ouvrirMessageDuMoment,
   scellerMessage,
   LONGUEUR_NONCE,
   type SignalAppel,
@@ -217,7 +217,7 @@ export function scellerCharge(cle: Uint8Array, valeur: unknown): string {
  */
 export function ouvrirCharge<T>(cle: Uint8Array, charge: string): T | undefined {
   try {
-    return JSON.parse(ouvrirMessage(cle, charge)) as T;
+    return JSON.parse(ouvrirMessageDuMoment(cle, charge)) as T;
   } catch {
     return undefined;
   }

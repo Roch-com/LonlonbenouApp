@@ -40,6 +40,7 @@ import {
   type Reconnaissance,
   type ReponseSeance,
 } from '@lonlonbenu/shared';
+import { ANCIENNES_CLES_MAX } from './depot.ts';
 import type {
   AlerteServeur,
   Appareil,
@@ -1368,11 +1369,25 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
                 VALUES ($1, $2, now())
            ON CONFLICT (partenaire_id) DO UPDATE
                   SET cle_publique = EXCLUDED.cle_publique, maj_le = now(),
-                      secours_scelle = NULL, secours_le = NULL
+                      secours_scelle = NULL, secours_le = NULL,
+                      anciennes = (
+                        array_remove(k.anciennes, EXCLUDED.cle_publique)
+                        || k.cle_publique
+                      )[greatest(1, cardinality(
+                          array_remove(k.anciennes, EXCLUDED.cle_publique)
+                        ) + 2 - $4::int):]
                 WHERE $3 AND k.cle_publique <> EXCLUDED.cle_publique`,
-          [partenaireId, cle, remplacer],
+          [partenaireId, cle, remplacer, ANCIENNES_CLES_MAX],
         );
         return (await this.clePublique(partenaireId)) ?? cle;
+      },
+
+      async anciennesCles(partenaireId) {
+        const { rows } = await pool.query<{ anciennes: string[] }>(
+          'SELECT anciennes FROM cles_publiques WHERE partenaire_id = $1',
+          [partenaireId],
+        );
+        return rows[0]?.anciennes ?? [];
       },
 
       async effacerClePublique(partenaireId) {

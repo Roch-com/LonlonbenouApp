@@ -29,6 +29,7 @@ import {
   type Regles,
   type Symptome,
 } from '@lonlonbenu/shared';
+import { ANCIENNES_CLES_MAX } from './depot.ts';
 import type {
   AlerteServeur,
   Appareil,
@@ -75,7 +76,7 @@ export function creerDepotMemoire(): Depot {
   const rappelsEmis = new Map<string, string[]>();
   const clesPubliques = new Map<
     string,
-    { cle: string; secours?: CleDeSecours | undefined }
+    { cle: string; anciennes: string[]; secours?: CleDeSecours | undefined }
   >();
   const messages = new Map<string, MessageScelle[]>();
   const activite = new Map<string, ActiviteBrute[]>();
@@ -344,10 +345,19 @@ export function creerDepotMemoire(): Depot {
         return clesPubliques.get(partenaireId)?.cle;
       },
       async definirClePublique(partenaireId, cle, remplacer) {
-        const actuelle = clesPubliques.get(partenaireId)?.cle;
-        if (actuelle && (actuelle === cle || !remplacer)) return actuelle;
-        clesPubliques.set(partenaireId, { cle });
+        const avant = clesPubliques.get(partenaireId);
+        if (avant && (avant.cle === cle || !remplacer)) return avant.cle;
+        const anciennes = avant
+          ? [...avant.anciennes.filter((a) => a !== cle), avant.cle]
+          : [];
+        clesPubliques.set(partenaireId, {
+          cle,
+          anciennes: anciennes.slice(-ANCIENNES_CLES_MAX),
+        });
         return cle;
+      },
+      async anciennesCles(partenaireId) {
+        return [...(clesPubliques.get(partenaireId)?.anciennes ?? [])];
       },
       async effacerClePublique(partenaireId) {
         clesPubliques.delete(partenaireId);
@@ -356,8 +366,9 @@ export function creerDepotMemoire(): Depot {
         return clesPubliques.get(partenaireId)?.secours;
       },
       async definirSecours(partenaireId, cle, secours) {
-        if (clesPubliques.get(partenaireId)?.cle !== cle) return false;
-        clesPubliques.set(partenaireId, { cle, secours });
+        const ligne = clesPubliques.get(partenaireId);
+        if (ligne?.cle !== cle) return false;
+        clesPubliques.set(partenaireId, { ...ligne, secours });
         return true;
       },
       async messages(coupleId) {
