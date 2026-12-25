@@ -28,14 +28,10 @@ import type { Evenement } from '../types/calendrier';
 import type { Initiative } from '../types/initiatives';
 import type { Projet } from '../types/projets';
 import { jourDeLEvenement, JOUR_ILLISIBLE } from './agenda';
-import { occurrencesEntre } from './recurrence';
+import { dateDOccurrence, occurrencesEntre } from './recurrence';
 
 export type SorteMarque =
-  | 'evenement'
-  | 'jalon'
-  | 'initiative'
-  | 'cycle'
-  | 'anniversaire';
+  'evenement' | 'jalon' | 'initiative' | 'cycle' | 'anniversaire';
 
 export interface MarqueJour {
   sorte: SorteMarque;
@@ -44,6 +40,8 @@ export interface MarqueJour {
   titre: string;
   /** Identifiant de la source, pour ouvrir le bon écran au toucher. */
   reference?: string;
+  /** Pour ce qui revient : la date touchée, parmi toutes celles de la série. */
+  date?: string;
 }
 
 export interface CaseJour {
@@ -115,13 +113,16 @@ export function marquesDuCouple(sources: {
           `${sources.annee + 1}-01-31`,
         )
       : [evenement];
-    for (const jour of dates.flatMap(joursCouverts)) {
-      marques.push({
-        sorte: 'evenement',
-        jour,
-        titre: evenement.titre,
-        reference: evenement.id,
-      });
+    for (const occurrence of dates) {
+      for (const jour of joursCouverts(occurrence)) {
+        marques.push({
+          sorte: 'evenement',
+          jour,
+          titre: evenement.titre,
+          reference: evenement.id,
+          ...(evenement.repetition ? { date: dateDOccurrence(occurrence) } : {}),
+        });
+      }
     }
   }
 
@@ -143,7 +144,8 @@ export function marquesDuCouple(sources: {
   }
 
   for (const initiative of sources.initiatives ?? []) {
-    if (!initiative.prevuePour || !FORMAT_JOUR.test(initiative.prevuePour)) continue;
+    if (!initiative.prevuePour || !FORMAT_JOUR.test(initiative.prevuePour))
+      continue;
     if (initiative.etat === 'vecue') continue;
     marques.push({
       sorte: 'initiative',
@@ -215,8 +217,18 @@ export function grilleDuMois(
 }
 
 export const NOMS_MOIS = [
-  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
-  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
 ] as const;
 
 export const INITIALES_JOURS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'] as const;

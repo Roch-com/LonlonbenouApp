@@ -56,6 +56,11 @@ export interface Expediteur {
    * Celui qu'on n'a pas pu signaler laisse sa trace dans la conversation.
    */
   signalerAppel(partenaireId: PartenaireId, maintenant?: Date): Promise<void>;
+  /**
+   * Prévient les autres téléphones d'un compte qu'il vient de s'ouvrir
+   * ailleurs. Hors réglages et hors silence : c'est une alerte de sécurité.
+   */
+  signalerConnexion(partenaireId: PartenaireId, nouvelle: string): Promise<void>;
 }
 
 let compteur = 0;
@@ -81,8 +86,11 @@ export function creerExpediteur(
     partenaireId: PartenaireId,
     categorie: RubriquePush,
     nombre: number,
+    saufSession?: string,
   ): Promise<boolean> {
-    const appareils = await depot.appareils.parPartenaire(partenaireId);
+    const appareils = (await depot.appareils.parPartenaire(partenaireId)).filter(
+      (a) => !saufSession || a.session !== saufSession,
+    );
     if (appareils.length === 0) return true;
 
     let unAuMoins = false;
@@ -246,6 +254,10 @@ export function creerExpediteur(
         return;
       }
       await pousser(partenaireId, 'appel', 1);
+    },
+
+    async signalerConnexion(partenaireId, nouvelle) {
+      await pousser(partenaireId, 'connexion', 1, nouvelle);
     },
   };
 }

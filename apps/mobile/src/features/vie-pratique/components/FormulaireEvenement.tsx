@@ -52,15 +52,25 @@ function lireInstant(iso: string | undefined): { jour: string; heure: string } {
 interface Props {
   /** Absent : on en crée un. */
   evenement?: Evenement;
+  /** Corriger cette seule date d'une série, et pas les autres. */
+  seulementLe?: string | undefined;
   onFermer: () => void;
+  /** Une fois enregistré, si ce n'est pas la même chose que fermer. */
+  onEnregistre?: (() => void) | undefined;
 }
 
 /** Créer ou corriger un événement : les mêmes champs, dans le même ordre. */
-export function FormulaireEvenement({ evenement, onFermer }: Props) {
+export function FormulaireEvenement({
+  evenement,
+  seulementLe,
+  onFermer,
+  onEnregistre = onFermer,
+}: Props) {
   const colors = useCouleurs();
   const [coupleId, moiId] = useIdentifiants();
   const ajouter = useViePratique((e) => e.ajouterEvenement);
   const modifier = useViePratique((e) => e.modifierEvenement);
+  const modifierUneDate = useViePratique((e) => e.modifierUneDate);
   const erreur = useViePratique((e) => e.erreur);
   useErreurDeFeuille(useViePratique((e) => e.oublierErreur));
 
@@ -120,6 +130,12 @@ export function FormulaireEvenement({ evenement, onFermer }: Props) {
       rappelHeures,
       repetition,
     };
+    if (evenement && seulementLe) {
+      return modifierUneDate(coupleId, moiId, evenement.id, seulementLe, {
+        ...brouillon,
+        repetition: undefined,
+      });
+    }
     return evenement
       ? modifier(coupleId, moiId, evenement.id, brouillon)
       : ajouter(coupleId, moiId, brouillon);
@@ -130,7 +146,7 @@ export function FormulaireEvenement({ evenement, onFermer }: Props) {
       libelle={evenement ? 'Enregistrer' : 'Ajouter à notre agenda'}
       complet={complet}
       onValider={valider}
-      onFini={onFermer}
+      onFini={onEnregistre}
       onAnnuler={onFermer}
       erreur={erreur}
     >
@@ -194,12 +210,14 @@ export function FormulaireEvenement({ evenement, onFermer }: Props) {
         valeur={rappelHeures}
         onChoisir={setRappelHeures}
       />
-      <ChoixPuces
-        etiquette="Revient"
-        options={RETOURS}
-        valeur={repetition}
-        onChoisir={setRepetition}
-      />
+      {seulementLe ? null : (
+        <ChoixPuces
+          etiquette="Revient"
+          options={RETOURS}
+          valeur={repetition}
+          onChoisir={setRepetition}
+        />
+      )}
     </FormulaireFeuille>
   );
 }

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
+  dateDOccurrence,
   definitionCategorieEvenement,
   evenementsAVenir,
   evenementsPasses,
   grouperParJour,
   quand,
+  type Evenement,
   type SorteMarque,
 } from '@lonlonbenu/shared';
 import { BoutonAjout } from '@/components/chrome';
@@ -29,9 +31,14 @@ export function SectionAgenda() {
   const evenements = useViePratique((e) => e.evenements);
 
   const [ajout, setAjout] = useState(false);
-  const [ouvert, setOuvert] = useState<{ sorte: SorteMarque; id: string }>();
+  const [ouvert, setOuvert] = useState<{
+    sorte: SorteMarque;
+    id: string;
+    date?: string | undefined;
+  }>();
   const fermer = () => setOuvert(undefined);
-  const ouvrirEvenement = (id: string) => setOuvert({ sorte: 'evenement', id });
+  const ouvrirEvenement = (e: Evenement) =>
+    setOuvert({ sorte: 'evenement', id: e.id, date: dateDOccurrence(e) });
   const [tousLesPasses, setTousLesPasses] = useState(false);
 
   const maintenant = new Date().toISOString();
@@ -45,7 +52,9 @@ export function SectionAgenda() {
 
       {/* La vue mensuelle d’abord : c’est elle qui réunit ce que les trois
           sections tiennent séparément, et la liste qui suit détaille. */}
-      <VueCalendrier onOuvrir={(sorte, id) => setOuvert({ sorte, id })} />
+      <VueCalendrier
+        onOuvrir={(sorte, id, date) => setOuvert({ sorte, id, date })}
+      />
 
       {aVenir.length === 0 ? (
         <>
@@ -80,7 +89,7 @@ export function SectionAgenda() {
                     ]
                       .filter(Boolean)
                       .join(' · ')}
-                    onOuvrir={() => ouvrirEvenement(evenement.id)}
+                    onOuvrir={() => ouvrirEvenement(evenement)}
                   />
                 );
               })}
@@ -99,7 +108,7 @@ export function SectionAgenda() {
                 emoji={definitionCategorieEvenement(evenement.categorie).emoji}
                 titre={evenement.titre}
                 detail={quand(evenement.debut.slice(0, 10), maintenant)}
-                onOuvrir={() => ouvrirEvenement(evenement.id)}
+                onOuvrir={() => ouvrirEvenement(evenement)}
               />
             ))}
           </View>
@@ -123,7 +132,12 @@ export function SectionAgenda() {
         </FeuilleModale>
       ) : null}
       {ouvert?.sorte === 'evenement' ? (
-        <FicheEvenement key={ouvert.id} id={ouvert.id} onFermer={fermer} />
+        <FicheEvenement
+          key={ouvert.id}
+          id={ouvert.id}
+          date={ouvert.date}
+          onFermer={fermer}
+        />
       ) : null}
       {ouvert?.sorte === 'jalon' ? (
         <FicheProjet key={ouvert.id} id={ouvert.id} onFermer={fermer} />

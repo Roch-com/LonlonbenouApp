@@ -21,7 +21,7 @@ import { useViePratique } from '../stores/viePratiqueStore';
 
 interface Props {
   /** Toucher une ligne du jour ouvre la fiche de l'élément. */
-  onOuvrir: (sorte: SorteMarque, reference: string) => void;
+  onOuvrir: (sorte: SorteMarque, reference: string, date?: string) => void;
 }
 
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
@@ -213,7 +213,9 @@ export function VueCalendrier({ onOuvrir }: Props) {
                 key={i}
                 accessibilityRole={marque.reference ? 'button' : 'text'}
                 disabled={!marque.reference}
-                onPress={() => onOuvrir(marque.sorte, marque.reference!)}
+                onPress={() =>
+                  onOuvrir(marque.sorte, marque.reference!, marque.date)
+                }
                 style={({ pressed }) => [styles.ligne, pressed && styles.pressee]}
               >
                 <View

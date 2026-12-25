@@ -33,6 +33,8 @@ import {
   prochainRappelAgenda,
   programmer,
   REPETITIONS,
+  datesRetireesApres,
+  sansLaDate,
   rouvrir,
   type CategorieEvenement,
   type CategorieProjet,
@@ -129,6 +131,24 @@ export interface ServiceViePratique {
     id: string,
     brouillon: BrouillonEvenement,
   ): Promise<Resultat<Evenement>>;
+  /**
+   * Corrige une seule date d'une série : elle en sort et devient un événement
+   * à part. `introuvable` si la série n'y passe pas, ou plus.
+   */
+  modifierUneDate(
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
+    jour: string,
+    brouillon: BrouillonEvenement,
+  ): Promise<Resultat<Evenement>>;
+  /** Retire une seule date. Les autres restent. */
+  supprimerUneDate(
+    coupleId: string,
+    moiId: PartenaireId,
+    id: string,
+    jour: string,
+  ): Promise<Resultat<void>>;
   supprimerEvenement(
     coupleId: string,
     moiId: PartenaireId,
@@ -503,11 +523,53 @@ export function creerServiceViePratique(
         const evenement = await depot.viePratique.changerEvenement(
           coupleId,
           id,
-          (actuel) => ({ ...actuel, ...champs }),
+          ({ datesRetirees, ...actuel }) => {
+            const change = { ...actuel, ...champs };
+            const gardees = datesRetireesApres(change, datesRetirees);
+            return gardees ? { ...change, datesRetirees: gardees } : change;
+          },
         );
         if (!evenement) return { ok: false, motif: 'introuvable' };
         armerLeRappel(evenement);
         return { ok: true, valeur: evenement };
+      }),
+
+    modifierUneDate: (coupleId, moiId, id, jour, brouillon) =>
+      avecAcces(coupleId, moiId, async () => {
+        const champs = champsEvenement({ ...brouillon, repetition: undefined });
+        if (!champs || !FORMAT_JOUR.test(jour)) {
+          return { ok: false, motif: 'donnees_invalides' };
+        }
+
+        const detache: Evenement = {
+          ...champs,
+          id: randomUUID(),
+          creePar: moiId,
+          creeLe: new Date().toISOString(),
+          visibilite: 'couple',
+        };
+        const serie = await depot.viePratique.changerEvenement(
+          coupleId,
+          id,
+          (actuel) => sansLaDate(actuel, jour),
+          detache,
+        );
+        if (!serie) return { ok: false, motif: 'introuvable' };
+        armerLeRappel(detache);
+        armerLeRappel(serie);
+        return { ok: true, valeur: detache };
+      }),
+
+    supprimerUneDate: (coupleId, moiId, id, jour) =>
+      avecAcces(coupleId, moiId, async () => {
+        const serie = await depot.viePratique.changerEvenement(
+          coupleId,
+          id,
+          (actuel) => sansLaDate(actuel, jour),
+        );
+        if (!serie) return { ok: false, motif: 'introuvable' };
+        armerLeRappel(serie);
+        return { ok: true };
       }),
 
     supprimerEvenement: (coupleId, moiId, id) =>

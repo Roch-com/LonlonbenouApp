@@ -276,11 +276,15 @@ export interface Appareil {
  * `enregistrerX` crée au besoin : l'appeler après une lecture ferait
  * réapparaître ce que l'autre vient de supprimer. Toute modification passe donc
  * par ici.
+ *
+ * `avec` s'écrit dans la même transaction, seulement si le changement a lieu :
+ * une date détachée d'une série ne doit ni se perdre, ni exister deux fois.
  */
 export type Changer<T> = (
   coupleId: string,
   id: string,
   changement: (actuel: T) => T | undefined,
+  avec?: T,
 ) => Promise<T | undefined>;
 
 export interface Depot {

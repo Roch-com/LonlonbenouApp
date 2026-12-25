@@ -14,6 +14,8 @@ export function creerDepotOAuthMemoire(): DepotOAuth {
   const rafraichissements = new Map<string, JetonRafraichissement>();
   const changementsCourriel = new Map<string, ChangementCourriel>();
   const revoques = new Map<string, string>();
+  /** Compte, puis empreinte du téléphone, puis session. */
+  const connus = new Map<string, Map<string, string>>();
 
   const copie = <T>(v: T): T => structuredClone(v);
 
@@ -35,6 +37,7 @@ export function creerDepotOAuthMemoire(): DepotOAuth {
       async supprimer(id) {
         comptes.delete(id);
         changementsCourriel.delete(id);
+        connus.delete(id);
         for (const [cle, jeton] of rafraichissements) {
           if (jeton.compteId === id) rafraichissements.delete(cle);
         }
@@ -84,6 +87,30 @@ export function creerDepotOAuthMemoire(): DepotOAuth {
             activeLe: j.emisLe,
           }))
           .sort((a, b) => b.activeLe.localeCompare(a.activeLe));
+      },
+      async dejaServi(compteId, saufFamille) {
+        return [...rafraichissements.values()].some(
+          (j) => j.compteId === compteId && j.famille !== saufFamille,
+        );
+      },
+    },
+    appareilsConnus: {
+      async connait(compteId, empreinte) {
+        return !!connus.get(compteId)?.has(empreinte);
+      },
+      async retenir(compteId, empreinte, session) {
+        const siens = connus.get(compteId) ?? new Map<string, string>();
+        connus.set(compteId, siens.set(empreinte, session));
+      },
+      async oublierDeLaSession(compteId, session) {
+        for (const [empreinte, sienne] of connus.get(compteId) ?? []) {
+          if (sienne === session) connus.get(compteId)!.delete(empreinte);
+        }
+      },
+      async oublierSaufSession(compteId, session) {
+        for (const [empreinte, sienne] of connus.get(compteId) ?? []) {
+          if (sienne !== session) connus.get(compteId)!.delete(empreinte);
+        }
       },
     },
     reinitialisations: {

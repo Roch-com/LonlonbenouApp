@@ -31,6 +31,10 @@ export function rubriqueDe(notification: Notifications.Notification): unknown {
 const estUnSos = (n: Notifications.Notification): boolean =>
   rubriqueDe(n) === 'sos' || n.request.content.title === 'SOS';
 
+/** Ce qui ne s'efface pas du volet parce qu'on a ouvert autre chose. */
+const aGarder = (n: Notifications.Notification): boolean =>
+  estUnSos(n) || rubriqueDe(n) === 'connexion';
+
 export function configurerAffichagePush(): void {
   if (configure) return;
   configure = true;
@@ -48,9 +52,10 @@ export function configurerAffichagePush(): void {
         cheminCourant === '/chat' && rubriqueDe(notification) === 'message';
       return {
         shouldShowBanner: sos || !(appel || dejaSousLesYeux),
-        // L'app est ouverte : seul un SOS mérite de rester dans le volet. Le
-        // reste s'y accumulait sans que rien ne vienne l'en retirer.
-        shouldShowList: sos,
+        // L'app est ouverte : seuls un SOS et une connexion inconnue méritent de
+        // rester dans le volet. Le reste s'y accumulait sans que rien ne vienne
+        // l'en retirer.
+        shouldShowList: aGarder(notification),
         shouldPlaySound: sos || (!appel && rubriqueDe(notification) === 'appel'),
         shouldSetBadge: false,
       };
@@ -95,14 +100,14 @@ export async function preparerLesCanaux(): Promise<void> {
  * Vide le volet de ce qui est arrivé pendant l'absence.
  *
  * Ces notifications ne disent qu'une chose : « ouvrez l'app ». C'est fait. Un
- * SOS y reste, lui : il ne s'efface pas parce qu'on a ouvert autre chose.
+ * SOS et une connexion inconnue y restent : personne ne les a encore lus.
  */
 export async function rangerLesNotifications(): Promise<void> {
   try {
     const affichees = await Notifications.getPresentedNotificationsAsync();
     await Promise.all(
       affichees
-        .filter((n) => !estUnSos(n))
+        .filter((n) => !aGarder(n))
         .map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
     );
     await Notifications.setBadgeCountAsync(0);

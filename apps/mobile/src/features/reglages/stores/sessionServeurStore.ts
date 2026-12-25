@@ -24,6 +24,7 @@ import {
   enregistrerRafraichissement,
   lireCoupleId,
   lirePartenaireId,
+  identifiantAppareil,
   lireRafraichissement,
 } from '../services/secretsSession';
 import { nomAppareil } from '../services/nomAppareil';
@@ -99,6 +100,7 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
           refresh_token: refresh,
           client_id: CONFIGURATION_API.clientId,
           appareil: nomAppareil(),
+          appareil_id: await identifiantAppareil(),
         },
       });
 
@@ -149,6 +151,7 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
         code_verifier: verificateur,
         client_id: CONFIGURATION_API.clientId,
         appareil: nomAppareil(),
+        appareil_id: await identifiantAppareil(),
       },
     });
 

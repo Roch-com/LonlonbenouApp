@@ -398,6 +398,29 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
         `idClient` évite les doublons. Passé un jour, ou sur un refus du
         serveur, c'est à la personne de décider.
 
+- [x] Relais des appels (TURN) chez Cloudflare Realtime, clé en place depuis le
+      25/12/2026 : `/sante/appels` répond `ok`. Ce qu'il ne faut pas défaire :
+
+      - La clé reste sur le serveur (`appels/relais.ts`), les téléphones ne
+        reçoivent que des accès de douze heures. Jamais de clé dans une
+        variable `EXPO_PUBLIC_*` : elle se lit dans l'APK.
+      - Un relais absent, muet ou en panne ne bloque jamais un appel : il part
+        en liaison directe après quatre secondes au plus (`lib/relais.ts`).
+
+- [x] Alerte de nouvel appareil et date isolée d'une série (migration 030). Ce
+      qu'il ne faut pas défaire :
+
+      - L'alerte ne va **qu'au titulaire du compte**, par courriel et sur ses
+        autres téléphones. Jamais au partenaire, jamais de lieu ni d'adresse
+        réseau. Elle passe le silence nocturne et n'a pas de réglage : pouvoir
+        la taire servirait à celui qui vient d'entrer.
+      - Le téléphone se reconnaît à un identifiant tiré au hasard, qui survit à
+        la déconnexion ; la base n'en garde que l'empreinte. Un appareil
+        déconnecté à la main redevient inconnu.
+      - Une date retirée d'une série vit dans `datesRetirees`, tenu par le
+        serveur seul. La corriger la détache en événement à part, **dans la même
+        transaction** (`Changer`, paramètre `avec`).
+
 ### Ce qui reste, et pourquoi
 
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le
@@ -413,16 +436,6 @@ préalable :
       natives, et une revue de confidentialité d'App Store pour les données de santé.
 - [ ] **Agrégation bancaire (§8.11, P2)** — exige un contrat d'agrégateur
       (Bridge, Powens…) et les obligations réglementaires qui vont avec.
-- [ ] **Relais des appels (TURN) : ouvrir la clé Cloudflare.** Le code est en
-      place, chez Cloudflare Realtime (1 000 Go par mois offerts). Il manque
-      `LONLONBENU_TURN_CLE_ID` et `LONLONBENU_TURN_SECRET` dans Render ;
-      `/sante/appels` doit alors répondre `ok`. Ce qu'il ne faut pas défaire :
-
-      - La clé reste sur le serveur (`appels/relais.ts`), les téléphones ne
-        reçoivent que des accès de douze heures. Jamais de clé dans une
-        variable `EXPO_PUBLIC_*` : elle se lit dans l'APK.
-      - Un relais absent, muet ou en panne ne bloque jamais un appel : il part
-        en liaison directe après quatre secondes au plus (`lib/relais.ts`).
 
 Restant purement technique :
 

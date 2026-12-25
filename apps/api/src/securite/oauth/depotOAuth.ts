@@ -77,6 +77,17 @@ export interface DepotOAuth {
     revoquerLaFamille(famille: string, quand: string): Promise<void>;
     /** Sessions encore ouvertes d'un compte, la plus récente d'abord. */
     sessions(compteId: string, maintenant: string): Promise<SessionOuverte[]>;
+    /** Vrai si le compte a déjà eu une autre session, même close. */
+    dejaServi(compteId: string, saufFamille: string): Promise<boolean>;
+  };
+  /** Téléphones déjà vus sur un compte. Ne contient que des empreintes. */
+  appareilsConnus: {
+    connait(compteId: string, empreinte: string): Promise<boolean>;
+    /** Le rattache à la session qui l'utilise en ce moment. */
+    retenir(compteId: string, empreinte: string, session: string): Promise<void>;
+    oublierDeLaSession(compteId: string, session: string): Promise<void>;
+    /** Tous, sauf celui de la session gardée. */
+    oublierSaufSession(compteId: string, session?: string): Promise<void>;
   };
   reinitialisations: {
     parEmpreinte(empreinte: string): Promise<DemandeReinitialisation | undefined>;

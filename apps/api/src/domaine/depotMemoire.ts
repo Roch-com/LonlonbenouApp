@@ -131,13 +131,14 @@ export function creerDepotMemoire(): Depot {
   /** Remplace en place, sans jamais recréer ce qui a été supprimé. */
   const changerDans =
     <T extends { id: string }>(rangement: Map<string, T[]>): Changer<T> =>
-    async (coupleId, id, changement) => {
+    async (coupleId, id, changement, avec) => {
       const liste = rangement.get(coupleId) ?? [];
       const rang = liste.findIndex((element) => element.id === id);
       if (rang < 0) return undefined;
       const change = changement(copie(liste[rang]!));
       if (!change) return undefined;
       liste[rang] = copie(change);
+      if (avec) liste.push(copie(avec));
       return change;
     };
 

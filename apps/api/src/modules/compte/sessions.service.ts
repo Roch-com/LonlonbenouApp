@@ -71,6 +71,8 @@ export function creerServiceSessions(
       }
       await autorisation.fermerLaSession(session);
       await depot.appareils.effacerDeLaSession(compteId, session);
+      // Écarté à la main : s'il revient, il s'annoncera comme un inconnu.
+      await depotOAuth.appareilsConnus.oublierDeLaSession(compteId, session);
       canal.couper(compteId);
       return true;
     },
@@ -79,6 +81,7 @@ export function creerServiceSessions(
       const autres = (await ouvertes(compteId)).filter((s) => s.famille !== sauf);
       for (const { famille } of autres) await autorisation.fermerLaSession(famille);
       await depot.appareils.effacerSaufSession(compteId, sauf);
+      await depotOAuth.appareilsConnus.oublierSaufSession(compteId, sauf);
       canal.couper(compteId);
       return autres.length;
     },

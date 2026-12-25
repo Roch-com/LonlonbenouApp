@@ -93,6 +93,29 @@ export function supprimerEvenementServeur(
   });
 }
 
+const uneDate = (coupleId: string, id: string, jour: string) =>
+  `/couples/${coupleId}/vie-pratique/evenements/${id}/dates/${jour}`;
+
+export function modifierUneDateServeur(
+  coupleId: string,
+  id: string,
+  jour: string,
+  brouillon: BrouillonEvenement,
+): Promise<unknown> {
+  return appeler(uneDate(coupleId, id, jour), {
+    methode: 'POST',
+    corps: brouillon,
+  });
+}
+
+export function supprimerUneDateServeur(
+  coupleId: string,
+  id: string,
+  jour: string,
+): Promise<unknown> {
+  return appeler(uneDate(coupleId, id, jour), { methode: 'DELETE' });
+}
+
 export function creerProjetServeur(
   coupleId: string,
   saisie: SaisieProjet,

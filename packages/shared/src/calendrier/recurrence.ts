@@ -43,6 +43,49 @@ function occurrence(evenement: Evenement, n: number): Evenement {
   };
 }
 
+/** Le jour qui désigne une occurrence dans sa série, `YYYY-MM-DD`. */
+export const dateDOccurrence = (evenement: Evenement): string =>
+  evenement.debut.slice(0, 10);
+
+const estRetiree = (serie: Evenement, candidate: Evenement): boolean =>
+  !!serie.datesRetirees?.includes(dateDOccurrence(candidate));
+
+/** L'occurrence de ce jour-là, ou rien si la série n'y passe pas (ou plus). */
+export function occurrenceDu(
+  evenement: Evenement,
+  jour: string,
+): Evenement | undefined {
+  if (!evenement.repetition) return undefined;
+  return occurrencesEntre(evenement, jour, jour).find(
+    (candidate) => dateDOccurrence(candidate) === jour,
+  );
+}
+
+/**
+ * Retire une date de la série. `undefined` si elle n'en fait pas partie : une
+ * date déjà retirée par l'autre ne se retire pas deux fois.
+ */
+export function sansLaDate(evenement: Evenement, jour: string) {
+  if (!occurrenceDu(evenement, jour)) return undefined;
+  return {
+    ...evenement,
+    datesRetirees: [...(evenement.datesRetirees ?? []), jour].sort(),
+  };
+}
+
+/**
+ * Ce qui reste des dates retirées quand la série change. Celles où elle ne
+ * passe plus n'ont plus de sens ; les autres ne doivent pas réapparaître.
+ */
+export function datesRetireesApres(
+  evenement: Evenement,
+  retirees: readonly string[] | undefined,
+): string[] | undefined {
+  const { datesRetirees: _, ...serie } = evenement;
+  const gardees = retirees?.filter((jour) => occurrenceDu(serie, jour));
+  return gardees?.length ? gardees : undefined;
+}
+
 /**
  * L'occurrence en cours ou à venir. L'événement lui-même s'il ne revient pas,
  * ou si sa date est illisible : il doit rester visible pour être corrigé.
@@ -57,7 +100,7 @@ export function prochaineOccurrence(
   const premier = evenement.debut.slice(0, 10);
   let n = periodesAvant(premier, evenement.repetition, maintenant);
   let candidate = occurrence(evenement, n);
-  while (estPasse(candidate, maintenant)) {
+  while (estPasse(candidate, maintenant) || estRetiree(evenement, candidate)) {
     n += 1;
     candidate = occurrence(evenement, n);
   }
@@ -81,7 +124,12 @@ export function occurrencesEntre(
     n += 1
   ) {
     const candidate = occurrence(evenement, n);
-    if (candidate.debut.slice(0, 10) >= premierJour) trouvees.push(candidate);
+    if (
+      dateDOccurrence(candidate) >= premierJour &&
+      !estRetiree(evenement, candidate)
+    ) {
+      trouvees.push(candidate);
+    }
   }
   return trouvees;
 }

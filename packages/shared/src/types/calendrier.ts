@@ -63,9 +63,14 @@ export interface Evenement {
   /**
    * L'événement revient. `debut` reste la première date : les suivantes s'en
    * déduisent (`calendrier/recurrence.ts`), rien d'autre n'est enregistré.
-   * Modifier ou supprimer vaut donc pour toute la série.
+   * Modifier ou supprimer l'événement vaut donc pour toute la série.
    */
   repetition?: Repetition;
+  /**
+   * Dates sorties de la série, `YYYY-MM-DD` : supprimées seules, ou devenues un
+   * événement à part. Tenu par le serveur, jamais reçu d'un formulaire.
+   */
+  datesRetirees?: string[];
 }
 
 /** Délais de rappel proposés, en heures. */

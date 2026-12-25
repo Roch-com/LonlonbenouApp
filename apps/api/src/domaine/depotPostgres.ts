@@ -311,7 +311,7 @@ async function lireEvenements(
 ): Promise<Evenement[]> {
   const { rows } = await executant.query(
     `SELECT id, titre, categorie, debut, fin, journee_entiere, lieu, note,
-            cree_par, cree_le, rappel_heures, repetition
+            cree_par, cree_le, rappel_heures, repetition, dates_retirees
        FROM evenements
       WHERE couple_id = $1 AND ($2::text IS NULL OR id = $2)
       ORDER BY debut`,
@@ -331,6 +331,7 @@ async function lireEvenements(
     visibilite: 'couple',
     rappelHeures: r.rappel_heures ?? undefined,
     repetition: r.repetition ?? undefined,
+    ...(r.dates_retirees?.length ? { datesRetirees: r.dates_retirees } : {}),
   }));
 }
 
@@ -342,15 +343,16 @@ async function ecrireEvenement(
   await executant.query(
     `INSERT INTO evenements
        (id, couple_id, titre, categorie, debut, fin, journee_entiere, lieu, note,
-        cree_par, cree_le, rappel_heures, repetition)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        cree_par, cree_le, rappel_heures, repetition, dates_retirees)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
      ON CONFLICT (id) DO UPDATE
             SET titre = EXCLUDED.titre, categorie = EXCLUDED.categorie,
                 debut = EXCLUDED.debut, fin = EXCLUDED.fin,
                 journee_entiere = EXCLUDED.journee_entiere,
                 lieu = EXCLUDED.lieu, note = EXCLUDED.note,
                 rappel_heures = EXCLUDED.rappel_heures,
-                repetition = EXCLUDED.repetition`,
+                repetition = EXCLUDED.repetition,
+                dates_retirees = EXCLUDED.dates_retirees`,
     [
       e.id,
       coupleId,
@@ -365,6 +367,7 @@ async function ecrireEvenement(
       e.creeLe,
       e.rappelHeures ?? null,
       e.repetition ?? null,
+      e.datesRetirees?.length ? e.datesRetirees : null,
     ],
   );
 }
@@ -628,7 +631,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
       lire: (executant: Executant, coupleId: string, id: string) => Promise<T[]>,
       ecrire: (executant: Executant, coupleId: string, valeur: T) => Promise<void>,
     ): Changer<T> =>
-    (coupleId, id, changement) =>
+    (coupleId, id, changement, avec) =>
       enTransaction(async (client) => {
         await client.query(
           `SELECT 1 FROM ${table} WHERE couple_id = $1 AND id = $2 FOR UPDATE`,
@@ -636,7 +639,10 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
         );
         const [actuel] = await lire(client, coupleId, id);
         const change = actuel && changement(actuel);
-        if (change) await ecrire(client, coupleId, change);
+        if (change) {
+          await ecrire(client, coupleId, change);
+          if (avec) await ecrire(client, coupleId, avec);
+        }
         return change;
       });
 

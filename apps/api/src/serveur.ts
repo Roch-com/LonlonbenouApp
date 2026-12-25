@@ -44,6 +44,7 @@ import { creerServiceProfil } from './modules/profil/profil.service.ts';
 import { enregistrerRoutesProfil } from './modules/profil/profil.routes.ts';
 import { creerServiceCompte } from './modules/compte/compte.service.ts';
 import { enregistrerRoutesCompte } from './modules/compte/compte.routes.ts';
+import { creerServiceNouvelAppareil } from './modules/compte/nouvelAppareil.service.ts';
 import { creerServiceSessions } from './modules/compte/sessions.service.ts';
 import { enregistrerRoutesGestionCompte } from './modules/compte/gestion.routes.ts';
 import { enregistrerIdempotence } from './securite/idempotence.ts';
@@ -325,7 +326,12 @@ export async function creerServeur(options: OptionsServeur = {}) {
   // quand la première d'entre elles lève.
   surveillerLeServeur(app);
 
-  enregistrerRoutesOAuth(app, autorisation, depot);
+  enregistrerRoutesOAuth(
+    app,
+    autorisation,
+    depot,
+    creerServiceNouvelAppareil(depot, depotOAuth, expediteur, courrier),
+  );
   enregistrerRoutesMotDePasse(app, autorisation, depotOAuth, courrier, sessions);
   enregistrerRoutesGestionCompte(
     app,

@@ -55,3 +55,13 @@ describe('préférences venues du réseau', () => {
     expect(lirePreferences(null)).toBeUndefined();
   });
 });
+
+describe('une connexion inconnue', () => {
+  it('ne se compte jamais, sonne fort et ouvre les appareils', () => {
+    expect(phrasePoussee('connexion', 3)).toBe(
+      'Nouvelle connexion à votre compte.',
+    );
+    expect(canalPour('connexion')).toBe('messages');
+    expect(cheminPour('connexion')).toBe('/appareils');
+  });
+});

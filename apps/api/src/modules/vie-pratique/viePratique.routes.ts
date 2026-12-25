@@ -143,6 +143,30 @@ export function enregistrerRoutesViePratique(
     return conclure(reponse, { coupleId, moiId }, issue, { code: 204 });
   });
 
+  // Une seule date d'une série. POST et non PUT : il en naît un événement.
+  const UNE_DATE = `${RACINE}/evenements/:id/dates/:jour`;
+  type IdsDate = { coupleId: string; id: string; jour: string };
+
+  app.post(UNE_DATE, options, async (requete, reponse) => {
+    const { coupleId, id, jour } = requete.params as IdsDate;
+    const moiId = requete.identite!.partenaireId;
+    const brouillon = lireEvenement(requete.body);
+    const issue = brouillon
+      ? await service.modifierUneDate(coupleId, moiId, id, jour, brouillon)
+      : MANQUE;
+    return conclure(reponse, { coupleId, moiId }, issue, {
+      code: 201,
+      nom: 'evenement',
+    });
+  });
+
+  app.delete(UNE_DATE, options, async (requete, reponse) => {
+    const { coupleId, id, jour } = requete.params as IdsDate;
+    const moiId = requete.identite!.partenaireId;
+    const issue = await service.supprimerUneDate(coupleId, moiId, id, jour);
+    return conclure(reponse, { coupleId, moiId }, issue, { code: 204 });
+  });
+
   // ----------------------------------------------------------------- projets
 
   app.post(`${RACINE}/projets`, options, async (requete, reponse) => {

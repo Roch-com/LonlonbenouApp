@@ -61,6 +61,16 @@ export function sansMasques<T extends { id: string }>(liste: readonly T[]): T[] 
   return liste.filter((e) => !masques.has(e.id));
 }
 
+/**
+ * Les masques posés sous un préfixe, sans lui. Pour ce qui se supprime à
+ * l'intérieur d'un élément : une seule date d'un événement qui revient.
+ */
+export function masquesSous(prefixe: string): string[] {
+  return [...masques]
+    .filter((cle) => cle.startsWith(prefixe))
+    .map((cle) => cle.slice(prefixe.length));
+}
+
 /** Sort un élément d'une liste, et sait l'y remettre à sa place. */
 export function detacher<T extends { id: string }>(
   liste: readonly T[],

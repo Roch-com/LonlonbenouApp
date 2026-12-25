@@ -14,15 +14,22 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type {
-  CategorieSortie,
-  Evenement,
-  Initiative,
-  Jalon,
-  Projet,
+import {
+  sansLaDate,
+  type CategorieSortie,
+  type Evenement,
+  type Initiative,
+  type Jalon,
+  type Projet,
 } from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
-import { detacher, sansMasques, supprimerAvecRetour } from '@/lib/suppression';
+import {
+  detacher,
+  ENCORE_LA,
+  masquesSous,
+  sansMasques,
+  supprimerAvecRetour,
+} from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
   ajouterEvenementServeur,
@@ -34,12 +41,14 @@ import {
   deplacerJalonServeur,
   lireViePratique,
   modifierEvenementServeur,
+  modifierUneDateServeur,
   modifierJalonServeur,
   modifierProjetServeur,
   programmerInitiativeServeur,
   proposerInitiativeServeur,
   revenirSurInitiativeServeur,
   supprimerEvenementServeur,
+  supprimerUneDateServeur,
   supprimerInitiativeServeur,
   supprimerJalonServeur,
   supprimerProjetServeur,
@@ -83,6 +92,20 @@ interface EtatViePratique {
     id: string,
   ) => Promise<boolean>;
   retirerEvenement: (coupleId: string, moiId: string, id: string) => boolean;
+  /** Une seule date d'une série : elle devient un événement à part. */
+  modifierUneDate: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    jour: string,
+    brouillon: BrouillonEvenement,
+  ) => Promise<boolean>;
+  retirerUneDate: (
+    coupleId: string,
+    moiId: string,
+    id: string,
+    jour: string,
+  ) => boolean;
 
   creerProjet: (
     coupleId: string,
@@ -171,6 +194,9 @@ interface EtatViePratique {
   vider: () => void;
 }
 
+/** Ce qui désigne une date d'une série parmi les suppressions en attente. */
+const cleDeDate = (id: string, jour = '') => `${id}@${jour}`;
+
 export const useViePratique = create<EtatViePratique>()(
   persist(
     (set, get) => {
@@ -178,7 +204,12 @@ export const useViePratique = create<EtatViePratique>()(
         const vue = await lireViePratique(coupleId);
         set({
           ...vue,
-          evenements: sansMasques(vue.evenements),
+          evenements: sansMasques(vue.evenements).map((e) =>
+            masquesSous(cleDeDate(e.id)).reduce(
+              (serie, jour) => sansLaDate(serie, jour) ?? serie,
+              e,
+            ),
+          ),
           projets: sansMasques(vue.projets).map((p) => ({
             ...p,
             jalons: sansMasques(p.jalons),
@@ -308,6 +339,39 @@ export const useViePratique = create<EtatViePratique>()(
           retirer(coupleId, moiId, 'evenements', id, 'Date supprimée', () =>
             supprimerEvenementServeur(coupleId, id),
           ),
+        modifierUneDate: (coupleId, moiId, id, jour, brouillon) =>
+          ecrire(coupleId, moiId, () =>
+            modifierUneDateServeur(coupleId, id, jour, brouillon),
+          ),
+        retirerUneDate: (coupleId, moiId, id, jour) =>
+          supprimerAvecRetour({
+            id: cleDeDate(id, jour),
+            libelle: 'Date supprimée',
+            masquer: () => {
+              const changer = (changement: (e: Evenement) => Evenement) =>
+                set({
+                  evenements: get().evenements.map((e) =>
+                    e.id === id ? changement(e) : e,
+                  ),
+                  erreur: undefined,
+                });
+              changer((e) => sansLaDate(e, jour) ?? e);
+              return () => {
+                if (get().cachePour !== moiId) return;
+                changer((e) => ({
+                  ...e,
+                  datesRetirees: (e.datesRetirees ?? []).filter((d) => d !== jour),
+                }));
+              };
+            },
+            operation: async () => {
+              await supprimerUneDateServeur(coupleId, id, jour);
+              // La série reste, et le serveur sait désormais que cette date
+              // n'en est plus : rien à masquer sur ce téléphone.
+              return ENCORE_LA;
+            },
+            apres: () => relire(coupleId, moiId),
+          }),
 
         creerProjet: (coupleId, moiId, saisie) =>
           ecrire(coupleId, moiId, () => creerProjetServeur(coupleId, saisie)),

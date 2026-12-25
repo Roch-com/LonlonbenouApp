@@ -70,6 +70,14 @@ export interface Jetons {
   scope: string;
 }
 
+/** Des jetons, et à qui ils sont : le jeton ne se relit pas pour le savoir. */
+export interface SessionEmise {
+  ok: true;
+  jetons: Jetons;
+  compteId: string;
+  session: string;
+}
+
 export interface ServeurAutorisation {
   creerCompte(courriel: string, motDePasse: string): Promise<Compte>;
   /** Vrai si un compte porte déjà ce courriel, normalisation comprise. */
@@ -104,13 +112,13 @@ export interface ServeurAutorisation {
     clientId: string;
     coupleId?: string;
     appareil?: string;
-  }): Promise<{ ok: true; jetons: Jetons } | { ok: false; motif: MotifOAuth }>;
+  }): Promise<SessionEmise | { ok: false; motif: MotifOAuth }>;
   rafraichir(demande: {
     refreshToken: string;
     clientId: string;
     appareil?: string;
     coupleId?: string;
-  }): Promise<{ ok: true; jetons: Jetons } | { ok: false; motif: MotifOAuth }>;
+  }): Promise<SessionEmise | { ok: false; motif: MotifOAuth }>;
   /** Révoque le jeton d'accès courant et la famille de rafraîchissement. */
   revoquer(jti: string, refreshToken?: string): Promise<void>;
   verifierAcces(jeton: string): Promise<ChargeAcces | undefined>;
@@ -339,14 +347,17 @@ export function creerServeurAutorisation(
       const compte = await depot.comptes.parId(enregistre.compteId);
       if (!compte) return { ok: false, motif: 'code_invalide' };
 
+      const session = randomUUID();
       return {
         ok: true,
+        compteId: compte.id,
+        session,
         jetons: await emettreJetons(
           compte,
           clientId,
           enregistre.portee,
           coupleId,
-          randomUUID(),
+          session,
           appareil,
         ),
       };
@@ -385,6 +396,8 @@ export function creerServeurAutorisation(
 
       return {
         ok: true,
+        compteId: compte.id,
+        session: enregistre.famille,
         jetons: await emettreJetons(
           compte,
           clientId,

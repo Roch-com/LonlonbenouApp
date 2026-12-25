@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import {
+  dateDOccurrence,
   definitionCategorieEvenement,
   DELAIS_RAPPEL,
+  occurrenceDu,
   prochaineOccurrence,
   REPETITIONS,
   type Evenement,
@@ -28,9 +30,12 @@ function quandPrecisement(e: Evenement): string {
 /** La fiche d'un événement. Disparaît d'elle-même s'il est supprimé ailleurs. */
 export function FicheEvenement({
   id,
+  date,
   onFermer,
 }: {
   id: string;
+  /** La date touchée, si l'événement revient. À défaut, la prochaine. */
+  date?: string | undefined;
   onFermer: () => void;
 }) {
   const [coupleId, moiId] = useIdentifiants();
@@ -38,7 +43,13 @@ export function FicheEvenement({
   const evenement = useViePratique((e) => e.evenements.find((x) => x.id === id));
   const supprimer = useViePratique((e) => e.retirerEvenement);
   const erreur = useViePratique((e) => e.erreur);
-  const [edition, setEdition] = useState(false);
+  const supprimerUneDate = useViePratique((e) => e.retirerUneDate);
+  // Figé à l'ouverture : si l'autre retire cette date entre-temps, un second
+  // essai ne doit pas corriger la suivante à sa place.
+  const [edition, setEdition] = useState<{
+    evenement: Evenement;
+    seulementLe?: string;
+  }>();
 
   useErreurDeFeuille(useViePratique((e) => e.oublierErreur));
   if (!evenement) return null;
@@ -46,40 +57,75 @@ export function FicheEvenement({
   const auteur = prenomDe(evenement.creePar);
   const rappel = DELAIS_RAPPEL.find((d) => d.heures === evenement.rappelHeures);
   const retour = REPETITIONS.find((r) => r.code === evenement.repetition);
+  const occurrence =
+    (date && occurrenceDu(evenement, date)) ||
+    prochaineOccurrence(evenement, new Date().toISOString());
+  const jour = dateDOccurrence(occurrence);
+  const ouvrir = (quoi: NonNullable<typeof edition>) => () => {
+    setEdition(quoi);
+    return false;
+  };
 
   return (
     <FeuilleActions
       visible
       onFermer={onFermer}
       titre={evenement.titre}
-      sousTitre={quandPrecisement(
-        prochaineOccurrence(evenement, new Date().toISOString()),
-      )}
+      sousTitre={quandPrecisement(occurrence)}
       erreur={erreur}
-      titreFormulaire="Modifier l’événement"
+      titreFormulaire={
+        edition?.seulementLe ? 'Modifier cette date' : 'Modifier l’événement'
+      }
       formulaire={
         edition ? (
           <FormulaireEvenement
-            evenement={evenement}
-            onFermer={() => setEdition(false)}
+            {...edition}
+            onFermer={() => setEdition(undefined)}
+            // Cette date a quitté la série : la fiche n'a plus rien à montrer.
+            onEnregistre={edition.seulementLe ? onFermer : undefined}
           />
         ) : undefined
       }
       actions={[
+        ...(retour
+          ? ([
+              {
+                libelle: 'Modifier cette date',
+                icone: 'edit-2',
+                onPress: ouvrir({ evenement: occurrence, seulementLe: jour }),
+              },
+              {
+                libelle: 'Modifier toutes les dates',
+                icone: 'repeat',
+                onPress: ouvrir({ evenement }),
+              },
+              {
+                libelle: 'Supprimer cette date',
+                icone: 'x-circle',
+                grave: true,
+                annulable: true,
+                onPress: () =>
+                  supprimerUneDate(coupleId, moiId, evenement.id, jour),
+              },
+            ] as const)
+          : ([
+              {
+                libelle: 'Modifier',
+                icone: 'edit-2',
+                onPress: ouvrir({ evenement }),
+              },
+            ] as const)),
         {
-          libelle: 'Modifier',
-          icone: 'edit-2',
-          onPress: () => {
-            setEdition(true);
-            return false;
-          },
-        },
-        {
-          libelle: 'Supprimer',
+          libelle: retour ? 'Supprimer toutes les dates' : 'Supprimer',
           icone: 'trash-2',
           grave: true,
           annulable: true,
-          ...(retour ? { consequence: 'Toutes ses dates disparaîtront.' } : {}),
+          ...(retour
+            ? {
+                question: `Supprimer « ${evenement.titre} » ?`,
+                consequence: 'Toutes ses dates disparaîtront.',
+              }
+            : {}),
           onPress: () => supprimer(coupleId, moiId, evenement.id),
         },
       ]}

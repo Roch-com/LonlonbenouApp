@@ -6,6 +6,7 @@ import {
   DELAI_ANNULATION_MS,
   detacher,
   ENCORE_LA,
+  masquesSous,
   sansMasques,
   supprimerAvecRetour,
   useSuppression,
@@ -116,5 +117,17 @@ describe('supprimer avec retour', () => {
     await vi.advanceTimersByTimeAsync(DELAI_ANNULATION_MS);
     expect(s.operation).not.toHaveBeenCalled();
     expect(s.ids()).toBe('ac');
+  });
+});
+
+describe('une partie d’un élément', () => {
+  it('se masque sous son élément, et revient si on se ravise', () => {
+    const { supprimer } = serveur();
+    supprimer('e1@2027-01-15');
+    expect(masquesSous('e1@')).toEqual(['2027-01-15']);
+    expect(masquesSous('e2@')).toEqual([]);
+    expect(sansMasques([{ id: 'e1' }])).toEqual([{ id: 'e1' }]);
+    annulerLaSuppression();
+    expect(masquesSous('e1@')).toEqual([]);
   });
 });

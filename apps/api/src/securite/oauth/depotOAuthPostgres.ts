@@ -176,6 +176,46 @@ export function creerDepotOAuthPostgres(pool: pg.Pool): DepotOAuth {
           activeLe: ligne.active_le.toISOString(),
         }));
       },
+      async dejaServi(compteId, saufFamille) {
+        const { rows } = await pool.query(
+          `SELECT 1 FROM jetons_rafraichissement
+            WHERE compte_id = $1 AND famille <> $2 LIMIT 1`,
+          [compteId, saufFamille],
+        );
+        return rows.length > 0;
+      },
+    },
+
+    appareilsConnus: {
+      async connait(compteId, empreinte) {
+        const { rows } = await pool.query(
+          'SELECT 1 FROM appareils_connus WHERE compte_id = $1 AND empreinte = $2',
+          [compteId, empreinte],
+        );
+        return rows.length > 0;
+      },
+      async retenir(compteId, empreinte, session) {
+        await pool.query(
+          `INSERT INTO appareils_connus (compte_id, empreinte, session)
+                VALUES ($1, $2, $3)
+           ON CONFLICT (compte_id, empreinte) DO UPDATE
+                  SET session = EXCLUDED.session
+                WHERE appareils_connus.session <> EXCLUDED.session`,
+          [compteId, empreinte, session],
+        );
+      },
+      async oublierDeLaSession(compteId, session) {
+        await pool.query(
+          'DELETE FROM appareils_connus WHERE compte_id = $1 AND session = $2',
+          [compteId, session],
+        );
+      },
+      async oublierSaufSession(compteId, session) {
+        await pool.query(
+          'DELETE FROM appareils_connus WHERE compte_id = $1 AND ($2::text IS NULL OR session <> $2)',
+          [compteId, session ?? null],
+        );
+      },
     },
 
     reinitialisations: {

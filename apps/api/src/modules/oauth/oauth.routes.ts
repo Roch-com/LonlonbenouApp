@@ -1,5 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { Depot } from '../../domaine/depot.ts';
+import {
+  nettoyerIdAppareil,
+  type ServiceNouvelAppareil,
+} from '../compte/nouvelAppareil.service.ts';
 import { nettoyerNomAppareil } from '../compte/sessions.service.ts';
 import type {
   MotifOAuth,
@@ -23,6 +27,7 @@ export function enregistrerRoutesOAuth(
   app: FastifyInstance,
   autorisation: ServeurAutorisation,
   depot: Depot,
+  nouvelAppareil: ServiceNouvelAppareil,
 ): void {
   /** Clé publique de vérification, pour tout service qui aurait à valider un jeton. */
   app.get('/.well-known/jwks.json', async () => autorisation.jwks());
@@ -115,11 +120,13 @@ export function enregistrerRoutesOAuth(
       refresh_token?: string;
       client_id?: string;
       appareil?: unknown;
+      appareil_id?: unknown;
     };
     if (!corps?.client_id) {
       return reponse.code(400).send({ erreur: 'invalid_request' });
     }
     const appareil = nettoyerNomAppareil(corps.appareil);
+    const appareilId = nettoyerIdAppareil(corps.appareil_id);
 
     if (corps.grant_type === 'authorization_code') {
       if (!corps.code || !corps.code_verifier) {
@@ -135,6 +142,13 @@ export function enregistrerRoutesOAuth(
         const { statut, erreur } = ERREURS[resultat.motif];
         return reponse.code(statut).send({ erreur, motif: resultat.motif });
       }
+      const { compteId, session } = resultat;
+      await nouvelAppareil.connexion({
+        compteId,
+        session,
+        appareilId,
+        appareil,
+      });
       return resultat.jetons;
     }
 
@@ -151,6 +165,13 @@ export function enregistrerRoutesOAuth(
         const { statut, erreur } = ERREURS[resultat.motif];
         return reponse.code(statut).send({ erreur, motif: resultat.motif });
       }
+      const { compteId, session } = resultat;
+      await nouvelAppareil.renouvellement({
+        compteId,
+        session,
+        appareilId,
+        appareil,
+      });
       return resultat.jetons;
     }
 
@@ -170,10 +191,7 @@ export function enregistrerRoutesOAuth(
     await autorisation.revoquer(charge.jti, corps?.refresh_token);
     // Sans cela, un téléphone déconnecté continuait d'être notifié.
     if (charge.session) {
-      await depot.appareils.effacerDeLaSession(
-        charge.partenaireId,
-        charge.session,
-      );
+      await depot.appareils.effacerDeLaSession(charge.partenaireId, charge.session);
     }
     return reponse.code(204).send();
   });
