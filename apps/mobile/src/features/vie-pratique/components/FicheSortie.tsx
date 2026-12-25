@@ -106,6 +106,7 @@ export function FicheSortie({
           libelle: 'Supprimer',
           icone: 'trash-2',
           grave: true,
+          annulable: true,
           onPress: () => supprimer(coupleId, moiId, id),
         },
       ]}

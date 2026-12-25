@@ -20,7 +20,7 @@ export function JournalPresences() {
   const couple = useSession((e) => e.couple);
   const coupleId = useSessionServeur((e) => e.coupleId);
   const moiId = useSessionServeur((e) => e.partenaireId);
-  const retirer = usePresence((e) => e.retirer);
+  const supprimer = usePresence((e) => e.supprimerCheckIn);
   const erreur = usePresence((e) => e.erreur);
   const { checkIns } = usePresenceLisible();
 
@@ -83,7 +83,8 @@ export function JournalPresences() {
               libelle: 'Supprimer',
               icone: 'trash-2',
               grave: true,
-              onPress: () => retirer(coupleId, moiId, `check-ins/${choisi.id}`),
+              annulable: true,
+              onPress: () => supprimer(coupleId, moiId, choisi.id),
             },
           ]}
           erreur={erreur}

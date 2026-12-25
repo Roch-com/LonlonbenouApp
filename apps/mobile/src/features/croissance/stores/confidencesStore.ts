@@ -25,6 +25,7 @@ import {
 } from '@lonlonbenu/shared';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { identifiant, stockage } from '@/lib/stockage';
+import { detacher, supprimerAvecRetour } from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
   cleDuCouple,
@@ -241,7 +242,15 @@ export const useConfidences = create<EtatConfidences>()(
         },
 
         supprimerBrouillon(id) {
-          set((e) => ({ brouillons: e.brouillons.filter((b) => b.id !== id) }));
+          supprimerAvecRetour({
+            id,
+            libelle: 'Lettre supprimée',
+            masquer: () => {
+              const { reste, remettre } = detacher(get().brouillons, id);
+              set({ brouillons: reste });
+              return () => set((e) => ({ brouillons: remettre(e.brouillons) }));
+            },
+          });
         },
 
         async envoyerLettre(coupleId, moiId, id) {

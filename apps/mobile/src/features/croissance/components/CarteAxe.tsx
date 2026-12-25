@@ -44,6 +44,8 @@ interface Props {
   onRetirerMaPart: () => Promise<boolean>;
   /** Supprime, ou le propose si l'autre y a laissé quelque chose. */
   onSupprimer: () => Promise<boolean>;
+  /** Supprime l'axe que personne d'autre n'a rempli. */
+  onSupprimerSeul: () => boolean;
   onGarder: () => void;
   erreur?: string | undefined;
   onCloturer: () => void;
@@ -62,6 +64,7 @@ export function CarteAxe({
   onModifier,
   onRetirerMaPart,
   onSupprimer,
+  onSupprimerSeul,
   onGarder,
   erreur,
   onCloturer,
@@ -141,7 +144,8 @@ export function CarteAxe({
             libelle: 'Supprimer',
             icone: 'trash-2',
             grave: true,
-            onPress: onSupprimer,
+            annulable: true,
+            onPress: onSupprimerSeul,
           }
         : {
             libelle: 'Proposer de supprimer',

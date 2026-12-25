@@ -6,6 +6,7 @@
  * store, avec une clé que le serveur n'a jamais vue.
  */
 import { appeler } from '@/lib/api/client';
+import type { EtatEnvoi } from '@/lib/envois';
 
 export interface ReactionScellee {
   partenaireId: string;
@@ -38,7 +39,9 @@ export interface EnvoiLocal {
   idClient: string;
   /** Clé publique pour laquelle l'enveloppe a été scellée. */
   clePour: string;
-  etat: 'en_cours' | 'echec';
+  etat: EtatEnvoi;
+  /** La trace d'un appel : elle s'efface au lieu d'attendre. */
+  ephemere?: boolean;
 }
 
 export interface PageDeChat {

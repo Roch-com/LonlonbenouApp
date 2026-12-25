@@ -18,9 +18,11 @@ import type {
   CategorieSortie,
   Evenement,
   Initiative,
+  Jalon,
   Projet,
 } from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
+import { detacher, sansMasques, supprimerAvecRetour } from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
   ajouterEvenementServeur,
@@ -74,11 +76,13 @@ interface EtatViePratique {
     id: string,
     brouillon: BrouillonEvenement,
   ) => Promise<boolean>;
+  /** Sans retour possible : pour un réglage qui se rallume d'un geste. */
   supprimerEvenement: (
     coupleId: string,
     moiId: string,
     id: string,
   ) => Promise<boolean>;
+  retirerEvenement: (coupleId: string, moiId: string, id: string) => boolean;
 
   creerProjet: (
     coupleId: string,
@@ -91,11 +95,7 @@ interface EtatViePratique {
     projetId: string,
     saisie: SaisieProjet,
   ) => Promise<boolean>;
-  supprimerProjet: (
-    coupleId: string,
-    moiId: string,
-    projetId: string,
-  ) => Promise<boolean>;
+  supprimerProjet: (coupleId: string, moiId: string, projetId: string) => boolean;
   ajouterJalon: (
     coupleId: string,
     moiId: string,
@@ -128,7 +128,7 @@ interface EtatViePratique {
     moiId: string,
     projetId: string,
     jalonId: string,
-  ) => Promise<boolean>;
+  ) => boolean;
   archiverProjet: (
     coupleId: string,
     moiId: string,
@@ -166,11 +166,7 @@ interface EtatViePratique {
     id: string,
     action: 'deprogrammer' | 'rouvrir',
   ) => Promise<boolean>;
-  supprimerInitiative: (
-    coupleId: string,
-    moiId: string,
-    id: string,
-  ) => Promise<boolean>;
+  supprimerInitiative: (coupleId: string, moiId: string, id: string) => boolean;
 
   vider: () => void;
 }
@@ -182,6 +178,12 @@ export const useViePratique = create<EtatViePratique>()(
         const vue = await lireViePratique(coupleId);
         set({
           ...vue,
+          evenements: sansMasques(vue.evenements),
+          projets: sansMasques(vue.projets).map((p) => ({
+            ...p,
+            jalons: sansMasques(p.jalons),
+          })),
+          initiatives: sansMasques(vue.initiatives),
           cachePour: moiId,
           synchroniseeLe: new Date().toISOString(),
           horsLigne: false,
@@ -215,6 +217,29 @@ export const useViePratique = create<EtatViePratique>()(
           return false;
         }
       };
+
+      /** Disparaît tout de suite, part au serveur quand le délai d'annulation expire. */
+      const retirer = (
+        coupleId: string,
+        moiId: string,
+        ou: 'evenements' | 'projets' | 'initiatives',
+        id: string,
+        libelle: string,
+        operation: () => Promise<unknown>,
+      ) =>
+        supprimerAvecRetour({
+          id,
+          libelle,
+          masquer: () => {
+            const { reste, remettre } = detacher<{ id: string }>(get()[ou], id);
+            set({ [ou]: reste, erreur: undefined });
+            return () => {
+              if (get().cachePour === moiId) set({ [ou]: remettre(get()[ou]) });
+            };
+          },
+          operation,
+          apres: () => relire(coupleId, moiId),
+        });
 
       /** Déjà supprimé par l'autre : c'est ce qu'on voulait, rien à signaler. */
       const effacer = (
@@ -279,6 +304,10 @@ export const useViePratique = create<EtatViePratique>()(
           ),
         supprimerEvenement: (coupleId, moiId, id) =>
           effacer(coupleId, moiId, () => supprimerEvenementServeur(coupleId, id)),
+        retirerEvenement: (coupleId, moiId, id) =>
+          retirer(coupleId, moiId, 'evenements', id, 'Date supprimée', () =>
+            supprimerEvenementServeur(coupleId, id),
+          ),
 
         creerProjet: (coupleId, moiId, saisie) =>
           ecrire(coupleId, moiId, () => creerProjetServeur(coupleId, saisie)),
@@ -287,7 +316,7 @@ export const useViePratique = create<EtatViePratique>()(
             modifierProjetServeur(coupleId, projetId, saisie),
           ),
         supprimerProjet: (coupleId, moiId, projetId) =>
-          effacer(coupleId, moiId, () =>
+          retirer(coupleId, moiId, 'projets', projetId, 'Projet supprimé', () =>
             supprimerProjetServeur(coupleId, projetId),
           ),
         ajouterJalon: (coupleId, moiId, projetId, saisie) =>
@@ -307,9 +336,26 @@ export const useViePratique = create<EtatViePratique>()(
             deplacerJalonServeur(coupleId, projetId, jalonId, sens),
           ),
         supprimerJalon: (coupleId, moiId, projetId, jalonId) =>
-          effacer(coupleId, moiId, () =>
-            supprimerJalonServeur(coupleId, projetId, jalonId),
-          ),
+          supprimerAvecRetour({
+            id: jalonId,
+            libelle: 'Étape supprimée',
+            masquer: () => {
+              const etapes = get().projets.find((p) => p.id === projetId)?.jalons;
+              const { reste, remettre } = detacher(etapes ?? [], jalonId);
+              const poser = (suite: (jalons: readonly Jalon[]) => Jalon[]) =>
+                set((e) => ({
+                  projets: e.projets.map((p) =>
+                    p.id === projetId ? { ...p, jalons: suite(p.jalons) } : p,
+                  ),
+                }));
+              poser(() => reste);
+              return () => {
+                if (get().cachePour === moiId) poser(remettre);
+              };
+            },
+            operation: () => supprimerJalonServeur(coupleId, projetId, jalonId),
+            apres: () => relire(coupleId, moiId),
+          }),
         archiverProjet: (coupleId, moiId, projetId, archive) =>
           ecrire(coupleId, moiId, () =>
             archiverProjetServeur(coupleId, projetId, archive),
@@ -336,7 +382,9 @@ export const useViePratique = create<EtatViePratique>()(
             revenirSurInitiativeServeur(coupleId, id, action),
           ),
         supprimerInitiative: (coupleId, moiId, id) =>
-          effacer(coupleId, moiId, () => supprimerInitiativeServeur(coupleId, id)),
+          retirer(coupleId, moiId, 'initiatives', id, 'Sortie supprimée', () =>
+            supprimerInitiativeServeur(coupleId, id),
+          ),
 
         vider: () =>
           set({

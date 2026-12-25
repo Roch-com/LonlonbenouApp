@@ -26,6 +26,7 @@ import { CoucheMiseAJour } from '@/features/reglages/components/CoucheMiseAJour'
 import { configurerAffichagePush } from '@/features/reglages/services/affichagePush';
 import { useInscriptionPush } from '@/features/reglages/hooks/useInscriptionPush';
 import { useRepriseAuPremierPlan } from '@/features/reglages/hooks/useRepriseAuPremierPlan';
+import { CoucheAnnuler } from '@/components/chrome/CoucheAnnuler';
 import { Ouverture } from '@/components/chrome/Ouverture';
 import { SynchroProfil } from '@/features/reglages/components/SynchroProfil';
 import { CoucheAppel } from '@/features/presence/components/CoucheAppel';
@@ -225,6 +226,7 @@ function DispositionRacine() {
                   que soit l'écran ouvert. */}
               <CoucheAppel />
               <SynchroProfil />
+              <CoucheAnnuler />
             </GardeOnboarding>
             {/* Hors de l'onboarding, qui parle lui aussi au serveur, mais sous le
                 verrou. */}

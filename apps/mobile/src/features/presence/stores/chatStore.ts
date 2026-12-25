@@ -33,6 +33,13 @@ import {
   estProvisoire,
   fusionnerPage,
 } from '@/lib/conversation';
+import {
+  estPassagere,
+  mettreEnAttente,
+  prochainEnvoi,
+  tropAncien,
+} from '@/lib/envois';
+import { detacher, supprimerAvecRetour } from '@/lib/suppression';
 import { stockageDiffere } from '@/lib/stockageDiffere';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
@@ -47,6 +54,7 @@ import {
   reagirServeur,
   retirerMessageServeur,
   type ClesDuCouple,
+  type EnvoiLocal,
   type EpingleServeur,
   type MessageScelle,
 } from '../api/chat.api';
@@ -103,9 +111,11 @@ interface EtatChat {
   /** Demande des messages désignés, une seule fois chacun. */
   chercherAnnexes: (coupleId: string, ids: readonly string[]) => Promise<void>;
   retenirNote: (repere?: RepereNote) => void;
-  /** Retente un envoi resté en échec. */
+  /** Retente un envoi resté en échec, ou presse celui qui attend. */
   renvoyer: (coupleId: string, id: string) => Promise<void>;
-  /** Abandonne un envoi en échec. Il n'existe que sur ce téléphone. */
+  /** Fait partir tout ce qui attend le réseau, dans l'ordre d'écriture. */
+  reprendreLesEnvois: (coupleId: string, moiId: string) => Promise<void>;
+  /** Abandonne un envoi qui n'est pas parti. Il n'existe que sur ce téléphone. */
   supprimerLocal: (id: string) => void;
   /**
    * Pose le message dans le fil, puis l'envoie. Rend faux s'il n'a pas pu
@@ -188,13 +198,15 @@ const sansAudio = (m: MessageScelle): MessageScelle =>
 
 /**
  * Le cache tel qu'on le retrouve. Un envoi « en cours » ne l'est plus :
- * l'application a été fermée avant la réponse, c'est à la personne de décider.
+ * l'application a été fermée avant la réponse. Il repartira, et le serveur
+ * reconnaît à son `idClient` celui qu'il avait déjà reçu.
  */
 const reprendreLeCache = (messages: MessageScelle[]): MessageScelle[] =>
-  messages.flatMap((m) => {
-    if (!estProvisoire(m.id)) return [sansAudio(m)];
-    return m.envoi ? [{ ...m, envoi: { ...m.envoi, etat: 'echec' as const } }] : [];
-  });
+  mettreEnAttente(
+    messages
+      .filter((m) => !estProvisoire(m.id) || m.envoi)
+      .map((m) => (estProvisoire(m.id) ? m : sansAudio(m))),
+  );
 
 const nonLu = (m: MessageScelle, moiId: string): boolean =>
   m.auteurId !== moiId && !m.luLe && !m.retireLe;
@@ -213,7 +225,7 @@ export const useChat = create<EtatChat>()(
       /** Les pages se demandent l'une après l'autre : chacune donne la suivante. */
       let pages: Promise<unknown> = Promise.resolve();
       /** Les envois aussi, pour arriver dans l'ordre où on les a écrits. */
-      let envois: Promise<unknown> = Promise.resolve();
+      let envois: Promise<void> = Promise.resolve();
       /** Annexes déjà demandées : une absence ne se redemande pas en boucle. */
       const demandees = new Set<string>();
 
@@ -354,15 +366,57 @@ export const useChat = create<EtatChat>()(
           ),
         }));
 
-      const expedierUn = async (coupleId: string, id: string, garder: boolean) => {
-        const local = get().messages.find((m) => m.id === id);
-        if (local?.envoi?.etat !== 'en_cours') return;
+      const modifierLEnvoi = (
+        id: string,
+        suite: (m: MessageScelle & { envoi: EnvoiLocal }) => MessageScelle,
+      ) =>
+        set((e) => ({
+          messages: e.messages.map((m) =>
+            m.id === id && m.envoi ? suite({ ...m, envoi: m.envoi }) : m,
+          ),
+        }));
+
+      /**
+       * L'autre a changé de téléphone : scellé pour l'ancien, le message
+       * arriverait illisible.
+       */
+      const accorderLaCle = async (
+        local: MessageScelle & { envoi: EnvoiLocal },
+      ): Promise<MessageScelle & { envoi: EnvoiLocal }> => {
+        const autre = get().cles?.autre;
+        if (!autre || local.envoi.clePour === autre) return local;
+        const ancienne = await cleDeMessages(local.envoi.clePour);
+        const clair = ouvrirMessage(ancienne, local.enveloppe);
+        const audio = local.vocal ? await lireAudioScelle(local.id) : undefined;
+        const audioClair = audio ? ouvrirMessage(ancienne, audio) : undefined;
+        const cle = await cleDeMessages(autre);
+        if (audioClair) await garderAudioScelle(local.id, sceller(cle, audioClair));
+        return {
+          ...local,
+          enveloppe: sceller(cle, clair),
+          envoi: { ...local.envoi, clePour: autre },
+        };
+      };
+
+      /** Faux si le réseau a lâché : la suite de la file attendra aussi. */
+      const expedierUn = async (coupleId: string, depart: MessageScelle) => {
+        const { id, envoi } = depart;
+        if (!envoi) return true;
+        if (envoi.etat === 'attente' && tropAncien(depart.envoyeLe)) {
+          marquerEchec(id);
+          return true;
+        }
         try {
+          const local = await accorderLaCle({
+            ...depart,
+            envoi: { ...envoi, etat: 'en_cours' },
+          });
+          modifierLEnvoi(id, () => local);
           const audioScelle = local.vocal ? await lireAudioScelle(id) : undefined;
           if (local.vocal && !audioScelle) {
             marquerEchec(id);
             set({ erreur: 'L’enregistrement n’est plus sur ce téléphone.' });
-            return;
+            return true;
           }
           const envoye = await envoyerEnveloppe(coupleId, local.enveloppe, {
             idClient: local.envoi.idClient,
@@ -385,24 +439,48 @@ export const useChat = create<EtatChat>()(
           if (local.vocal && get().messages.some((m) => m.id === envoye.id)) {
             void adopterVocal(id, envoye.id);
           }
+          return true;
         } catch (erreur) {
-          if (garder) marquerEchec(id);
-          else set((e) => ({ messages: e.messages.filter((m) => m.id !== id) }));
-          // La bulle dit déjà « Non envoyé » : une panne de réseau n'a pas
-          // besoin d'un second message.
           if (estHorsLigne(erreur)) set({ horsLigne: true });
-          else if (garder) set({ erreur: messageLisible(erreur) });
+          // L'horloge de la bulle dit l'attente : pas besoin d'un message.
+          if (estPassagere(erreur)) return false;
+          if (envoi.ephemere) {
+            set((e) => ({ messages: e.messages.filter((m) => m.id !== id) }));
+          } else {
+            marquerEchec(id);
+            set({ erreur: messageLisible(erreur) });
+          }
+          return true;
         }
       };
 
-      const expedier = (coupleId: string, id: string, garder = true) => {
-        envois = envois.then(() => expedierUn(coupleId, id, garder));
+      /**
+       * Vide la file, dans l'ordre d'écriture. Au premier signe que le réseau
+       * manque, tout le reste attend : le suivant ne doit pas passer devant.
+       */
+      const expedier = (coupleId: string, moiId: string): Promise<void> => {
+        const suite = envois.then(async () => {
+          for (;;) {
+            // Un autre compte s'est connecté : ces messages ne sont pas à lui.
+            const { cachePour, messages } = get();
+            if (cachePour && cachePour !== moiId) return;
+            const local = prochainEnvoi(messages, moiId);
+            if (!local) return;
+            if (!(await expedierUn(coupleId, local))) {
+              set((e) => ({ messages: mettreEnAttente(e.messages) }));
+              return;
+            }
+          }
+        });
+        envois = suite;
+        return suite;
       };
 
       const nouvelEnvoi = (
         moiId: string,
         enveloppe: string,
         clePour: string,
+        ephemere = false,
       ): MessageScelle => {
         const idClient = Crypto.randomUUID();
         return {
@@ -410,7 +488,12 @@ export const useChat = create<EtatChat>()(
           auteurId: moiId,
           enveloppe,
           envoyeLe: new Date().toISOString(),
-          envoi: { idClient, clePour, etat: 'en_cours' },
+          envoi: {
+            idClient,
+            clePour,
+            etat: 'en_cours',
+            ...(ephemere ? { ephemere } : {}),
+          },
         };
       };
 
@@ -549,10 +632,15 @@ export const useChat = create<EtatChat>()(
             const charge = JSON.stringify({ type, texte: propre, repondA });
             // Le message paraît dans le fil **avant** la réponse du serveur :
             // sans rien voir bouger, on réappuyait, et il partait plusieurs fois.
-            const local = nouvelEnvoi(moiId, sceller(cle, charge), autre);
+            // La trace d'un appel ne se renvoie pas plus tard : elle s'efface.
+            const local = nouvelEnvoi(
+              moiId,
+              sceller(cle, charge),
+              autre,
+              type === 'appel',
+            );
             set((e) => ({ messages: [...e.messages, local] }));
-            // La trace d'un appel ne se renvoie pas à la main : elle s'efface.
-            expedier(coupleId, local.id, type !== 'appel');
+            void expedier(coupleId, moiId);
             return true;
           } catch (erreur) {
             set({ erreur: messageLisible(erreur) });
@@ -562,48 +650,41 @@ export const useChat = create<EtatChat>()(
 
         async renvoyer(coupleId, id) {
           const local = get().messages.find((m) => m.id === id);
-          const autre = get().cles?.autre;
-          if (local?.envoi?.etat !== 'echec') return;
-          if (!autre) {
-            set({ erreur: SANS_CLE });
-            return;
-          }
-
+          if (!local?.envoi) return;
           set({ erreur: undefined });
-          try {
-            let { enveloppe } = local;
-            if (local.envoi.clePour !== autre) {
-              // L'autre a changé de téléphone : scellé pour l'ancien, le
-              // message arriverait illisible.
-              const ancienne = await cleDeMessages(local.envoi.clePour);
-              const clair = ouvrirMessage(ancienne, enveloppe);
-              const audio = local.vocal ? await lireAudioScelle(id) : undefined;
-              const audioClair = audio ? ouvrirMessage(ancienne, audio) : undefined;
-              const cle = await cleDeMessages(autre);
-              if (audioClair) await garderAudioScelle(id, sceller(cle, audioClair));
-              enveloppe = sceller(cle, clair);
-            }
+          if (local.envoi.etat === 'echec') {
+            // Au bas du fil : il part maintenant, pas à l'heure où il a échoué.
             const repris: MessageScelle = {
               ...local,
-              enveloppe,
               envoyeLe: new Date().toISOString(),
-              envoi: { ...local.envoi, clePour: autre, etat: 'en_cours' },
+              envoi: { ...local.envoi, etat: 'en_cours' },
             };
             set((e) => ({
-              messages: e.messages.some((m) => m.id === id)
-                ? [...e.messages.filter((m) => m.id !== id), repris]
-                : e.messages,
+              messages: [...e.messages.filter((m) => m.id !== id), repris],
             }));
-            expedier(coupleId, id);
-          } catch (erreur) {
-            set({ erreur: messageLisible(erreur) });
           }
+          await expedier(coupleId, local.auteurId);
         },
+
+        reprendreLesEnvois: (coupleId, moiId) => expedier(coupleId, moiId),
 
         supprimerLocal(id) {
           if (!estProvisoire(id)) return;
-          set((e) => ({ messages: e.messages.filter((m) => m.id !== id) }));
-          void oublierVocal(id);
+          const { cachePour } = get();
+          supprimerAvecRetour({
+            id,
+            libelle: 'Message supprimé',
+            masquer: () => {
+              const { reste, remettre } = detacher(get().messages, id);
+              set({ messages: reste });
+              return () => {
+                if (get().cachePour === cachePour) {
+                  set((e) => ({ messages: remettre(e.messages) }));
+                }
+              };
+            },
+            operation: () => oublierVocal(id),
+          });
         },
 
         async marquerLus(coupleId) {
@@ -699,7 +780,7 @@ export const useChat = create<EtatChat>()(
             // seul exemplaire tant que le serveur n'a pas répondu.
             await garderAudioScelle(local.id, audioScelle);
             set((e) => ({ messages: [...e.messages, local] }));
-            expedier(coupleId, local.id);
+            void expedier(coupleId, moiId);
             return true;
           } catch (erreur) {
             set({ erreur: messageLisible(erreur) });

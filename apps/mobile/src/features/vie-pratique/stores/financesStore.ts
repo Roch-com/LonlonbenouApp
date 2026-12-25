@@ -24,6 +24,7 @@ import {
   type ReglesPartage,
 } from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
+import { detacher, sansMasques, supprimerAvecRetour } from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import { cleDeMessages } from '@/features/presence/services/clesMessages';
 import { useChat } from '@/features/presence/stores/chatStore';
@@ -110,7 +111,7 @@ interface EtatFinances {
     jour: string,
     contenu: ContenuDepense,
   ) => Promise<boolean>;
-  supprimer: (coupleId: string, moiId: string, id: string) => Promise<boolean>;
+  supprimer: (coupleId: string, moiId: string, id: string) => boolean;
   ajouterFacture: (
     coupleId: string,
     moiId: string,
@@ -132,11 +133,7 @@ interface EtatFinances {
     id: string,
     action: 'arreter' | 'reprendre',
   ) => Promise<boolean>;
-  supprimerFacture: (
-    coupleId: string,
-    moiId: string,
-    id: string,
-  ) => Promise<boolean>;
+  supprimerFacture: (coupleId: string, moiId: string, id: string) => boolean;
   definirBudget: (
     coupleId: string,
     moiId: string,
@@ -164,8 +161,8 @@ export const useFinances = create<EtatFinances>()(
         const vue = await lireFinances(coupleId);
         set({
           reglages: vue.reglages,
-          scellees: vue.depenses,
-          facturesScellees: vue.factures,
+          scellees: sansMasques(vue.depenses),
+          facturesScellees: sansMasques(vue.factures),
           budgetsScelles: vue.budgets,
           cachePour: moiId,
           synchroniseeLe: new Date().toISOString(),
@@ -198,6 +195,29 @@ export const useFinances = create<EtatFinances>()(
           return false;
         }
       };
+
+      /** Disparaît tout de suite, part au serveur quand le délai d'annulation expire. */
+      const retirer = (
+        coupleId: string,
+        moiId: string,
+        ou: 'scellees' | 'facturesScellees',
+        id: string,
+        libelle: string,
+        operation: () => Promise<unknown>,
+      ) =>
+        supprimerAvecRetour({
+          id,
+          libelle,
+          masquer: () => {
+            const { reste, remettre } = detacher<{ id: string }>(get()[ou], id);
+            set({ [ou]: reste, erreur: undefined });
+            return () => {
+              if (get().cachePour === moiId) set({ [ou]: remettre(get()[ou]) });
+            };
+          },
+          operation,
+          apres: () => relire(coupleId, moiId),
+        });
 
       /** Déjà supprimé par l'autre : c'est ce qu'on voulait, rien à signaler. */
       const effacer = (
@@ -308,7 +328,9 @@ export const useFinances = create<EtatFinances>()(
           ),
 
         supprimer: (coupleId, moiId, id) =>
-          effacer(coupleId, moiId, () => supprimerDepenseServeur(coupleId, id)),
+          retirer(coupleId, moiId, 'scellees', id, 'Dépense supprimée', () =>
+            supprimerDepenseServeur(coupleId, id),
+          ),
 
         ajouterFacture: (coupleId, moiId, premiereEcheance, periodicite, contenu) =>
           ecrireScelle(coupleId, moiId, contenu, (scelle) =>
@@ -339,7 +361,14 @@ export const useFinances = create<EtatFinances>()(
           ),
 
         supprimerFacture: (coupleId, moiId, id) =>
-          effacer(coupleId, moiId, () => supprimerFactureServeur(coupleId, id)),
+          retirer(
+            coupleId,
+            moiId,
+            'facturesScellees',
+            id,
+            'Facture supprimée',
+            () => supprimerFactureServeur(coupleId, id),
+          ),
 
         // Un nombre seul se scelle mal à relire : on garde un objet, comme pour
         // les dépenses, pour pouvoir l'étendre sans migration.

@@ -15,6 +15,7 @@ import { persist } from 'zustand/middleware';
 import { LONGUEUR_NONCE, ouvrirMessage, scellerMessage } from '@lonlonbenu/shared';
 import * as Crypto from 'expo-crypto';
 import { stockage } from '@/lib/stockage';
+import { detacher, sansMasques, supprimerAvecRetour } from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
   changerEtatAlerteServeur,
@@ -24,6 +25,7 @@ import {
   faireUnCheckInServeur,
   lirePresence,
   retirerDeLaPresence,
+  type CheckInServeur,
   type VuePresenceServeur,
 } from '../api/presence.api';
 import { cleDeMessages } from '../services/clesMessages';
@@ -63,6 +65,7 @@ interface EtatPresence {
     moiId: string,
     quoi: Parameters<typeof retirerDeLaPresence>[1],
   ) => Promise<boolean>;
+  supprimerCheckIn: (coupleId: string, moiId: string, id: string) => boolean;
   declencherSos: (
     coupleId: string,
     moiId: string,
@@ -99,8 +102,9 @@ export const usePresence = create<EtatPresence>()(
   persist(
     (set, get) => {
       const relire = async (coupleId: string, moiId: string) => {
+        const vue = await lirePresence(coupleId);
         set({
-          vue: await lirePresence(coupleId),
+          vue: { ...vue, checkIns: sansMasques(vue.checkIns) },
           cachePour: moiId,
           synchroniseeLe: new Date().toISOString(),
           horsLigne: false,
@@ -175,6 +179,29 @@ export const usePresence = create<EtatPresence>()(
 
         retirer: (coupleId, moiId, quoi) =>
           ecrire(coupleId, moiId, () => retirerDeLaPresence(coupleId, quoi)),
+
+        supprimerCheckIn: (coupleId, moiId, id) =>
+          supprimerAvecRetour({
+            id,
+            libelle: 'Check-in supprimé',
+            masquer: () => {
+              const poser = (
+                suite: (c: readonly CheckInServeur[]) => CheckInServeur[],
+              ) =>
+                set((e) =>
+                  e.vue
+                    ? { vue: { ...e.vue, checkIns: suite(e.vue.checkIns) } }
+                    : e,
+                );
+              const { reste, remettre } = detacher(get().vue?.checkIns ?? [], id);
+              poser(() => reste);
+              return () => {
+                if (get().cachePour === moiId) poser(remettre);
+              };
+            },
+            operation: () => retirerDeLaPresence(coupleId, `check-ins/${id}`),
+            apres: () => relire(coupleId, moiId),
+          }),
 
         declencherSos: (coupleId, moiId, lieu, message) =>
           ecrire(coupleId, moiId, async () =>

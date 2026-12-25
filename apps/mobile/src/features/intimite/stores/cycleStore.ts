@@ -24,9 +24,11 @@ import type {
   JourneeCycle,
   NiveauCycle,
   OuvertureCycle,
+  Regles,
   TypeSymptome,
 } from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
+import { detacher, sansMasques, supprimerAvecRetour } from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
   arreterCycleServeur,
@@ -56,6 +58,14 @@ function sansDetails(vue?: VueCycleServeur): VueCycleServeur | undefined {
   }
   const garde = { ...vue.vue, details: undefined, ressenti: undefined };
   return { role: 'partenaire', vue: garde };
+}
+
+/** Change les règles notées. La vue du partenaire n'en porte pas. */
+function avecRegles<V extends VueCycleServeur | undefined>(
+  vue: V,
+  suite: (regles: Regles[]) => Regles[],
+): V {
+  return vue?.role === 'porteuse' ? { ...vue, regles: suite(vue.regles) } : vue;
 }
 
 interface EtatCycleStore {
@@ -118,11 +128,7 @@ interface EtatCycleStore {
     journee: JourneeCycle,
   ) => Promise<boolean>;
   arreter: (coupleId: string, moiId: string) => Promise<boolean>;
-  supprimerRegles: (
-    coupleId: string,
-    moiId: string,
-    id: string,
-  ) => Promise<boolean>;
+  supprimerRegles: (coupleId: string, moiId: string, id: string) => boolean;
   noterSymptome: (
     coupleId: string,
     moiId: string,
@@ -146,7 +152,7 @@ export const useCycle = create<EtatCycleStore>()(
       const relire = async (coupleId: string, moiId: string) => {
         const vue = await lireCycle(coupleId);
         set({
-          vue,
+          vue: avecRegles(vue, sansMasques),
           cachePour: moiId,
           synchroniseeLe: new Date().toISOString(),
           horsLigne: false,
@@ -239,7 +245,25 @@ export const useCycle = create<EtatCycleStore>()(
           ecrire(coupleId, moiId, () => arreterCycleServeur(coupleId)),
 
         supprimerRegles: (coupleId, moiId, id) =>
-          ecrire(coupleId, moiId, () => supprimerReglesServeur(coupleId, id)),
+          supprimerAvecRetour({
+            id,
+            libelle: 'Entrée supprimée',
+            masquer: () => {
+              const { vue } = get();
+              const { reste, remettre } = detacher(
+                vue?.role === 'porteuse' ? vue.regles : [],
+                id,
+              );
+              set({ vue: avecRegles(vue, () => reste), erreur: undefined });
+              return () => {
+                if (get().cachePour === moiId) {
+                  set((e) => ({ vue: avecRegles(e.vue, remettre) }));
+                }
+              };
+            },
+            operation: () => supprimerReglesServeur(coupleId, id),
+            apres: () => relire(coupleId, moiId),
+          }),
 
         noterSymptome: (coupleId, moiId, date, type, intensite, note) =>
           ecrire(coupleId, moiId, () =>

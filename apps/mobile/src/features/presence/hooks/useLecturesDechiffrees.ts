@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { ouvrirMessage, type TypeMessage } from '@lonlonbenu/shared';
 import { creerOuvreur, oublierLesClesDeLigne } from '@/lib/conversation';
+import type { EtatEnvoi } from '@/lib/envois';
 import type { MessageScelle } from '../api/chat.api';
 import { cleDeMessages } from '../services/clesMessages';
 import { useChat } from '../stores/chatStore';
@@ -86,7 +87,7 @@ export interface MessageLisible {
    */
   vocal?: { dureeS: number };
   /** Pas encore confirmé par le serveur. */
-  envoi?: 'en_cours' | 'echec';
+  envoi?: EtatEnvoi;
 }
 
 /** Ouvert avant le premier affichage : un peu plus d'un écran de bulles. */

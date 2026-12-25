@@ -142,6 +142,7 @@ export function FicheProjet({
             libelle: 'Supprimer',
             icone: 'trash-2',
             grave: true,
+            annulable: true,
             onPress: () => supprimerJalon(coupleId, moiId, id, etape.id),
           },
         ]}
@@ -208,6 +209,7 @@ export function FicheProjet({
           libelle: 'Supprimer',
           icone: 'trash-2',
           grave: true,
+          annulable: true,
           ...(projet.jalons.length > 0 || budget
             ? { consequence: 'Ses étapes et son enveloppe partent avec lui.' }
             : {}),

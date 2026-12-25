@@ -25,7 +25,7 @@ export function AlertesConversation({ prenomAutre }: { prenomAutre: string }) {
   const texte =
     erreur ??
     (horsLigne
-      ? 'Hors ligne. Rien ne peut partir pour l’instant.'
+      ? 'Hors ligne. Vos messages partiront au retour du réseau.'
       : pret
         ? undefined
         : mienne

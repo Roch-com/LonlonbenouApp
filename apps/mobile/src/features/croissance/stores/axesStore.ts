@@ -18,12 +18,14 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type {
-  AxeVisible,
-  NiveauImportance,
-  ThemeAxe,
-} from '@lonlonbenu/shared';
+import type { AxeVisible, NiveauImportance, ThemeAxe } from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
+import {
+  detacher,
+  ENCORE_LA,
+  sansMasques,
+  supprimerAvecRetour,
+} from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import {
   cloturerServeur,
@@ -71,6 +73,8 @@ interface EtatAxes {
   retirerMaPart: (coupleId: string, axeId: string) => Promise<boolean>;
   /** Supprime, ou propose de le faire si l'autre y a écrit. Le serveur tranche. */
   supprimer: (coupleId: string, axeId: string) => Promise<boolean>;
+  /** Personne d'autre n'y a rien laissé : il part, avec le temps d'annuler. */
+  supprimerSeul: (coupleId: string, moiId: string, axeId: string) => boolean;
   /** Renonce à la suppression proposée, ou la décline. */
   garder: (coupleId: string, axeId: string) => Promise<boolean>;
   vider: () => void;
@@ -127,7 +131,7 @@ export const useAxes = create<EtatAxes>()(
           try {
             const axes = await listerAxes(coupleId);
             set({
-              axes,
+              axes: sansMasques(axes),
               cachePour: moiId,
               synchroniseeLe: new Date().toISOString(),
               horsLigne: false,
@@ -171,6 +175,29 @@ export const useAxes = create<EtatAxes>()(
 
         supprimer: (coupleId, axeId) =>
           ecrire(() => retirerDeLAxeServeur(coupleId, axeId, ''), axeId),
+
+        supprimerSeul: (coupleId, moiId, axeId) =>
+          supprimerAvecRetour({
+            id: axeId,
+            libelle: 'Axe supprimé',
+            masquer: () => {
+              const { reste, remettre } = detacher(get().axes, axeId);
+              set({ axes: reste, erreur: undefined });
+              return () => {
+                if (get().cachePour === moiId) {
+                  set((e) => ({ axes: remettre(e.axes) }));
+                }
+              };
+            },
+            operation: async () => {
+              // L'autre y a écrit pendant le délai : le serveur garde l'axe et
+              // en fait une proposition. On le remontre.
+              const axe = await retirerDeLAxeServeur(coupleId, axeId, '');
+              if (!axe) return undefined;
+              if (get().cachePour === moiId) fusionner(axe);
+              return ENCORE_LA;
+            },
+          }),
 
         garder: (coupleId, axeId) =>
           ecrire(() => retirerDeLAxeServeur(coupleId, axeId, 'suppression')),

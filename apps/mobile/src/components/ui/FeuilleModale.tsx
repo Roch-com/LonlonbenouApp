@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BandeauAnnuler } from './BandeauAnnuler';
 import { Texte } from './Texte';
 import { durees, espacements, margeEcran, ombres, rayons } from '@/design/theme';
 import type { Theme } from '@lonlonbenu/shared';
@@ -103,6 +104,8 @@ export function FeuilleModale({
           >
             {children}
           </ScrollView>
+          {/* Celui de la racine passe derrière la feuille. */}
+          <BandeauAnnuler />
         </Animated.View>
       </View>
     </Modal>

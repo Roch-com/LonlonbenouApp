@@ -28,6 +28,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { dansLeRayon, type Position } from '@lonlonbenu/shared';
 import { identifiant, stockage } from '@/lib/stockage';
+import { detacher, supprimerAvecRetour } from '@/lib/suppression';
 
 export interface LieuFavori {
   id: string;
@@ -112,10 +113,18 @@ export const useLieux = create<EtatLieux>()(
       },
 
       supprimer(id) {
-        set((e) => ({
-          lieux: e.lieux.filter((l) => l.id !== id),
-          dernierLieuId: e.dernierLieuId === id ? undefined : e.dernierLieuId,
-        }));
+        supprimerAvecRetour({
+          id,
+          libelle: 'Lieu supprimé',
+          masquer: () => {
+            const { reste, remettre } = detacher(get().lieux, id);
+            set((e) => ({
+              lieux: reste,
+              dernierLieuId: e.dernierLieuId === id ? undefined : e.dernierLieuId,
+            }));
+            return () => set((e) => ({ lieux: remettre(e.lieux) }));
+          },
+        });
       },
 
       lieuPour(position) {

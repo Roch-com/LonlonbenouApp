@@ -383,6 +383,21 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
       - Une logique mobile à tester vit dans `apps/mobile/src/lib`, sans
         importer de module natif, même indirectement.
 
+- [x] « Annuler » après une suppression, et renvoi automatique des messages.
+      Ce qu'il ne faut pas défaire :
+
+      - **Rien ne part au serveur avant la fin du délai** (`lib/suppression.ts`) :
+        annuler n'a rien à recréer, et l'autre n'est prévenu de rien. Toute
+        liste relue du serveur passe par `sansMasques`. L'application rangée ou
+        déconnectée conclut tout de suite.
+      - Une suppression `annulable` ne pose pas de question, sauf si elle a une
+        `consequence` à dire. Retirer un message **pour les deux** reste
+        immédiat : l'autre pourrait le lire pendant le délai.
+      - Les messages partent par une file, **dans l'ordre d'écriture**
+        (`lib/envois.ts`) : au premier échec réseau, la suite attend aussi.
+        `idClient` évite les doublons. Passé un jour, ou sur un refus du
+        serveur, c'est à la personne de décider.
+
 ### Ce qui reste, et pourquoi
 
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le

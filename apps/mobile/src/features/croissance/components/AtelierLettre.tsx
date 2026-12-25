@@ -93,6 +93,7 @@ export function AtelierLettre({
               libelle: 'Supprimer',
               icone: 'trash-2',
               grave: true,
+              annulable: true,
               onPress: () => {
                 garderLaReprise(choisi.id);
                 onSupprimer(choisi.id);

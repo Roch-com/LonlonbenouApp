@@ -24,6 +24,7 @@ import {
   type SouvenirScelle,
 } from '@lonlonbenu/shared';
 import { stockage } from '@/lib/stockage';
+import { detacher, sansMasques, supprimerAvecRetour } from '@/lib/suppression';
 import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import { cleDeMessages } from '@/features/presence/services/clesMessages';
 import { useChat } from '@/features/presence/stores/chatStore';
@@ -86,7 +87,7 @@ interface EtatSouvenirs {
       ajoutees: readonly string[];
     },
   ) => Promise<boolean>;
-  supprimer: (coupleId: string, moiId: string, id: string) => Promise<boolean>;
+  supprimer: (coupleId: string, moiId: string, id: string) => boolean;
   vider: () => void;
 }
 
@@ -96,7 +97,7 @@ export const useSouvenirs = create<EtatSouvenirs>()(
       const relire = async (coupleId: string, moiId: string) => {
         const { souvenirs, photosPossibles } = await listerSouvenirs(coupleId);
         set({
-          scelles: souvenirs,
+          scelles: sansMasques(souvenirs),
           photosPossibles: photosPossibles ?? false,
           cachePour: moiId,
           synchroniseeLe: new Date().toISOString(),
@@ -202,7 +203,8 @@ export const useSouvenirs = create<EtatSouvenirs>()(
               // serveur, sans quoi une photo que l'autre vient d'ajouter
               // disparaîtrait.
               await relire(coupleId, moiId);
-              const actuelles = get().scelles.find((s) => s.id === id)?.photos ?? [];
+              const actuelles =
+                get().scelles.find((s) => s.id === id)?.photos ?? [];
               photos = [
                 ...actuelles.filter((p) => !retirees.includes(p)),
                 ...nouvelles,
@@ -226,17 +228,22 @@ export const useSouvenirs = create<EtatSouvenirs>()(
           }
         },
 
-        async supprimer(coupleId, moiId, id) {
-          set({ erreur: undefined });
-          try {
-            await supprimerSouvenirServeur(coupleId, id);
-            await relire(coupleId, moiId);
-            return true;
-          } catch (erreur) {
-            set({ erreur: messageLisible(erreur) });
-            return false;
-          }
-        },
+        supprimer: (coupleId, moiId, id) =>
+          supprimerAvecRetour({
+            id,
+            libelle: 'Souvenir supprimé',
+            masquer: () => {
+              const { reste, remettre } = detacher(get().scelles, id);
+              set({ scelles: reste, erreur: undefined });
+              return () => {
+                if (get().cachePour === moiId) {
+                  set((e) => ({ scelles: remettre(e.scelles) }));
+                }
+              };
+            },
+            operation: () => supprimerSouvenirServeur(coupleId, id),
+            apres: () => relire(coupleId, moiId),
+          }),
 
         vider: () => {
           oublierLesPhotos();

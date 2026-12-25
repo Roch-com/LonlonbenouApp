@@ -49,6 +49,7 @@ import { useProfil } from '../stores/profilStore';
 import { useSessionServeur } from '../stores/sessionServeurStore';
 import { useVerrou } from '../stores/verrouStore';
 import { couperSurLeServeur } from '@/lib/coupure';
+import { abandonnerLesSuppressions, conclure } from '@/lib/suppression';
 import { effacerVerificateur } from './secretVerrou';
 import { effacerLaPaire } from '@/features/presence/services/clesMessages';
 
@@ -89,6 +90,7 @@ const ESPACES_PERSISTES = [
  * Lève si le serveur n'a pas confirmé. Rien n'a alors été touché.
  */
 export async function dissocierLeCouple(): Promise<void> {
+  await conclure();
   if (!sansCompte()) await couperSurLeServeur(appeler);
   await viderCeTelephone();
 }
@@ -108,6 +110,8 @@ function sansCompte(): boolean {
 export async function viderCeTelephone({
   garderLeVerrou = false,
 } = {}): Promise<void> {
+  abandonnerLesSuppressions();
+
   // 0. Plus aucune position ne part, même l'application fermée.
   await arreterLeSuivi().catch(() => undefined);
   await desarmerLeGeofencing().catch(() => undefined);

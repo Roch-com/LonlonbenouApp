@@ -36,7 +36,7 @@ export function FicheEvenement({
   const [coupleId, moiId] = useIdentifiants();
   const { prenomDe } = usePersonnes();
   const evenement = useViePratique((e) => e.evenements.find((x) => x.id === id));
-  const supprimer = useViePratique((e) => e.supprimerEvenement);
+  const supprimer = useViePratique((e) => e.retirerEvenement);
   const erreur = useViePratique((e) => e.erreur);
   const [edition, setEdition] = useState(false);
 
@@ -78,6 +78,7 @@ export function FicheEvenement({
           libelle: 'Supprimer',
           icone: 'trash-2',
           grave: true,
+          annulable: true,
           ...(retour ? { consequence: 'Toutes ses dates disparaîtront.' } : {}),
           onPress: () => supprimer(coupleId, moiId, evenement.id),
         },

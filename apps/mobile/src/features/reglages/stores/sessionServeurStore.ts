@@ -26,6 +26,7 @@ import {
 } from '../services/secretsSession';
 import { nomAppareil } from '../services/nomAppareil';
 import { effacerLesBrouillons } from '@/lib/brouillons';
+import { conclure } from '@/lib/suppression';
 import { usePush } from './pushStore';
 
 export type EtatSessionServeur =
@@ -216,6 +217,8 @@ export const useSessionServeur = create<EtatSessionStore>()((set, get) => {
     },
 
     async seDeconnecter() {
+      // Une suppression encore annulable ne pourrait plus partir ensuite.
+      await conclure();
       const refresh = await lireRafraichissement();
       try {
         await appeler('/oauth/revoke', {

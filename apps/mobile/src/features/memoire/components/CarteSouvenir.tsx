@@ -133,10 +133,10 @@ export function CarteSouvenir({ souvenir, cle }: Props) {
             libelle: 'Supprimer',
             icone: 'trash-2',
             grave: true,
-            consequence:
-              photos && photos.length > 0
-                ? 'Ses photos aussi, chez vous deux.'
-                : 'Chez vous deux.',
+            annulable: true,
+            ...(photos && photos.length > 0
+              ? { consequence: 'Ses photos aussi, chez vous deux.' }
+              : {}),
             onPress: () => supprimer(coupleId!, partenaireId!, souvenir.id),
           },
         ]}

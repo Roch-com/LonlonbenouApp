@@ -177,9 +177,10 @@ export function HistoriqueCycle({ coupleId, moiId, vue, lectureSeule }: Props) {
             libelle="Supprimer cette entrée"
             ton="discret"
             disabled={enCours}
-            onPress={() =>
-              void executer(() => supprimerRegles(coupleId, moiId, choisi!.id))
-            }
+            onPress={() => {
+              supprimerRegles(coupleId, moiId, choisi!.id);
+              setChoisi(undefined);
+            }}
           />
         </View>
       </FeuilleModale>

@@ -14,6 +14,8 @@ export interface ActionFeuille {
   icone: keyof typeof Feather.glyphMap;
   /** Irréversible : une question est posée avant d'agir. */
   grave?: boolean;
+  /** Suivie du bandeau « Annuler » : sans conséquence à dire, pas de question. */
+  annulable?: boolean;
   /** La question. Par défaut : « Supprimer « titre » ? » avec le libellé. */
   question?: string;
   /** Une ligne sous la question, si la conséquence n'est pas évidente. */
@@ -47,8 +49,9 @@ interface Props {
 /**
  * La fiche d'un élément : ce qu'il est, et ce qu'on peut en faire.
  *
- * Une action grave demande une seconde réponse, qui nomme l'élément. Rien de ce
- * que le couple a écrit ne disparaît sur un effleurement.
+ * Une action grave demande une seconde réponse, qui nomme l'élément, ou laisse
+ * le temps d'annuler. Rien de ce que le couple a écrit ne disparaît sur un
+ * effleurement.
  */
 export function FeuilleActions({
   visible,
@@ -152,7 +155,7 @@ export function FeuilleActions({
             }}
             disabled={!!enCours}
             onPress={() =>
-              action.grave ? setAConfirmer(action) : void executer(action)
+              demande(action) ? setAConfirmer(action) : void executer(action)
             }
             style={({ pressed }) => [
               styles.action,
@@ -178,6 +181,9 @@ export function FeuilleActions({
     </FeuilleModale>
   );
 }
+
+const demande = (action: ActionFeuille): boolean =>
+  !!action.grave && (!action.annulable || !!action.consequence);
 
 const styles = stylesDynamiques(({ colors }: Theme) => ({
   detail: { gap: espacements.sm, marginBottom: espacements.md },

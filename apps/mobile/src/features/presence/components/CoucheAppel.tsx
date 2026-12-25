@@ -6,6 +6,7 @@ import type { EpingleServeur, MessageScelle } from '../api/chat.api';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
 import { useOuvertureNotifications } from '@/features/reglages/hooks/useOuvertureNotifications';
 import { useSynchroPreferences } from '@/features/reglages/hooks/useSynchroPreferences';
+import { useRepriseDesEnvois } from '../hooks/useRepriseDesEnvois';
 import { AppelEcran } from '../screens/AppelEcran';
 
 /**
@@ -42,6 +43,7 @@ export function CoucheAppel() {
   // notification ne doit pas permettre de passer à côté.
   useOuvertureNotifications();
   useSynchroPreferences();
+  useRepriseDesEnvois();
 
   const appel = useAppels((e) => e.appel);
   const brancher = useAppels((e) => e.brancher);

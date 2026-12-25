@@ -47,6 +47,7 @@ export function SectionAxes() {
   const modifier = useAxes((e) => e.modifier);
   const retirerMaPart = useAxes((e) => e.retirerMaPart);
   const supprimer = useAxes((e) => e.supprimer);
+  const supprimerSeul = useAxes((e) => e.supprimerSeul);
   const garder = useAxes((e) => e.garder);
 
   useEffect(() => {
@@ -116,6 +117,7 @@ export function SectionAxes() {
       }
       onRetirerMaPart={() => retirerMaPart(coupleId!, axe.id)}
       onSupprimer={() => supprimer(coupleId!, axe.id)}
+      onSupprimerSeul={() => supprimerSeul(coupleId!, partenaireId!, axe.id)}
       onGarder={() => void garder(coupleId!, axe.id)}
       onCloturer={() => void cloturer(coupleId!, axe.id, true)}
       onRouvrir={() => void cloturer(coupleId!, axe.id, false)}
