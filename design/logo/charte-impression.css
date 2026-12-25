@@ -196,6 +196,8 @@ body {
 }
 
 .index ol {
+  /* L'A4 passe sous le seuil de l'écran étroit, qui le mettrait sur deux colonnes. */
+  display: flex;
   flex-direction: column;
   gap: 0;
   max-width: none;
@@ -203,16 +205,16 @@ body {
 
 .index a {
   grid-template-columns: var(--marge) minmax(0, 1fr);
-  padding: 6mm 0;
+  padding: 5mm 0;
   border-bottom: 1px solid var(--filet);
   color: var(--texte);
   font-family: "Cormorant Garamond", Georgia, serif;
   font-size: 20pt;
   /*
    * Interligne fixée, pour que la page se calcule au lieu de se tâtonner :
-   * 259 mm utiles, moins 38 mm d'en-tête, laissent 221 mm pour dix entrées.
-   * Une entrée vaut 20 pt × 1,25 + 2 × 6 mm, soit 20,8 mm — les dix tiennent
-   * en 208 mm. Sans cela, l'interligne du corps de texte les portait à 27 mm
+   * 259 mm utiles, moins 38 mm d'en-tête, laissent 221 mm pour onze entrées.
+   * Une entrée vaut 20 pt × 1,25 + 2 × 5 mm, soit 18,8 mm — les onze tiennent
+   * en 207 mm. Sans cela, l'interligne du corps de texte les portait à 27 mm
    * et les dernières passaient seules sur la page suivante.
    */
   line-height: 1.25;
@@ -380,8 +382,9 @@ td.valeur { font-size: 8.4pt; }
 /* Le bouton ne mène nulle part sur du papier ; la piste des durées, si. */
 #rejouer { display: none !important; }
 
-.scene { padding: 11mm 8mm; }
-.scene svg { width: 102mm !important; }
+/* À cette taille, la scène tient sous l'introduction au lieu de la quitter. */
+.scene { padding: 7mm 8mm; }
+.scene svg { width: 86mm !important; }
 .piste { grid-template-columns: var(--marge) minmax(0, 1fr); column-gap: var(--gouttiere); margin-top: 8mm; }
 
 /* ---- Pied ---------------------------------------------------------------- */
@@ -441,12 +444,33 @@ td.valeur { font-size: 8.4pt; }
 #situation h3:last-of-type { break-before: page; margin-top: 0; }
 
 /*
- * La dernière section ouvre sa page.
- *
- * Sa queue débordait de deux lignes sur une quatorzième page qui ne portait
- * qu'elles et le pied. Lui donner sa page en fait une clôture, pas un reste.
+ * La dernière section suit « Les mots » : les deux remplissent la page de fin.
  */
-#fichiers { break-before: page; }
+#fichiers { break-before: auto; }
+
+/* Un titre ne quitte pas sa planche. */
+#interdits,
+#application { break-before: page; margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* ---- §10 Dans l'application ---------------------------------------------- */
+
+.duo .chassis { max-width: 42mm; }
+
+/* ---- Légendes ------------------------------------------------------------- */
+
+h3 { font-size: 9pt; font-weight: 600; }
+.vignette figcaption b,
+.legende b,
+.appareil figcaption b { font-size: 9pt; }
+.vignette p,
+.legende p,
+.appareil figcaption p,
+.interdit p,
+.pied { font-size: 8.2pt; line-height: 1.45; }
+code.nu { font-size: 6.9pt; white-space: nowrap; }
+#declinaisons .rang { padding: 4mm; }
+#declinaisons .rang svg { width: 13mm !important; }
+.rang .nom { font-size: 8pt; }
 
 /* ---- Finitions ------------------------------------------------------------ */
 

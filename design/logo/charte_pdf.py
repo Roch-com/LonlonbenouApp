@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Compose le PDF de la charte à partir de la page publiée.
+"""Compose le PDF de la charte à partir de sa source, `design/logo/charte.html`.
 
-La page web et le PDF sortent du **même fichier**. On ne recompose rien : on
-enveloppe la source dans un document complet — l'hébergeur d'artefacts fournit
-d'ordinaire cette enveloppe — et on lui ajoute la feuille d'impression.
+La page web et le PDF sortent du **même fichier**, rangé dans le dépôt : la
+première version n'existait que chez son hébergeur, et a dû être recomposée le
+jour où il a fallu la mettre à jour. On n'ajoute ici que la feuille d'impression.
 
 Usage :
-    python3 design/logo/charte_pdf.py <charte.html> <sortie.pdf>
+    python3 design/logo/charte_pdf.py design/logo/charte.html <sortie.pdf>
 """
 import io
 import os
@@ -21,28 +21,6 @@ NAVIGATEURS = [
     r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
 ]
 
-ENVELOPPE = '''<!doctype html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-  :root {{ color-scheme: light; }}
-  body {{ margin: 0; font: 14px system-ui, sans-serif; }}
-  img {{ max-width: 100%; }}
-  [hidden] {{ display: none !important; }}
-</style>
-</head>
-<body>
-{corps}
-<style>
-{impression}
-</style>
-</body>
-</html>
-'''
-
-
 def navigateur():
     for chemin in NAVIGATEURS:
         if os.path.exists(chemin):
@@ -56,7 +34,8 @@ def composer(source, feuille):
     # La feuille d'impression est déjà bornée par @page et les surcharges ;
     # l'envelopper dans @media print laisserait l'aperçu à l'écran intact et
     # n'appliquerait rien au rendu PDF sur certaines versions.
-    return ENVELOPPE.format(corps=corps, impression=impression)
+    avant, fin = corps.rsplit('</body>', 1)
+    return f'{avant}<style>\n{impression}\n</style>\n</body>{fin}'
 
 
 if __name__ == '__main__':

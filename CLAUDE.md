@@ -85,15 +85,18 @@ contours en SVG : les deux moitiés, leurs versions monochromes, le creux et la
 jointure. `Marque.tsx` en tire les déclinaisons (couleur, monochrome, inversée
 et les assemblages), `MarqueAnimee.tsx` l'ouverture.
 
-La charte complète — construction, déclinaisons, air minimal, interdits, cas
-d'usage et spécification du mouvement — est publiée :
-<https://claude.ai/code/artifact/1ad1721b-524d-49c1-abd3-dcb294289622>
+La charte complète (construction, déclinaisons, air minimal, interdits, cas
+d'usage, mouvement, langage des écrans) a pour source `design/logo/charte.html`.
+Elle est en ligne, en accès privé : <https://claude.ai/artifact/4kRBuEgDqZmQwDqVmY7Xpq>
 
-Elle existe aussi en PDF, `docs/LONLONBENU_Charte_Marque_Le_Creux.pdf`, engendré
-de la **même** page — seule change la feuille d'impression :
+L'ancienne adresse (`1ad1721b…`) porte la v1 et n'est plus modifiable : elle
+n'appartient pas au compte actuel.
+
+Le PDF s'engendre de la **même** page, seule s'ajoute la feuille d'impression.
+Après toute retouche, régénérer le PDF **et** remettre la page en ligne :
 
 ```
-python3 design/logo/charte_pdf.py <charte.html> docs/LONLONBENU_Charte_Marque_Le_Creux.pdf
+python3 design/logo/charte_pdf.py design/logo/charte.html docs/LONLONBENU_Charte_Marque_Le_Creux.pdf
 ```
 
 Deux choses à savoir si on y retouche. La feuille d'impression doit redéclarer
