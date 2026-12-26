@@ -109,10 +109,15 @@ export function creerDepotMemoire(): Depot {
 
   /** Les photos vivent à part, comme en base : le souvenir ne fait que les citer. */
   const avecPhotos = (souvenir: SouvenirScelle): SouvenirScelle => {
-    const ids = [...photos.values()]
-      .filter((p) => p.souvenirId === souvenir.id && !p.effaceLe)
-      .map((p) => p.id);
-    return { ...copie(souvenir), ...(ids.length > 0 ? { photos: ids } : {}) };
+    const siennes = [...photos.values()].filter(
+      (p) => p.souvenirId === souvenir.id && !p.effaceLe,
+    );
+    const videos = siennes.flatMap((p) => (p.dureeS ? [[p.id, p.dureeS]] : []));
+    return {
+      ...copie(souvenir),
+      ...(siennes.length > 0 ? { photos: siennes.map((p) => p.id) } : {}),
+      ...(videos.length > 0 ? { videos: Object.fromEntries(videos) } : {}),
+    };
   };
   const depenses = new Map<string, DepenseScellee[]>();
   const complicite = new Map<string, ReponseCompliciteServeur[]>();

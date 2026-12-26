@@ -39,6 +39,7 @@ import {
   type PreferencesNotifications,
   type Reconnaissance,
   type ReponseSeance,
+  type DureesVideos,
 } from '@lonlonbenu/shared';
 import { ANCIENNES_CLES_MAX } from './depot.ts';
 import type {
@@ -229,6 +230,7 @@ interface LigneSouvenir {
   cree_par: string;
   cree_le: Date;
   photos: string[];
+  videos: DureesVideos | null;
 }
 
 /**
@@ -265,7 +267,10 @@ function versDepense(ligne: LigneDepense): DepenseScellee {
 const COLONNES_SOUVENIR = `id, sorte, jour, contenu_scelle, cree_par, cree_le,
   ARRAY(SELECT p.id FROM photos p
          WHERE p.souvenir_id = souvenirs.id AND p.efface_le IS NULL
-         ORDER BY p.rang) AS photos`;
+         ORDER BY p.rang) AS photos,
+  (SELECT jsonb_object_agg(p.id, p.duree_s) FROM photos p
+    WHERE p.souvenir_id = souvenirs.id AND p.efface_le IS NULL
+      AND p.duree_s IS NOT NULL) AS videos`;
 
 function versSouvenir(ligne: LigneSouvenir): SouvenirScelle {
   return {
@@ -276,6 +281,7 @@ function versSouvenir(ligne: LigneSouvenir): SouvenirScelle {
     creePar: ligne.cree_par,
     creeLe: isoRequis(ligne.cree_le),
     ...(ligne.photos.length > 0 ? { photos: ligne.photos } : {}),
+    ...(ligne.videos ? { videos: ligne.videos } : {}),
   };
 }
 
@@ -2052,8 +2058,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
     photos: {
       async ajouter(photo) {
         await pool.query(
-          `INSERT INTO photos (id, couple_id, souvenir_id, octets, cree_par, cree_le)
-                VALUES ($1, $2, $3, $4, $5, $6)`,
+          `INSERT INTO photos
+                  (id, couple_id, souvenir_id, octets, cree_par, cree_le, duree_s)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)`,
           [
             photo.id,
             photo.coupleId,
@@ -2061,6 +2068,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
             photo.octets,
             photo.creePar,
             photo.creeLe,
+            photo.dureeS ?? null,
           ],
         );
       },
@@ -2073,8 +2081,9 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           octets: number;
           cree_par: string;
           cree_le: Date;
+          duree_s: number | null;
         }>(
-          `SELECT id, couple_id, souvenir_id, octets, cree_par, cree_le
+          `SELECT id, couple_id, souvenir_id, octets, cree_par, cree_le, duree_s
              FROM photos
             WHERE couple_id = $1 AND id = ANY($2::text[]) AND efface_le IS NULL`,
           [coupleId, [...ids]],
@@ -2084,6 +2093,7 @@ export function creerDepotPostgres(pool: pg.Pool): Depot {
           coupleId: r.couple_id,
           ...(r.souvenir_id ? { souvenirId: r.souvenir_id } : {}),
           octets: r.octets,
+          ...(r.duree_s ? { dureeS: r.duree_s } : {}),
           creePar: r.cree_par,
           creeLe: isoRequis(r.cree_le),
         }));

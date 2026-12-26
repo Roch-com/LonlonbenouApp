@@ -19,6 +19,7 @@ web-build/
 # Natifs générés : EAS les régénère à partir de app.json.
 /apps/mobile/ios/
 /apps/mobile/android/
+/apps/mobile/modules/*/android/build/
 
 # Secrets réels — ne doivent jamais quitter cette machine.
 .env
@@ -26,6 +27,10 @@ web-build/
 !.env.example
 *-firebase-adminsdk-*.json
 *.p8
+*.pem
+*.key
+*.jks
+*.keystore
 .eas-token
 
 # Lourd et inutile à un build mobile.

@@ -108,6 +108,7 @@ export function CarteSouvenir({ souvenir, cle }: Props) {
           cle={cle}
           coupleId={coupleId}
           ids={photos}
+          videos={souvenir.videos}
           titre={contenu.titre}
         />
       ) : null}
@@ -135,7 +136,7 @@ export function CarteSouvenir({ souvenir, cle }: Props) {
             grave: true,
             annulable: true,
             ...(photos && photos.length > 0
-              ? { consequence: 'Ses photos aussi, chez vous deux.' }
+              ? { consequence: 'Ses photos et vidéos aussi, chez vous deux.' }
               : {}),
             onPress: () => supprimer(coupleId!, partenaireId!, souvenir.id),
           },

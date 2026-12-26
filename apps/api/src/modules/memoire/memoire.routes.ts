@@ -12,6 +12,7 @@ const CODES: Record<string, number> = {
   contenu_non_scelle: 400,
   photos_invalides: 400,
   photo_trop_lourde: 413,
+  video_trop_lourde: 413,
   album_plein: 409,
   photos_indisponibles: 503,
 };
@@ -84,8 +85,7 @@ export function enregistrerRoutesMemoire(
     async (requete, reponse) => {
       const { coupleId, id } = requete.params as { coupleId: string; id: string };
       const corps = requete.body as
-        | { jour?: string; contenuScelle?: string; photos?: unknown }
-        | undefined;
+        { jour?: string; contenuScelle?: string; photos?: unknown } | undefined;
       const ids = corps?.photos;
       if (
         ids !== undefined &&
@@ -114,17 +114,22 @@ export function enregistrerRoutesMemoire(
     },
   );
 
-  /** Annonce une photo et rend les deux adresses où déposer l'image scellée. */
+  /**
+   * Annonce une photo, ou une vidéo si `dureeS` est donnée. Rend les deux
+   * adresses où déposer le fichier scellé et sa vignette.
+   */
   app.post(
     '/couples/:coupleId/photos',
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { coupleId } = requete.params as { coupleId: string };
-      const corps = requete.body as { pleine?: number; vignette?: number };
+      const corps = requete.body as
+        { pleine?: number; vignette?: number; dureeS?: number } | undefined;
       const resultat = await photos.preparer(
         coupleId,
         requete.identite!.partenaireId,
         { pleine: corps?.pleine ?? 0, vignette: corps?.vignette ?? 0 },
+        corps?.dureeS,
       );
       if (!resultat.ok) {
         return reponse
@@ -144,7 +149,11 @@ export function enregistrerRoutesMemoire(
     { preHandler: authentifier },
     async (requete, reponse) => {
       const { coupleId } = requete.params as { coupleId: string };
-      const { ids, taille } = requete.query as { ids?: string; taille?: string };
+      const { ids, taille, videos } = requete.query as {
+        ids?: string;
+        taille?: string;
+        videos?: string;
+      };
       const liste = String(ids ?? '')
         .split(',')
         .filter(Boolean);
@@ -160,6 +169,7 @@ export function enregistrerRoutesMemoire(
         requete.identite!.partenaireId,
         liste,
         taille,
+        videos === '1',
       );
       if (!resultat.ok) {
         return reponse

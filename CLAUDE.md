@@ -448,14 +448,29 @@ Légende : **P0** = MVP obligatoire · **P1** = V1.1 · **P2** = évolution ult�
       - `/sante` porte `version`, les sept premiers caractères du commit : c'est
         ainsi qu'on vérifie qu'un déploiement a abouti.
 
+- [x] Vidéos de l'album (§8.15, migration 034). **Version montée à 0.6.0** :
+      `expo-video` et le module maison `apps/mobile/modules/videos` sont natifs.
+      Ce qu'il ne faut pas défaire :
+
+      - Une vidéo est réduite (720p, une minute au plus), **débarrassée de son
+        lieu et de sa date**, puis scellée, le tout sur le téléphone. Le serveur
+        ne reçoit que du scellé et n'en connaît que la durée.
+      - Le scellement se fait par morceaux d'1 Mio (`Coffre.kt`, format `LBV1`) :
+        une vidéo entière ne tient pas dans la mémoire du JavaScript. Le dernier
+        morceau est marqué, sans quoi une vidéo coupée s'ouvrirait sans rien dire.
+      - Un téléphone qui ne sait pas lire les vidéos ne demande pas `videos=1` :
+        le serveur ne lui en donne que l'aperçu.
+      - Media3 suit la version qu'embarquent `expo-video` et `expo-audio`. Les
+        désaligner casse le build. Le module n'existe que pour Android.
+
 ### Ce qui reste, et pourquoi
 
 Bloqué sur autre chose que du code — à ne pas redémarrer sans avoir levé le
 préalable :
 
 - [x] **Compartiment R2 ouvert** le 24/12/2026 — `/sante/photos` répond `ok`.
-- [ ] **Vidéos (§8.15) et images de couverture (§8.10)** — le stockage existe ;
-      restent la compression vidéo et l'écran.
+- [ ] **Images de couverture (§8.10)** — le stockage existe ; reste l'écran.
+- [ ] **Vidéos sur iPhone** — le module natif n'est écrit que pour Android.
 - [ ] **Widgets écran verrouillé (§8.4, P1)** — cibles natives WidgetKit (iOS) et
       App Widgets (Android) : `expo prebuild`, du Swift et du Kotlin, et rien de
       vérifiable sans build sur appareil.

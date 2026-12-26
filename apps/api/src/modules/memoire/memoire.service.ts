@@ -160,7 +160,7 @@ export function creerServiceMemoire(
 
       // Les photos vivent dans leur table : les recopier ici ferait réapparaître
       // celles qu'on vient de retirer.
-      const { photos: avant = [], ...reste } = existant;
+      const { photos: avant = [], videos: _videos, ...reste } = existant;
       await depot.souvenirs.enregistrer(coupleId, {
         ...reste,
         jour,

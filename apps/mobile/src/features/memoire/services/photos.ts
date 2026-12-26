@@ -31,6 +31,7 @@ import {
 } from '@lonlonbenu/shared';
 import { ErreurApi } from '@/lib/api/erreurs';
 import { annoncerPhoto, liensPhotos } from '../api/souvenirs.api';
+import { apercuDeVideo, preparerLaVideo, videosPossibles } from './moduleVideos';
 
 const QUALITE: Record<TaillePhoto, number> = { pleine: 0.78, vignette: 0.7 };
 
@@ -42,7 +43,7 @@ function fichierDuCache(nom: string): File {
   return new File(d, nom);
 }
 
-function effacer(fichier: File): void {
+export function retirerDuCache(fichier: File): void {
   try {
     if (fichier.exists) fichier.delete();
   } catch {
@@ -50,10 +51,17 @@ function effacer(fichier: File): void {
   }
 }
 
+/** Un fichier choisi dans la galerie, pas encore préparé. */
+export interface MediaChoisi {
+  uri: string;
+  /** Présent pour une vidéo : une de ses images, et sa durée. */
+  video?: { apercu: string; dureeS: number };
+}
+
 /** Ouvre la galerie. Rend les fichiers choisis, ou rien si l'on referme. */
-export async function choisirDesPhotos(maximum: number): Promise<string[]> {
+export async function choisirDesMedias(maximum: number): Promise<MediaChoisi[]> {
   const choix = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
+    mediaTypes: videosPossibles ? ['images', 'videos'] : ['images'],
     allowsMultipleSelection: maximum > 1,
     selectionLimit: maximum,
     orderedSelection: true,
@@ -61,7 +69,21 @@ export async function choisirDesPhotos(maximum: number): Promise<string[]> {
   });
   if (choix.canceled) return [];
   // Certaines galeries d'Android ignorent la limite demandée.
-  return choix.assets.slice(0, maximum).map((a) => a.uri);
+  const choisis: MediaChoisi[] = [];
+  for (const { uri, type, duration } of choix.assets.slice(0, maximum)) {
+    choisis.push(
+      type === 'video'
+        ? {
+            uri,
+            video: {
+              apercu: await apercuDeVideo(uri),
+              dureeS: Math.round((duration ?? 0) / 1000),
+            },
+          }
+        : { uri },
+    );
+  }
+  return choisis;
 }
 
 /** Réduit, scelle, et rend le fichier prêt à partir. */
@@ -69,8 +91,8 @@ async function preparer(
   cle: Uint8Array,
   uri: string,
   taille: TaillePhoto,
+  cote = COTE_PHOTO[taille],
 ): Promise<File> {
-  const cote = COTE_PHOTO[taille];
   const originale = await ImageManipulator.manipulate(uri).renderAsync();
   const { width, height } = originale;
   const reduite =
@@ -96,7 +118,7 @@ async function preparer(
     sortie.write(scellee);
     return sortie;
   } finally {
-    effacer(claire);
+    retirerDuCache(claire);
   }
 }
 
@@ -106,11 +128,15 @@ async function preparer(
  */
 const deposees = new Map<string, string>();
 
-/** Dépose une photo et rend son identifiant. */
-export async function deposerPhoto(
+/** L'image d'une vidéo se voit en pleine largeur : une vignette y serait floue. */
+const COTE_IMAGE_VIDEO = 900;
+
+/** Dépose une photo ou une vidéo et rend son identifiant. */
+export async function deposerMedia(
   cle: Uint8Array,
   coupleId: string,
-  uri: string,
+  { uri, video }: MediaChoisi,
+  surEtape: (etape: string) => void,
 ): Promise<string> {
   const dejaLa = deposees.get(uri);
   if (dejaLa) return dejaLa;
@@ -119,12 +145,26 @@ export async function deposerPhoto(
   try {
     // L'une après l'autre : deux images entières à la fois en mémoire, c'est
     // assez pour qu'un petit téléphone ferme l'application.
-    const pleine = (fichiers.pleine = await preparer(cle, uri, 'pleine'));
-    const vignette = (fichiers.vignette = await preparer(cle, uri, 'vignette'));
+    let dureeS: number | undefined;
+    if (video) {
+      surEtape('préparation');
+      fichiers.pleine = fichierDuCache(`envoi-${Crypto.randomUUID()}`);
+      dureeS = await preparerLaVideo(cle, uri, fichiers.pleine.uri, (pourcent) =>
+        surEtape(`préparation ${pourcent} %`),
+      );
+    } else {
+      fichiers.pleine = await preparer(cle, uri, 'pleine');
+    }
+    const { pleine } = fichiers;
+    const vignette = (fichiers.vignette = video
+      ? await preparer(cle, video.apercu, 'vignette', COTE_IMAGE_VIDEO)
+      : await preparer(cle, uri, 'vignette'));
+    if (video) surEtape('envoi');
 
     const { id, envoi } = await annoncerPhoto(coupleId, {
       pleine: pleine.size,
       vignette: vignette.size,
+      ...(dureeS ? { dureeS } : {}),
     });
     await envoyer(envoi.vignette, vignette);
     await envoyer(envoi.pleine, pleine);
@@ -136,7 +176,7 @@ export async function deposerPhoto(
     deposees.set(uri, id);
     return id;
   } finally {
-    for (const fichier of Object.values(fichiers)) effacer(fichier);
+    for (const fichier of Object.values(fichiers)) retirerDuCache(fichier);
   }
 }
 
@@ -176,6 +216,18 @@ function retenir(nom: string, taille: TaillePhoto, image: string): void {
 export const photoEnMemoire = (id: string, taille: TaillePhoto) =>
   ouvertes.get(`${id}-${taille}`);
 
+/** Le fichier scellé, tel que déposé. Téléchargé s'il n'est pas déjà là. */
+export async function fichierScelle(
+  coupleId: string,
+  id: string,
+  taille: TaillePhoto,
+  video = false,
+): Promise<File> {
+  const fichier = fichierDuCache(`${id}-${taille}`);
+  if (!fichier.exists) await telecharger(coupleId, id, taille, fichier, video);
+  return fichier;
+}
+
 /** Lit une photo, depuis le cache s'il l'a. Rend de quoi l'afficher. */
 export async function lirePhoto(
   cle: Uint8Array,
@@ -187,8 +239,7 @@ export async function lirePhoto(
   const enMemoire = ouvertes.get(nom);
   if (enMemoire) return enMemoire;
 
-  const fichier = fichierDuCache(nom);
-  if (!fichier.exists) await telecharger(coupleId, id, taille, fichier);
+  const fichier = await fichierScelle(coupleId, id, taille);
 
   try {
     const image = `data:image/jpeg;base64,${imageEnBase64(
@@ -198,7 +249,7 @@ export async function lirePhoto(
     return image;
   } catch (erreur) {
     // Un fichier tronqué resterait illisible à jamais : on le reprendra.
-    effacer(fichier);
+    retirerDuCache(fichier);
     throw erreur;
   }
 }
@@ -208,8 +259,9 @@ async function telecharger(
   id: string,
   taille: TaillePhoto,
   destination: File,
+  video: boolean,
 ): Promise<void> {
-  const lien = await demanderLeLien(coupleId, id, taille);
+  const lien = await demanderLeLien(coupleId, id, taille, video);
   // Dans un fichier à part, déplacé une fois complet : une coupure ne laisse
   // pas une moitié d'image sous le nom définitif.
   const nomPartiel = `recu-${Crypto.randomUUID()}`;
@@ -222,7 +274,7 @@ async function telecharger(
     if (!destination.exists) partiel.move(destination);
   } finally {
     // Par son nom : après `move`, `partiel` désigne le fichier définitif.
-    effacer(fichierDuCache(nomPartiel));
+    retirerDuCache(fichierDuCache(nomPartiel));
   }
 }
 
@@ -241,9 +293,10 @@ function demanderLeLien(
   coupleId: string,
   id: string,
   taille: TaillePhoto,
+  video: boolean,
 ): Promise<string> {
   return new Promise((rendre, refuser) => {
-    const lot = `${coupleId}/${taille}`;
+    const lot = `${coupleId}/${taille}/${video}`;
     const enCours = demandes.get(lot);
     if (enCours) {
       enCours.push({ id, rendre, refuser });
@@ -255,7 +308,7 @@ function demanderLeLien(
       demandes.delete(lot);
       // Le serveur en accepte cinquante à la fois.
       for (let i = 0; i < toutes.length; i += 50) {
-        void repondre(coupleId, taille, toutes.slice(i, i + 50));
+        void repondre(coupleId, taille, toutes.slice(i, i + 50), video);
       }
     }, 30);
   });
@@ -265,10 +318,11 @@ async function repondre(
   coupleId: string,
   taille: TaillePhoto,
   lot: readonly Demande[],
+  video: boolean,
 ): Promise<void> {
   try {
     const ids = [...new Set(lot.map((d) => d.id))];
-    const liens = await liensPhotos(coupleId, ids, taille);
+    const liens = await liensPhotos(coupleId, ids, taille, video);
     for (const { id, rendre, refuser } of lot) {
       const lien = liens[id];
       if (lien) rendre(lien);

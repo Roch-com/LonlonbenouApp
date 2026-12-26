@@ -9,38 +9,43 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Theme } from '@lonlonbenu/shared';
+import { dureeLisible, type DureesVideos, type Theme } from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { espacements, rayons } from '@/design/theme';
+import { Texte } from '@/components/ui';
+import { LecteurVideo } from './LecteurVideo';
 import { PhotoScellee } from './PhotoScellee';
 
 interface Props {
   cle: Uint8Array | undefined;
   coupleId: string;
   ids: readonly string[];
+  /** Celles qui sont des vidéos, avec leur durée. */
+  videos?: DureesVideos | undefined;
   titre: string;
 }
 
 /** Les photos d'un souvenir : une seule prend la place, plusieurs se partagent. */
-export function PhotosSouvenir({ cle, coupleId, ids, titre }: Props) {
+export function PhotosSouvenir({ cle, coupleId, ids, videos = {}, titre }: Props) {
   const [ouverte, setOuverte] = useState<number>();
   const etiquette = (i: number) =>
     ids.length > 1
-      ? `${titre}, photo ${i + 1} sur ${ids.length}`
-      : `Photo : ${titre}`;
+      ? `${titre}, ${videos[ids[i]!] ? 'vidéo' : 'photo'} ${i + 1} sur ${ids.length}`
+      : `${videos[ids[i]!] ? 'Vidéo' : 'Photo'} : ${titre}`;
 
   return (
     <View style={styles.grille}>
       {ids.map((id, i) => {
         // Un nombre impair laisserait un trou : la première prend la largeur.
         const large = ids.length % 2 === 1 && i === 0;
+        const duree = videos[id];
         return (
           <Pressable
             key={id}
             onPress={() => setOuverte(i)}
             accessibilityRole="button"
             accessibilityLabel={etiquette(i)}
-            accessibilityHint="Ouvre la photo en grand"
+            accessibilityHint={duree ? 'Lance la vidéo' : 'Ouvre la photo en grand'}
             style={({ pressed }) => [
               large ? styles.large : styles.demie,
               pressed && styles.enfoncee,
@@ -51,10 +56,18 @@ export function PhotosSouvenir({ cle, coupleId, ids, titre }: Props) {
               coupleId={coupleId}
               id={id}
               // Pleine largeur, la vignette se verrait.
-              taille={large ? 'pleine' : 'vignette'}
+              taille={large && !duree ? 'pleine' : 'vignette'}
               etiquette={etiquette(i)}
               style={styles.photo}
             />
+            {duree ? (
+              <View style={styles.lecture} pointerEvents="none">
+                <Feather name="play" size={14} color="#FFFFFF" />
+                <Texte variante="petit" style={styles.duree}>
+                  {dureeLisible(duree)}
+                </Texte>
+              </View>
+            ) : null}
           </Pressable>
         );
       })}
@@ -64,6 +77,7 @@ export function PhotosSouvenir({ cle, coupleId, ids, titre }: Props) {
           cle={cle}
           coupleId={coupleId}
           ids={ids}
+          videos={videos}
           depart={ouverte}
           etiquette={etiquette}
           onFermer={() => setOuverte(undefined)}
@@ -77,6 +91,7 @@ function Visionneuse({
   cle,
   coupleId,
   ids,
+  videos,
   depart,
   etiquette,
   onFermer,
@@ -84,12 +99,14 @@ function Visionneuse({
   cle: Uint8Array | undefined;
   coupleId: string;
   ids: readonly string[];
+  videos: DureesVideos;
   depart: number;
   etiquette: (i: number) => string;
   onFermer: () => void;
 }) {
   const { width, height } = useWindowDimensions();
   const marges = useSafeAreaInsets();
+  const [page, setPage] = useState(depart);
 
   return (
     <Modal
@@ -108,22 +125,38 @@ function Visionneuse({
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
           keyExtractor={(id) => id}
           showsHorizontalScrollIndicator={false}
-          renderItem={({ item, index }) => (
-            <PhotoScellee
-              cle={cle}
-              coupleId={coupleId}
-              id={item}
-              taille="pleine"
-              etiquette={etiquette(index)}
-              cadrage="contain"
-              style={{ width, height }}
-            />
-          )}
+          extraData={page}
+          onMomentumScrollEnd={(e) =>
+            setPage(Math.round(e.nativeEvent.contentOffset.x / width))
+          }
+          renderItem={({ item, index }) =>
+            videos[item] ? (
+              <LecteurVideo
+                cle={cle}
+                coupleId={coupleId}
+                id={item}
+                etiquette={etiquette(index)}
+                active={index === page}
+                largeur={width}
+                hauteur={height}
+              />
+            ) : (
+              <PhotoScellee
+                cle={cle}
+                coupleId={coupleId}
+                id={item}
+                taille="pleine"
+                etiquette={etiquette(index)}
+                cadrage="contain"
+                style={{ width, height }}
+              />
+            )
+          }
         />
         <Pressable
           onPress={onFermer}
           accessibilityRole="button"
-          accessibilityLabel="Fermer la photo"
+          accessibilityLabel="Fermer"
           hitSlop={12}
           style={[styles.fermer, { top: marges.top + espacements.sm }]}
         >
@@ -149,6 +182,19 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     borderRadius: rayons.md,
     backgroundColor: colors.fondNuance,
   },
+  lecture: {
+    position: 'absolute',
+    left: espacements.xs,
+    bottom: espacements.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espacements.xxs,
+    paddingHorizontal: espacements.xs,
+    paddingVertical: espacements.xxs,
+    borderRadius: rayons.sm,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  duree: { color: '#FFFFFF' },
   // Le noir, quel que soit le thème : c'est la photo qu'on regarde.
   fondNoir: { flex: 1, backgroundColor: '#000000' },
   fermer: {

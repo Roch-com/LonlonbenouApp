@@ -29,10 +29,12 @@ import { ErreurApi, messageLisible } from '@/lib/api/erreurs';
 import { cleDeMessages } from '@/features/presence/services/clesMessages';
 import { useChat } from '@/features/presence/stores/chatStore';
 import {
-  deposerPhoto,
+  deposerMedia,
   oublierLesDepots,
   oublierLesPhotos,
+  type MediaChoisi,
 } from '../services/photos';
+import { fermerLesVideos } from '../services/videos';
 import {
   ajouterSouvenirServeur,
   listerSouvenirs,
@@ -72,7 +74,7 @@ interface EtatSouvenirs {
     jour: string,
     contenu: ContenuSouvenir,
     /** Fichiers choisis sur ce téléphone, dans l'ordre. */
-    fichiers?: readonly string[],
+    fichiers?: readonly MediaChoisi[],
   ) => Promise<boolean>;
   modifier: (
     coupleId: string,
@@ -84,7 +86,7 @@ interface EtatSouvenirs {
       /** Identifiants de photos à retirer du souvenir. */
       retirees: readonly string[];
       /** Fichiers à y ajouter, dans l'ordre. */
-      ajoutees: readonly string[];
+      ajoutees: readonly MediaChoisi[];
     },
   ) => Promise<boolean>;
   supprimer: (coupleId: string, moiId: string, id: string) => boolean;
@@ -110,12 +112,17 @@ export const useSouvenirs = create<EtatSouvenirs>()(
       const deposer = async (
         cle: Uint8Array,
         coupleId: string,
-        fichiers: readonly string[],
+        fichiers: readonly MediaChoisi[],
       ) => {
         const photos: string[] = [];
         for (const [i, fichier] of fichiers.entries()) {
-          set({ progres: `Photo ${i + 1} sur ${fichiers.length}` });
-          photos.push(await deposerPhoto(cle, coupleId, fichier));
+          const debut = `${fichier.video ? 'Vidéo' : 'Photo'} ${i + 1} sur ${fichiers.length}`;
+          set({ progres: debut });
+          photos.push(
+            await deposerMedia(cle, coupleId, fichier, (etape) =>
+              set({ progres: `${debut}, ${etape}` }),
+            ),
+          );
         }
         return photos;
       };
@@ -247,6 +254,7 @@ export const useSouvenirs = create<EtatSouvenirs>()(
 
         vider: () => {
           oublierLesPhotos();
+          fermerLesVideos();
           set({
             scelles: [],
             cachePour: undefined,

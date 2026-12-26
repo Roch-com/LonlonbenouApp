@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.lonlonbenu'
+version = '1.0.0'
+
+android {
+  namespace "com.lonlonbenu.videos"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // La version d'expo-video et d'expo-audio : deux versions de Media3 dans la
+  // même application ne se supportent pas. À monter avec elles.
+  def media3 = "1.9.0"
+  implementation "androidx.media3:media3-transformer:$media3"
+  implementation "androidx.media3:media3-effect:$media3"
+  implementation "androidx.media3:media3-common:$media3"
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}

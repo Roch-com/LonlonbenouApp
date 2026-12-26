@@ -41,7 +41,8 @@ export interface ConfigurationStockage {
   maintenant?: () => Date;
 }
 
-const DEPOT_S = 10 * 60;
+/** Assez pour qu'une vidéo d'une minute parte sur un réseau lent. */
+const DEPOT_S = 30 * 60;
 const LECTURE_S = 5 * 60;
 
 const sha256 = (texte: string) => createHash('sha256').update(texte).digest('hex');

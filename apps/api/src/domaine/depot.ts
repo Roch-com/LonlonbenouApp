@@ -127,6 +127,8 @@ export interface PhotoServeur {
   coupleId: string;
   /** Absent tant que le souvenir qui la porte n'est pas enregistré. */
   souvenirId?: string;
+  /** Présente pour une vidéo : sa durée. */
+  dureeS?: number;
   /** Poids des deux tailles réunies. */
   octets: number;
   creePar: PartenaireId;

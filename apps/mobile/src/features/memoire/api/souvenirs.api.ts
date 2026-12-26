@@ -56,10 +56,10 @@ export function supprimerSouvenirServeur(
   });
 }
 
-/** Annonce une photo. Rend où déposer ses deux tailles, déjà scellées. */
+/** Annonce une photo, ou une vidéo si `dureeS` est là. Rend où déposer. */
 export function annoncerPhoto(
   coupleId: string,
-  poids: Record<TaillePhoto, number>,
+  poids: Record<TaillePhoto, number> & { dureeS?: number },
 ): Promise<{ id: string; envoi: Record<TaillePhoto, string> }> {
   return appeler(`/couples/${coupleId}/photos`, { methode: 'POST', corps: poids });
 }
@@ -69,9 +69,10 @@ export async function liensPhotos(
   coupleId: string,
   ids: readonly string[],
   taille: TaillePhoto,
+  videos = false,
 ): Promise<Record<string, string>> {
   const { liens } = await appeler<{ liens: Record<string, string> }>(
-    `/couples/${coupleId}/photos?taille=${taille}&ids=${ids.join(',')}`,
+    `/couples/${coupleId}/photos?taille=${taille}&ids=${ids.join(',')}${videos ? '&videos=1' : ''}`,
   );
   return liens;
 }

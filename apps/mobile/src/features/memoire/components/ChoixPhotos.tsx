@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { PHOTOS_PAR_SOUVENIR, type Theme } from '@lonlonbenu/shared';
+import {
+  DUREE_MAX_VIDEO_S,
+  PHOTOS_PAR_SOUVENIR,
+  type Theme,
+} from '@lonlonbenu/shared';
 import { stylesDynamiques } from '@/design/stylesDynamiques';
 import { Bouton, Texte } from '@/components/ui';
 import { espacements, rayons } from '@/design/theme';
 import { useSessionServeur } from '@/features/reglages/stores/sessionServeurStore';
-import { choisirDesPhotos } from '../services/photos';
+import { videosPossibles } from '../services/moduleVideos';
+import { choisirDesMedias, type MediaChoisi } from '../services/photos';
 import { useCleDuCouple } from '../stores/souvenirsStore';
 import { PhotoScellee } from './PhotoScellee';
 
 interface Props {
-  choisies: readonly string[];
-  onChanger: (fichiers: string[]) => void;
+  choisies: readonly MediaChoisi[];
+  onChanger: (fichiers: MediaChoisi[]) => void;
   /** Photos déjà rangées dans le souvenir qu'on corrige. */
   existantes?: readonly string[];
   onRetirerExistante?: (id: string) => void;
@@ -37,12 +42,15 @@ export function ChoixPhotos({
   const choisir = async () => {
     setErreur(false);
     try {
-      const nouvelles = await choisirDesPhotos(reste);
-      onChanger([...new Set([...choisies, ...nouvelles])]);
+      const nouvelles = await choisirDesMedias(reste);
+      const deja = new Set(choisies.map((m) => m.uri));
+      onChanger([...choisies, ...nouvelles.filter((m) => !deja.has(m.uri))]);
     } catch {
       setErreur(true);
     }
   };
+
+  const coupee = choisies.some((m) => (m.video?.dureeS ?? 0) > DUREE_MAX_VIDEO_S);
 
   return (
     <View style={styles.bloc}>
@@ -65,17 +73,22 @@ export function ChoixPhotos({
                 </View>
               ))
             : null}
-          {choisies.map((uri, i) => (
+          {choisies.map(({ uri, video }, i) => (
             <View key={uri} style={styles.case}>
               <Image
-                source={{ uri }}
+                source={{ uri: video?.apercu ?? uri }}
                 style={styles.image}
-                accessibilityLabel={`Photo choisie ${existantes.length + i + 1}`}
+                accessibilityLabel={`${video ? 'Vidéo' : 'Photo'} choisie ${existantes.length + i + 1}`}
               />
+              {video ? (
+                <View style={styles.marque} pointerEvents="none">
+                  <Feather name="play" size={18} color="#FFFFFF" />
+                </View>
+              ) : null}
               {fige ? null : (
                 <Retrait
                   rang={existantes.length + i + 1}
-                  onPress={() => onChanger(choisies.filter((u) => u !== uri))}
+                  onPress={() => onChanger(choisies.filter((m) => m.uri !== uri))}
                 />
               )}
             </View>
@@ -85,7 +98,13 @@ export function ChoixPhotos({
 
       {reste > 0 ? (
         <Bouton
-          libelle={total > 0 ? 'Ajouter une autre photo' : 'Ajouter des photos'}
+          libelle={
+            videosPossibles
+              ? 'Ajouter photos ou vidéos'
+              : total > 0
+                ? 'Ajouter une autre photo'
+                : 'Ajouter des photos'
+          }
           icone="image"
           ton="secondaire"
           disabled={fige}
@@ -95,7 +114,9 @@ export function ChoixPhotos({
       <Texte variante="meta">
         {erreur
           ? 'Galerie inaccessible. Vérifiez l’accès aux photos dans les réglages.'
-          : `Jusqu’à ${PHOTOS_PAR_SOUVENIR} photos, visibles de vous deux seuls.`}
+          : coupee
+            ? 'Seule la première minute de la vidéo sera gardée.'
+            : `Jusqu’à ${PHOTOS_PAR_SOUVENIR}, visibles de vous deux seuls.`}
       </Texte>
     </View>
   );
@@ -124,6 +145,13 @@ const styles = stylesDynamiques(({ colors }: Theme) => ({
     height: 72,
     borderRadius: rayons.sm,
     backgroundColor: colors.fondNuance,
+  },
+  marque: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   retirer: {
     position: 'absolute',

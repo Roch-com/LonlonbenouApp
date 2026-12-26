@@ -79,6 +79,8 @@ const PAR_MOTIF: Record<string, string> = {
     'La période notée dépasse quinze jours. Vérifiez les deux dates — et si c’est bien le cas, un·e professionnel·le de santé pourra vous renseigner.',
   photo_trop_lourde:
     'Cette photo est trop lourde pour l’album. Essayez avec une autre.',
+  video_trop_lourde:
+    'Cette vidéo est trop lourde pour l’album. Essayez avec une plus courte.',
   portrait_trop_lourd: 'Cette photo est trop lourde. Essayez avec une autre.',
   album_plein:
     'Votre album photo est plein. Retirer d’anciens souvenirs avec photos libère de la place.',

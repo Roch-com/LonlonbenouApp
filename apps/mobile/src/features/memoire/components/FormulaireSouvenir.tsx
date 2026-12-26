@@ -13,6 +13,7 @@ import { Bouton, Champ, ChampDate, Puce, Texte } from '@/components/ui';
 import { espacements } from '@/design/theme';
 import { useViePratique } from '@/features/vie-pratique/stores/viePratiqueStore';
 import { useSouvenirs } from '../stores/souvenirsStore';
+import type { MediaChoisi } from '../services/photos';
 import { ChoixPhotos } from './ChoixPhotos';
 
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
@@ -25,7 +26,7 @@ export interface SaisieSouvenir {
   /** Photos déjà rangées, à retirer. */
   retirees: readonly string[];
   /** Fichiers de ce téléphone, à ajouter. */
-  ajoutees: readonly string[];
+  ajoutees: readonly MediaChoisi[];
 }
 
 interface Props {
@@ -72,7 +73,7 @@ export function FormulaireSouvenir({
   const [jour, setJour] = useState(souvenir?.jour ?? aujourdhui());
   const [origine, setOrigine] = useState(souvenir?.contenu.origine);
   const [retirees, setRetirees] = useState<string[]>([]);
-  const [ajoutees, setAjoutees] = useState<string[]>([]);
+  const [ajoutees, setAjoutees] = useState<MediaChoisi[]>([]);
   const [enCours, setEnCours] = useState(false);
 
   const existantes = (souvenir?.photos ?? []).filter((p) => !retirees.includes(p));

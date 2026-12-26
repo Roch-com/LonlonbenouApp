@@ -21,9 +21,11 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
+  DUREE_MAX_VIDEO_S,
   PHOTOS_PAR_SOUVENIR,
   POIDS_MAX_ALBUM,
   POIDS_MAX_PHOTO,
+  POIDS_MAX_VIDEO,
   type PartenaireId,
   type TaillePhoto,
 } from '@lonlonbenu/shared';
@@ -37,6 +39,7 @@ export type RefusPhotos =
   | 'donnees_invalides'
   | 'photos_indisponibles'
   | 'photo_trop_lourde'
+  | 'video_trop_lourde'
   | 'album_plein';
 
 /** Au-delà, une photo sans souvenir est un envoi abandonné. */
@@ -48,6 +51,8 @@ export interface ServicePhotos {
     coupleId: string,
     auteurId: PartenaireId,
     poids: Record<TaillePhoto, number>,
+    /** Présente pour une vidéo. */
+    dureeS?: number,
   ): Promise<{
     ok: boolean;
     motif?: RefusPhotos;
@@ -59,6 +64,11 @@ export interface ServicePhotos {
     lecteurId: PartenaireId,
     ids: readonly string[],
     taille: TaillePhoto,
+    /**
+     * Sans quoi les vidéos ne rendent que leur vignette : une application
+     * d'avant les prendrait pour des photos et les téléchargerait en vain.
+     */
+    avecVideos?: boolean,
   ): Promise<{ ok: boolean; motif?: RefusPhotos; liens?: Record<string, string> }>;
   /**
    * Vrai si ces photos peuvent former l'image de ce souvenir : celles qu'il
@@ -96,18 +106,25 @@ export function creerServicePhotos(
   return {
     disponible: !!stockage,
 
-    async preparer(coupleId, auteurId, poids) {
+    async preparer(coupleId, auteurId, poids, dureeS) {
       const motif = await refus(coupleId, auteurId);
       if (motif) return { ok: false, motif };
       if (!stockage) return { ok: false, motif: 'photos_indisponibles' };
       if (!poidsValide(poids.pleine) || !poidsValide(poids.vignette)) {
         return { ok: false, motif: 'donnees_invalides' };
       }
+      const video = dureeS !== undefined;
+      if (video && !(poidsValide(dureeS) && dureeS <= DUREE_MAX_VIDEO_S)) {
+        return { ok: false, motif: 'donnees_invalides' };
+      }
       if (
-        poids.pleine > POIDS_MAX_PHOTO.pleine ||
+        poids.pleine > (video ? POIDS_MAX_VIDEO : POIDS_MAX_PHOTO.pleine) ||
         poids.vignette > POIDS_MAX_PHOTO.vignette
       ) {
-        return { ok: false, motif: 'photo_trop_lourde' };
+        return {
+          ok: false,
+          motif: video ? 'video_trop_lourde' : 'photo_trop_lourde',
+        };
       }
 
       const octets = poids.pleine + poids.vignette;
@@ -120,6 +137,7 @@ export function creerServicePhotos(
         id,
         coupleId,
         octets,
+        ...(video ? { dureeS } : {}),
         creePar: auteurId,
         creeLe: new Date().toISOString(),
       });
@@ -133,7 +151,7 @@ export function creerServicePhotos(
       };
     },
 
-    async liens(coupleId, lecteurId, ids, taille) {
+    async liens(coupleId, lecteurId, ids, taille, avecVideos = false) {
       const motif = await refus(coupleId, lecteurId);
       if (motif) return { ok: false, motif };
       if (!stockage) return { ok: false, motif: 'photos_indisponibles' };
@@ -144,7 +162,9 @@ export function creerServicePhotos(
       return {
         ok: true,
         liens: Object.fromEntries(
-          photos.map((p) => [p.id, stockage.lienLecture(p.id, taille)]),
+          photos
+            .filter((p) => taille === 'vignette' || avecVideos || !p.dureeS)
+            .map((p) => [p.id, stockage.lienLecture(p.id, taille)]),
         ),
       };
     },

@@ -20,6 +20,7 @@
  */
 
 import type { PartenaireId } from '../types/couple';
+import type { DureesVideos } from './photos';
 
 export type SorteSouvenir = 'moment' | 'lieu';
 
@@ -38,6 +39,8 @@ export interface SouvenirScelle {
    * Le serveur sait donc combien il y en a, jamais ce qu'elles montrent.
    */
   photos?: string[];
+  /** Celles de ses photos qui sont des vidéos, avec leur durée. */
+  videos?: DureesVideos;
 }
 
 /** Le clair, tel qu'il n'existe que sur les téléphones. */

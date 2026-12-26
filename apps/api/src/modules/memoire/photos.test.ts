@@ -113,6 +113,68 @@ describe('déposer', () => {
   });
 });
 
+describe('les vidéos', () => {
+  const VIDEO = { pleine: 15_000_000, vignette: 90_000, dureeS: 42 };
+
+  it('se rangent dans un souvenir, avec leur durée, pour les deux', async () => {
+    const s = await monter();
+    const photo = (await s.annoncer(GAELLE)).json();
+    const video = (await s.annoncer(GAELLE, VIDEO)).json();
+    await s.garder(GAELLE, [photo.id, video.id]);
+    for (const qui of [GAELLE, ROCHAMBEAU]) {
+      const [souvenir] = (await s.souvenirs(qui)).souvenirs;
+      expect(souvenir.photos).toEqual([photo.id, video.id]);
+      expect(souvenir.videos).toEqual({ [video.id]: 42 });
+    }
+  });
+
+  it('ne s’annoncent pas comme absentes quand il n’y a que des photos', async () => {
+    const s = await monter();
+    const photo = (await s.annoncer(GAELLE)).json();
+    await s.garder(GAELLE, [photo.id]);
+    const [souvenir] = (await s.souvenirs(GAELLE)).souvenirs;
+    expect(souvenir).not.toHaveProperty('videos');
+  });
+
+  it('ne livrent que leur vignette à une application qui les ignore', async () => {
+    const s = await monter();
+    const { id } = (await s.annoncer(GAELLE, VIDEO)).json();
+    const liens = async (suite: string) =>
+      (await s.requete('GET', ROCHAMBEAU, `/photos?ids=${id}&${suite}`)).json()
+        .liens;
+    expect(await liens('taille=pleine')).toEqual({});
+    expect(await liens('taille=pleine&videos=1')).toHaveProperty(id);
+    expect(await liens('taille=vignette')).toHaveProperty(id);
+  });
+
+  it('ont leurs limites, sans relever celles des photos', async () => {
+    const s = await monter();
+    const statut = async (p: object) => (await s.annoncer(GAELLE, p)).statusCode;
+    expect(await statut({ ...VIDEO, pleine: 41_000_000 })).toBe(413);
+    expect(await statut({ pleine: 15_000_000, vignette: 90_000 })).toBe(413);
+    for (const dureeS of [0, 61, 1.5, '42']) {
+      expect(await statut({ ...VIDEO, dureeS })).toBe(400);
+    }
+  });
+
+  it('perdent leur durée avec elles quand on les retire', async () => {
+    const s = await monter();
+    const photo = (await s.annoncer(GAELLE)).json();
+    const video = (await s.annoncer(GAELLE, VIDEO)).json();
+    const { souvenir } = (await s.garder(GAELLE, [photo.id, video.id])).json();
+    await s.app.inject({
+      method: 'PUT',
+      url: `/couples/${COUPLE_ID}/souvenirs/${souvenir.id}`,
+      headers: entete(ROCHAMBEAU),
+      payload: { jour: '2026-02-14', contenuScelle: SCELLE, photos: [photo.id] },
+    });
+    const [reste] = (await s.souvenirs(GAELLE)).souvenirs;
+    expect(reste.photos).toEqual([photo.id]);
+    expect(reste).not.toHaveProperty('videos');
+    await expect.poll(() => s.etat.detruites).toEqual([video.id]);
+  });
+});
+
 describe('effacer', () => {
   it('détruit les images quand l’un ou l’autre retire le souvenir', async () => {
     const s = await monter();

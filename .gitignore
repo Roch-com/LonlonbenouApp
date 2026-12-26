@@ -38,3 +38,4 @@ cle-firebase.pem
 
 # Python du générateur de logo
 __pycache__/
+*.pem

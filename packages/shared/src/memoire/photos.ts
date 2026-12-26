@@ -28,8 +28,17 @@ export const POIDS_MAX_PHOTO: Record<TaillePhoto, number> = {
   vignette: 400_000,
 };
 
-/** Place totale d'un couple : environ un millier de photos. */
-export const POIDS_MAX_ALBUM = 1_000_000_000;
+/** Au-delà, la vidéo est coupée. Une minute se regarde, dix s'oublient. */
+export const DUREE_MAX_VIDEO_S = 60;
+
+/** Poids maximal d'une vidéo scellée. Une minute en pèse environ quinze. */
+export const POIDS_MAX_VIDEO = 40_000_000;
+
+/** Durées des vidéos d'un souvenir, en secondes, par identifiant. */
+export type DureesVideos = Record<string, number>;
+
+/** Place totale d'un couple : un millier de photos, une soixantaine de vidéos. */
+export const POIDS_MAX_ALBUM = 2_000_000_000;
 
 /** Le nonce, puis l'image scellée. Rien n'indique qu'il s'agit d'une image. */
 export function scellerOctets(
